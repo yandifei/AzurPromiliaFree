@@ -715,6 +715,7 @@ struct Context {
     std::vector<MapSpecial> mapSpecials;
     std::string auraError;
     bool probed{};
+    bool respawnRan{};
     int lastSpecialCount{-1};
     Clock::time_point nextScan{}, nextCapture{}, nextCaptureLog{}, nextRefreshProbe{}, nextHudProbe{};
     std::string lastError;
@@ -802,67 +803,51 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, line);
             } catch (...) {}
         }
-        if (settings.refreshProbe != 0 && now >= c.nextRefreshProbe) {
-            c.nextRefreshProbe = now + std::chrono::seconds(15);
+        if (settings.refreshProbe == 0) c.respawnRan = false;
+        if (settings.refreshProbe != 0 && !c.respawnRan) {
+            c.respawnRan = true;
             try {
                 const auto before = MonsterCount(runtime);
-                auto* world = AzurWorldInstance(runtime);
-                auto* map = SceneMapService(runtime);
-                auto* mapMgr = MapManager(runtime);
-                auto* server = ServerMapOf(runtime, map);
-                std::int32_t mapId = WorldId(runtime, world);
-                std::int32_t objectId = FirstGroupObject(runtime, map, mapId);
-                std::string detail = "map=" + std::to_string(mapId) + " obj=none";
-                bool requested = false;
-                if (objectId > 0 && map != nullptr && server != nullptr) {
-                    runtime.Invoke(runtime.Method(runtime.Api().v1.il2cpp_object_get_class(server),
-                        "ResetObjectServerData", "System.Void", {"System.Int32"}),
-                        server, {&objectId});
-                    auto* data = runtime.Invoke(runtime.Method(
-                        runtime.Api().v1.il2cpp_object_get_class(server), "CreateServerData",
-                        "Azur.Gameplay.World.Service.Map.ObjectServerData", {"System.Int32"}),
-                        server, {&objectId});
-                    bool active = true, create = true;
-                    std::uint64_t sequence{};
-                    runtime.Invoke(runtime.Method(runtime.Api().v1.il2cpp_object_get_class(map),
-                        "RefreshMapObjectState", "System.Void",
-                        {"System.Int32", "Azur.Gameplay.World.Service.Map.ObjectServerData",
-                         "System.Boolean", "System.Boolean", "System.UInt64"}),
-                        map, {&objectId, data, &active, &create, &sequence});
-                    if (mapMgr != nullptr)
-                        runtime.Invoke(runtime.Method(runtime.Api().v1.il2cpp_object_get_class(mapMgr),
-                            "RefreshAllMapObjectState", "System.Void"), mapMgr);
-                    try {
-                        if (const auto* request = runtime.TryMethod(
-                                runtime.Api().v1.il2cpp_object_get_class(map),
-                                "RequestRemoteDynamicObjects", "System.Void",
-                                {"System.Int32", "System.Action<System.Int32>"})) {
-                            runtime.Invoke(request, map, {&objectId, nullptr});
-                            requested = true;
-                        }
-                        auto* typeClass = runtime.Class("Lens.Gameplay.Modules.Azur.EWorldObjectType");
-                        for (const auto* name : {"FixedEnemies", "RandomEnemies"}) {
-                            auto* field = runtime.TryField(typeClass, name,
-                                "Lens.Gameplay.Modules.Azur.EWorldObjectType", true);
-                            if (field == nullptr) continue;
-                            auto type = runtime.Static<std::int32_t>(field);
-                            if (const auto* ids = runtime.TryMethod(
+                if (before > 200) {
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        c.text.Text("log.respawn_skip", "Respawn probe skipped: too many monsters"));
+                } else {
+                    auto* world = AzurWorldInstance(runtime);
+                    auto* map = SceneMapService(runtime);
+                    auto* server = ServerMapOf(runtime, map);
+                    std::int32_t mapId = WorldId(runtime, world);
+                    std::int32_t objectId = FirstGroupObject(runtime, map, mapId);
+                    std::string detail = "map=" + std::to_string(mapId) + " obj=none";
+                    if (objectId > 0 && map != nullptr && server != nullptr) {
+                        runtime.Invoke(runtime.Method(runtime.Api().v1.il2cpp_object_get_class(server),
+                            "ResetObjectServerData", "System.Void", {"System.Int32"}),
+                            server, {&objectId});
+                        auto* data = runtime.Invoke(runtime.Method(
+                            runtime.Api().v1.il2cpp_object_get_class(server), "CreateServerData",
+                            "Azur.Gameplay.World.Service.Map.ObjectServerData", {"System.Int32"}),
+                            server, {&objectId});
+                        bool active = true, create = true;
+                        std::uint64_t sequence{};
+                        runtime.Invoke(runtime.Method(runtime.Api().v1.il2cpp_object_get_class(map),
+                            "RefreshMapObjectState", "System.Void",
+                            {"System.Int32", "Azur.Gameplay.World.Service.Map.ObjectServerData",
+                             "System.Boolean", "System.Boolean", "System.UInt64"}),
+                            map, {&objectId, data, &active, &create, &sequence});
+                        try {
+                            if (const auto* request = runtime.TryMethod(
                                     runtime.Api().v1.il2cpp_object_get_class(map),
-                                    "RequestDynamicMapObjectIds", "System.Void",
-                                    {"System.Int32", "Lens.Gameplay.Modules.Azur.EWorldObjectType",
-                                     "System.Action<System.Collections.Generic.List<System.Int32>>"})) {
-                                runtime.Invoke(ids, map, {&mapId, &type, nullptr});
-                                requested = true;
-                            }
-                        }
-                    } catch (...) {}
-                    detail = "map=" + std::to_string(mapId) + " obj=" + std::to_string(objectId) +
-                        (requested ? " req" : "");
+                                    "RequestRemoteDynamicObjects", "System.Void",
+                                    {"System.Int32", "System.Action<System.Int32>"}))
+                                runtime.Invoke(request, map, {&objectId, nullptr});
+                        } catch (...) {}
+                        detail = "map=" + std::to_string(mapId) + " obj=" + std::to_string(objectId);
+                    }
+                    const auto after = MonsterCount(runtime);
+                    const std::string_view args[]{detail, std::to_string(before), std::to_string(after)};
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        c.text.Format("log.respawn_probe",
+                            "Respawn probe one-shot {0}: monsters {1} -> {2}", args));
                 }
-                const auto after = MonsterCount(runtime);
-                const std::string_view args[]{detail, std::to_string(before), std::to_string(after)};
-                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                    c.text.Format("log.respawn_probe", "Respawn probe {0}: monsters {1} -> {2}", args));
             } catch (const std::exception& e) { ReportError(c, e.what()); }
             catch (...) { ReportError(c, "respawn probe failed"); }
         }
@@ -902,7 +887,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                                 "SetSpecialMonsterPos", "System.Void",
                                 {"Protocal.Cs.WorldSpecialMonster", "UnityEngine.Vector3"});
                             if (item != nullptr && createPos != nullptr && setPos != nullptr) {
-                                const int limit = count < 64 ? count : 64;
+                                const int limit = count < 16 ? count : 16;
                                 for (int index = 0; index < limit; ++index) {
                                     try {
                                         auto* entry = runtime.Invoke(item, list, {&index});
@@ -1345,6 +1330,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.4.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.5.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
