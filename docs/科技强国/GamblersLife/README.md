@@ -1,6 +1,6 @@
 # 赌狗的命（Gambler's Life）
 
-Cabbird 独立插件 2.1.0，插件 ID `research.gamblers-life`。
+Cabbird 独立插件 2.2.0，插件 ID `research.gamblers-life`。
 
 刷了一周的蝴蝶没出？让插件替你清场：普通奇波全部打死，闪光/异色/星彩和特殊物种一律不杀、只压到设定百分比的血，并在世界与屏幕边缘标出来、一键传送过去抓。1.6 新增“超视距”扫描：直接读游戏地图 UI 的奇波列表，未加载的稀有奇波也能显示名字与距离。
 
@@ -35,7 +35,7 @@ Cabbird 独立插件 2.1.0，插件 ID `research.gamblers-life`。
 | 保护闪光、异色、星彩（不杀） | 开 | - | 关闭后闪光/异色/星彩也会被杀 |
 | 超视距奇波（地图列表） | 开 | - | 读 MapStore，显示未加载的特殊/普通奇波 |
 | 实验：导出地图 API（诊断） | 关 | - | 只读导出刷怪/刷新相关方法名到日志 |
-| 实验：强制刷新地图对象 | 关 | - | 每 15 秒对最近怪物组执行 ResetObjectServerData → CreateServerData → RefreshMapObjectState → RefreshAllMapObjectState，记录怪物数量变化 |
+| 实验：强制刷新地图对象 | 关 | - | 每 15 秒对最近怪物组执行 ResetObjectServerData → CreateServerData → RefreshMapObjectState → RefreshAllMapObjectState → RequestRemoteDynamicObjects，记录怪物数量变化 |
 | 实验：HUD 标记测试 | 关 | - | 把 MapStore 里第一条特殊奇波标记移动到玩家位置并 TriggerHud，验证本地 HUD 链路 |
 | 包含首领 | 关 | - | 是否处理 `KiBoBoss` |
 | 跳过宝箱怪 | 开 | - | 按配置名与 `blockedPetId` 排除拟态怪 |

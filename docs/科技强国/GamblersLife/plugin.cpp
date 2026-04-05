@@ -588,9 +588,15 @@ Object* SceneMapService(Runtime& runtime) {
 Object* MapManager(Runtime& runtime) {
     auto* world = AzurWorldInstance(runtime);
     if (world == nullptr) return nullptr;
-    const auto* get = runtime.TryMethod(runtime.Api().v1.il2cpp_object_get_class(world),
-        "get_WorldMapMgr", "Azur.Gameplay.World.WorldMapMgr", {}, true);
-    return get ? runtime.Invoke(get) : nullptr;
+    auto* klass = runtime.Api().v1.il2cpp_object_get_class(world);
+    if (const auto* get = runtime.TryMethod(klass, "get_WorldMapMgr",
+            "Azur.Gameplay.World.WorldMapMgr", {}, true))
+        if (auto* value = runtime.Invoke(get)) return value;
+    if (const auto* get = runtime.TryMethod(klass, "get_MapMgr", "@ref", {}, true))
+        if (auto* value = runtime.Invoke(get)) return value;
+    if (const auto* get = runtime.TryMethod(klass, "get_WorldMapMgr", "@ref"))
+        if (auto* value = runtime.Invoke(get, world)) return value;
+    return nullptr;
 }
 
 Object* ServerMapOf(Runtime& runtime, Object* map) {
@@ -617,9 +623,12 @@ Object* HudManager(Runtime& runtime) {
 
 std::int32_t WorldId(Runtime& runtime, Object* world) {
     if (world == nullptr) return 0;
-    const auto* get = runtime.TryMethod(runtime.Api().v1.il2cpp_object_get_class(world),
-        "get_CurWorldId", "System.Int32");
-    return get ? runtime.Value<std::int32_t>(runtime.Invoke(get, world)) : 0;
+    auto* klass = runtime.Api().v1.il2cpp_object_get_class(world);
+    if (const auto* get = runtime.TryMethod(klass, "get_CurWorldId", "System.Int32", {}, true))
+        return runtime.Value<std::int32_t>(runtime.Invoke(get));
+    if (const auto* get = runtime.TryMethod(klass, "get_CurWorldId", "System.Int32"))
+        return runtime.Value<std::int32_t>(runtime.Invoke(get, world));
+    return 0;
 }
 
 std::int32_t FirstGroupObject(Runtime& runtime, Object* map, std::int32_t mapId) {
@@ -798,6 +807,13 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     if (mapMgr != nullptr)
                         runtime.Invoke(runtime.Method(runtime.Api().v1.il2cpp_object_get_class(mapMgr),
                             "RefreshAllMapObjectState", "System.Void"), mapMgr);
+                    try {
+                        if (const auto* request = runtime.TryMethod(
+                                runtime.Api().v1.il2cpp_object_get_class(map),
+                                "RequestRemoteDynamicObjects", "System.Void",
+                                {"System.Int32", "System.Action<System.Int32>"}))
+                            runtime.Invoke(request, map, {&objectId, nullptr});
+                    } catch (...) {}
                     detail = "obj=" + std::to_string(objectId);
                 }
                 const auto after = MonsterCount(runtime);
@@ -1253,6 +1269,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.1.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.2.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
