@@ -693,6 +693,72 @@ std::int32_t WorldId(Runtime& runtime, Object* world) {
     return 0;
 }
 
+// Client-side fallback: enumerate the map's spawn objects and their positions,
+// so markers do not depend on the server having pushed MapStore.m_specialPets.
+bool ScanMapObjects(Runtime& runtime, std::vector<MapSpecial>& out, std::string& error) {
+    out.clear();
+    auto* world = AzurWorldInstance(runtime);
+    auto* map = SceneMapService(runtime);
+    auto* mapMgr = MapManager(runtime);
+    if (map == nullptr || mapMgr == nullptr) {
+        error = "map object scan unavailable";
+        return false;
+    }
+    std::int32_t mapId = WorldId(runtime, world);
+    auto* typeClass = runtime.Class("Lens.Gameplay.Modules.Azur.EWorldObjectType");
+    const auto* createPos = runtime.TryMethod(runtime.Api().v1.il2cpp_object_get_class(mapMgr),
+        "GetWorldMapCreatePos", "System.Boolean", {"System.Int32", "UnityEngine.Vector3&"});
+    if (createPos == nullptr) {
+        error = "GetWorldMapCreatePos unavailable";
+        return false;
+    }
+    float origin[3]{};
+    const bool hasOrigin = PlayerPosition(runtime, origin);
+    std::int32_t total{};
+    for (const auto* name : {"FixedEnemies", "RandomEnemies"}) {
+        auto* field = runtime.TryField(typeClass, name,
+            "Lens.Gameplay.Modules.Azur.EWorldObjectType", true);
+        if (field == nullptr) continue;
+        auto type = runtime.Static<std::int32_t>(field);
+        auto* list = runtime.Invoke(runtime.Method(runtime.Api().v1.il2cpp_object_get_class(map),
+            "GetObjectsIdByType", "System.Collections.Generic.List<System.Int32>",
+            {"System.Int32", "Lens.Gameplay.Modules.Azur.EWorldObjectType"}), map, {&mapId, &type});
+        if (list == nullptr) continue;
+        auto* listClass = runtime.Api().v1.il2cpp_object_get_class(list);
+        const auto count = runtime.Value<std::int32_t>(runtime.Invoke(
+            runtime.Method(listClass, "get_Count", "System.Int32"), list));
+        const auto* item = runtime.TryMethod(listClass, "get_Item", "@ref", {"System.Int32"});
+        if (item == nullptr) continue;
+        for (std::int32_t index = 0; index < count && total < 64; ++index) {
+            try {
+                auto* boxed = runtime.Invoke(item, list, {&index});
+                const auto objectId = runtime.Value<std::int32_t>(boxed);
+                if (objectId <= 0) continue;
+                std::int32_t objectKey = objectId;
+                Vec3f position{};
+                if (!runtime.Value<bool>(runtime.Invoke(createPos, mapMgr,
+                        {&objectKey, &position})))
+                    continue;
+                MapSpecial special;
+                special.position[0] = position.x;
+                special.position[1] = position.y;
+                special.position[2] = position.z;
+                if (hasOrigin) {
+                    const double dx = position.x - origin[0];
+                    const double dy = position.y - origin[1];
+                    const double dz = position.z - origin[2];
+                    special.distance = static_cast<float>(std::sqrt(dx * dx + dy * dy + dz * dz));
+                }
+                special.label = "敌群 " + std::to_string(objectId);
+                out.push_back(std::move(special));
+                ++total;
+            } catch (...) {}
+        }
+    }
+    if (out.empty()) { error = "no map objects"; return false; }
+    return true;
+}
+
 std::int32_t FirstGroupObject(Runtime& runtime, Object* map, std::int32_t mapId) {
     if (map == nullptr) return 0;
     auto* typeClass = runtime.Class("Lens.Gameplay.Modules.Azur.EWorldObjectType");
@@ -770,6 +836,7 @@ struct Context {
     Clock::time_point nextMapScan{};
     Clock::time_point nextScan{}, nextCapture{}, nextCaptureLog{}, nextRefreshProbe{}, nextHudProbe{};
     Clock::time_point nextStatsLog{};
+    Clock::time_point nextObjectScan{};
     std::string lastError;
 };
 
@@ -885,9 +952,15 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             std::string error;
             try {
                 if (ScanMapSpecials(runtime, specials, error)) {
-                    std::scoped_lock guard(c.markerLock);
-                    c.mapSpecials = std::move(specials);
-                    const int count = static_cast<int>(c.mapSpecials.size());
+                    if (!specials.empty()) {
+                        std::scoped_lock guard(c.markerLock);
+                        c.mapSpecials = std::move(specials);
+                    }
+                    int count = 0;
+                    {
+                        std::scoped_lock guard(c.markerLock);
+                        count = static_cast<int>(c.mapSpecials.size());
+                    }
                     if (count != c.lastSpecialCount) {
                         c.lastSpecialCount = count;
                         const std::string countText = std::to_string(count);
@@ -903,6 +976,28 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         } else {
             std::scoped_lock guard(c.markerLock);
             c.mapSpecials.clear();
+        }
+        if (settings.mapScan != 0 && now >= c.nextObjectScan) {
+            bool empty = false;
+            {
+                std::scoped_lock guard(c.markerLock);
+                empty = c.mapSpecials.empty();
+            }
+            if (empty) {
+                c.nextObjectScan = now + std::chrono::seconds(10);
+                std::vector<MapSpecial> objects;
+                std::string objectError;
+                if (ScanMapObjects(runtime, objects, objectError)) {
+                    const std::string countText = std::to_string(objects.size());
+                    {
+                        std::scoped_lock guard(c.markerLock);
+                        c.mapSpecials = std::move(objects);
+                    }
+                    const std::string_view args[]{countText};
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        c.text.Format("log.object_scan", "Object scan: {0} groups", args));
+                }
+            }
         }
         if (settings.apiProbe != 0 && !c.probed) {
             c.probed = true;
@@ -1474,6 +1569,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.9.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.10.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
