@@ -1187,8 +1187,31 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                         attempt("A", 500220, 1, mapIdU, 0);
                         attempt("B", 0, 500220, 1, mapIdU);
                         attempt("C", mapIdU, 500220, 1, 0);
+                        std::int32_t markerId = 0;
+                        {
+                            std::scoped_lock guard(c.markerLock);
+                            if (!c.markers.empty()) markerId = c.markers.front().id;
+                        }
+                        if (markerId > 0) {
+                            attempt("D", mapIdU, 500220, 1,
+                                static_cast<std::uint32_t>(markerId));
+                            attempt("E", mapIdU, static_cast<std::uint32_t>(markerId), 500220, 1);
+                        }
                     }
                     auto after = count();
+                    const auto* setPos = runtime.TryMethod(
+                        runtime.Api().v1.il2cpp_object_get_class(store),
+                        "SetSpecialMonsterPos", "System.Void",
+                        {"Protocal.Cs.WorldSpecialMonster", "UnityEngine.Vector3"});
+                    if (after > before && hasPosition && setPos != nullptr) {
+                        if (const auto* item = runtime.TryMethod(listClass, "get_Item", "@ref",
+                                {"System.Int32"})) {
+                            std::int32_t last = after - 1;
+                            auto* added = runtime.Invoke(item, list, {&last});
+                            if (added != nullptr)
+                                runtime.Invoke(setPos, store, {added, &position});
+                        }
+                    }
                     if (after == before) {
                         auto* entry = runtime.New("Protocal.Cs.WorldSpecialMonster");
                         auto* entryClass = runtime.Api().v1.il2cpp_object_get_class(entry);
@@ -1769,6 +1792,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.14.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.14.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
