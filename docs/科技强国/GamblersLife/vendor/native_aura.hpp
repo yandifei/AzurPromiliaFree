@@ -433,8 +433,9 @@ private:
             native::Require(type=="System.Boolean","Aura shiny flag shape mismatch");flash=r.Value<bool>(r.Invoke(method,data));
         }
         const auto colorful=OptionalInt(r,data,"ColorfulId"),special=OptionalInt(r,data,"SpecialParam"),kind=OptionalInt(r,data,"SpecialTypeParam");
+        (void)special;
         flash=flash||kind==rare_[1]||kind==rare_[2]||kind==rare_[4];
-        const bool colored=colorful>0||special>0||kind==rare_[0]||kind==rare_[2]||kind==rare_[3]||kind==rare_[4];
+        const bool colored=colorful>0||kind==rare_[0]||kind==rare_[2]||kind==rare_[3]||kind==rare_[4];
         return flash||colored;
     }
     bool AllowedRarity(Runtime& r,Object* data,const Options& options) {
@@ -443,8 +444,9 @@ private:
             native::Require(type=="System.Boolean","Aura shiny flag shape mismatch");flash=r.Value<bool>(r.Invoke(method,data));
         }
         const auto colorful=OptionalInt(r,data,"ColorfulId"),special=OptionalInt(r,data,"SpecialParam"),kind=OptionalInt(r,data,"SpecialTypeParam");
+        (void)special;
         flash=flash||kind==rare_[1]||kind==rare_[2]||kind==rare_[4];
-        const bool colored=colorful>0||special>0||kind==rare_[0]||kind==rare_[2]||kind==rare_[3]||kind==rare_[4];
+        const bool colored=colorful>0||kind==rare_[0]||kind==rare_[2]||kind==rare_[3]||kind==rare_[4];
         if (!flash&&!colored&&!options.includeColorful&&compatibility_.rarePetRarity&&Rare(r,data)) return false;
         return (!flash||options.includeShiny)&&(!colored||options.includeColorful);
     }

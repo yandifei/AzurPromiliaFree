@@ -727,8 +727,9 @@ bool ScanMapObjects(Runtime& runtime, std::vector<MapSpecial>& out, std::string&
     float origin[3]{};
     const bool hasOrigin = PlayerPosition(runtime, origin);
     std::int32_t total{};
+    int nullLists = 0;
     const auto appendList = [&](Object* list) -> int {
-        if (list == nullptr) return 0;
+        if (list == nullptr) { ++nullLists; return 0; }
         int added = 0;
         auto* listClass = runtime.Api().v1.il2cpp_object_get_class(list);
         const auto count = runtime.Value<std::int32_t>(runtime.Invoke(
@@ -782,7 +783,8 @@ bool ScanMapObjects(Runtime& runtime, std::vector<MapSpecial>& out, std::string&
     if (out.empty()) {
         error = "map obj scan: no objects (mapId=" + std::to_string(mapId) +
             " static=" + std::to_string(staticAdded) +
-            " reborn=" + std::to_string(rebornAdded) + ")";
+            " reborn=" + std::to_string(rebornAdded) +
+            " null=" + std::to_string(nullLists) + ")";
         return false;
     }
     return true;
@@ -1620,6 +1622,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.10.3"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.10.4"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
