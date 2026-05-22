@@ -754,9 +754,12 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     ReportError(c, "capture cooldown: player data is unavailable");
                 } else if (snapshot.cleared && now >= c.nextCaptureLog) {
                     c.nextCaptureLog = now + std::chrono::milliseconds(2000);
-                    const std::string_view args[]{
-                        std::to_string(snapshot.time), std::to_string(snapshot.remaining),
-                        std::to_string(snapshot.afterTime), std::to_string(snapshot.afterRemaining)};
+                    const std::string timeText = std::to_string(snapshot.time);
+                    const std::string remainingText = std::to_string(snapshot.remaining);
+                    const std::string afterTimeText = std::to_string(snapshot.afterTime);
+                    const std::string afterRemainingText = std::to_string(snapshot.afterRemaining);
+                    const std::string_view args[]{timeText, remainingText, afterTimeText,
+                        afterRemainingText};
                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                         c.text.Format("log.capture_clear",
                             "Capture cooldown cleared: {0}/{1} -> {2}/{3}", args));
@@ -783,7 +786,8 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     const int count = static_cast<int>(c.mapSpecials.size());
                     if (count != c.lastSpecialCount) {
                         c.lastSpecialCount = count;
-                        const std::string_view args[]{std::to_string(count)};
+                        const std::string countText = std::to_string(count);
+                        const std::string_view args[]{countText};
                         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                             c.text.Format("log.map_scan", "Beyond-view: {0} special pets", args));
                     }
@@ -843,7 +847,9 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                         detail = "map=" + std::to_string(mapId) + " obj=" + std::to_string(objectId);
                     }
                     const auto after = MonsterCount(runtime);
-                    const std::string_view args[]{detail, std::to_string(before), std::to_string(after)};
+                    const std::string beforeText = std::to_string(before);
+                    const std::string afterText = std::to_string(after);
+                    const std::string_view args[]{detail, beforeText, afterText};
                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                         c.text.Format("log.respawn_probe",
                             "Respawn probe one-shot {0}: monsters {1} -> {2}", args));
@@ -917,9 +923,12 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                                 visible = runtime.Value<bool>(runtime.Invoke(trigger, hud));
                         }
                         const auto after = SpecialEntryCount(runtime, store);
-                        const std::string_view args[]{std::to_string(before),
-                            std::to_string(after), std::to_string(count),
-                            std::to_string(moved), visible ? "1" : "0"};
+                        const std::string beforeText = std::to_string(before);
+                        const std::string afterText = std::to_string(after);
+                        const std::string countText = std::to_string(count);
+                        const std::string movedText = std::to_string(moved);
+                        const std::string_view args[]{beforeText, afterText, countText,
+                            movedText, visible ? "1" : "0"};
                         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                             c.text.Format("log.hud_probe",
                                 "HUD probe: entries {0}->{1} count={2} moved={3} trigger={4}", args));
@@ -995,7 +1004,9 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             c.markers = std::move(markers);
         }
         if (killedCount != 0 || weakenedCount != 0) {
-            const std::string_view args[]{std::to_string(killedCount), std::to_string(weakenedCount)};
+            const std::string killedText = std::to_string(killedCount);
+            const std::string weakenedText = std::to_string(weakenedCount);
+            const std::string_view args[]{killedText, weakenedText};
             Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                 c.text.Format("log.pass", "Gambler's Life: killed {0}, weakened {1}", args));
         }
@@ -1157,9 +1168,10 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         checkbox("settings.include_boss", "Include bosses", settings.includeBoss);
         checkbox("settings.avoid_mimics", "Skip mimics", settings.avoidMimics);
         c.ui->separator(c.ui->user);
-        const std::string_view stats[]{std::to_string(c.kills.load(std::memory_order_relaxed)),
-            std::to_string(c.weakened.load(std::memory_order_relaxed)),
-            std::to_string(c.rareFound.load(std::memory_order_relaxed))};
+        const std::string killsText = std::to_string(c.kills.load(std::memory_order_relaxed));
+        const std::string weakenedText = std::to_string(c.weakened.load(std::memory_order_relaxed));
+        const std::string rareText = std::to_string(c.rareFound.load(std::memory_order_relaxed));
+        const std::string_view stats[]{killsText, weakenedText, rareText};
         c.ui->text(c.ui->user,
             StringView(c.text.Format("stats.summary", "Kills {0} | Weakened {1} | Rares {2}", stats)));
         std::string protectedList;
@@ -1185,8 +1197,9 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 if (shown++ >= 8) break;
                 const std::string name = marker.name.empty()
                     ? c.text.Text("markers.unnamed", "Kibo") : marker.name;
-                const std::string_view args[]{name,
-                    std::to_string(static_cast<int>(std::lround(marker.distance)))};
+                const std::string distanceText = std::to_string(
+                    static_cast<int>(std::lround(marker.distance)));
+                const std::string_view args[]{name, distanceText};
                 std::string label = c.text.Format("markers.teleport", "Teleport to {0} ({1} m)", args);
                 label += "###tp" + std::to_string(marker.id);
                 if (c.ui->button(c.ui->user, StringView(label), 0, 0) != 0)
@@ -1202,7 +1215,8 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 if (std::fabs(special.position[0]) + std::fabs(special.position[1]) +
                     std::fabs(special.position[2]) < 0.001)
                     continue;
-                const std::string_view args[]{special.label, DistanceText(special.distance)};
+                const std::string distanceText = DistanceText(special.distance);
+                const std::string_view args[]{special.label, distanceText};
                 std::string label = c.text.Format("markers.teleport_special",
                     "Teleport: {0} ({1})", args);
                 label += "###ms" + std::to_string(shown);
@@ -1330,6 +1344,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.5.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.6.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
