@@ -5,7 +5,7 @@
   "description": "Clears ordinary Kibo in range, keeps shiny or variant Kibo one strike from capture, and protects special species at low health.",
   "author": "AzurPromiliaFree",
   "license": "AGPL-3.0-only",
-  "version": "2.7.2",
+  "version": "2.8.0",
   "entry": "plugin.dll",
   "api": {
     "major": 1,
@@ -72,6 +72,7 @@
   "capabilities": [
     "ui",
     "ui-window",
+    "ui-overlay",
     "configuration",
     "scheduler",
     "unity-il2cpp",
