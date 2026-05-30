@@ -49,14 +49,14 @@ constexpr auto kAuraContract = "research.gamblers-life.aura.v1";
 
 struct Settings {
     int enabled{1}, captureNoCooldown{1}, keepRare{1}, includeBoss{}, avoidMimics{1}, mapScan{1};
-    int apiProbe{}, refreshProbe{}, hudProbe{};
+    int apiProbe{}, refreshProbe{}, hudProbe{}, nativeProbe{};
     float interval{1.f};
     // HP floor kept on protected targets, in percent of their maximum HP.
     float keepPercent{1.f};
     bool operator==(const Settings&) const = default;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings, enabled, captureNoCooldown, keepRare,
-    includeBoss, avoidMimics, mapScan, apiProbe, refreshProbe, hudProbe, interval, keepPercent)
+    includeBoss, avoidMimics, mapScan, apiProbe, refreshProbe, hudProbe, nativeProbe, interval, keepPercent)
 
 Json Toggle() { return {{"type", "integer"}, {"minimum", 0}, {"maximum", 1}}; }
 Json Number(double minimum, double maximum) {
@@ -76,6 +76,7 @@ Json Schema() {
         {"apiProbe", Toggle()},
         {"refreshProbe", Toggle()},
         {"hudProbe", Toggle()},
+        {"nativeProbe", Toggle()},
         {"interval", Number(0.2, 5)},
         {"keepPercent", Number(0.1, 50)}};
     Json required = Json::array();
@@ -90,7 +91,7 @@ bool Valid(const Settings& s) {
         (s.keepRare == 0 || s.keepRare == 1) && (s.includeBoss == 0 || s.includeBoss == 1) &&
         (s.avoidMimics == 0 || s.avoidMimics == 1) && (s.mapScan == 0 || s.mapScan == 1) &&
         (s.apiProbe == 0 || s.apiProbe == 1) && (s.refreshProbe == 0 || s.refreshProbe == 1) &&
-        (s.hudProbe == 0 || s.hudProbe == 1) &&
+        (s.hudProbe == 0 || s.hudProbe == 1) && (s.nativeProbe == 0 || s.nativeProbe == 1) &&
         std::isfinite(s.interval) && s.interval >= 0.2f && s.interval <= 5 &&
         std::isfinite(s.keepPercent) && s.keepPercent >= 0.1f && s.keepPercent <= 50.f;
 }
@@ -874,7 +875,9 @@ struct Context {
     int lastSpecialCount{-1};
     float screenWidth{};
     float screenHeight{};
-    Clock::time_point nextScan{}, nextCapture{}, nextCaptureLog{}, nextRefreshProbe{}, nextHudProbe{};
+    Clock::time_point nextScan{}, nextCapture{}, nextCaptureLog{}, nextRefreshProbe{}, nextHudProbe{},
+        nextNativeProbe{};
+    int hudVariant{};
     std::string lastError;
 };
 
@@ -1142,6 +1145,64 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                 }
             } catch (const std::exception& e) { ReportError(c, e.what()); }
             catch (...) { ReportError(c, "hud probe failed"); }
+        }
+        if (settings.nativeProbe != 0 && now >= c.nextNativeProbe) {
+            c.nextNativeProbe = now + std::chrono::seconds(15);
+            try {
+                auto* store = MapStoreObject(runtime);
+                if (store != nullptr) {
+                    const auto before = SpecialEntryCount(runtime, store);
+                    const auto mapId = WorldId(runtime, AzurWorldInstance(runtime));
+                    const auto objectId = FirstGroupObject(runtime, SceneMapService(runtime), mapId);
+                    float player[3]{};
+                    PlayerPosition(runtime, player);
+                    Vec3f position{player[0] + 2.0f, player[1], player[2]};
+                    std::uint32_t first = 0;
+                    std::uint32_t second = 500220;
+                    std::uint32_t third = 1;
+                    std::uint32_t fourth = static_cast<std::uint32_t>(mapId);
+                    const int variant = c.hudVariant % 4;
+                    ++c.hudVariant;
+                    if (variant == 1) {
+                        third = static_cast<std::uint32_t>(mapId);
+                        fourth = 1;
+                    } else if (variant == 2) {
+                        first = static_cast<std::uint32_t>(objectId > 0 ? objectId : 0);
+                    } else if (variant == 3) {
+                        first = 500220;
+                        second = 1;
+                        third = static_cast<std::uint32_t>(mapId);
+                        fourth = 0;
+                    }
+                    bool called = false;
+                    if (const auto* upsert = runtime.TryMethod(
+                            runtime.Api().v1.il2cpp_object_get_class(store),
+                            "UpsertSpecialMonsterFromMail", "System.Void",
+                            {"System.UInt32", "System.UInt32", "System.UInt32", "System.UInt32",
+                             "UnityEngine.Vector3"})) {
+                        runtime.Invoke(upsert, store, {&first, &second, &third, &fourth, &position});
+                        called = true;
+                    }
+                    bool visible = false;
+                    if (auto* hud = HudManager(runtime)) {
+                        if (const auto* trigger = runtime.TryMethod(
+                                runtime.Api().v1.il2cpp_object_get_class(hud),
+                                "TriggerHud", "System.Boolean"))
+                            visible = runtime.Value<bool>(runtime.Invoke(trigger, hud));
+                    }
+                    const auto after = SpecialEntryCount(runtime, store);
+                    const std::string variantText = std::to_string(variant);
+                    const std::string beforeText = std::to_string(before);
+                    const std::string afterText = std::to_string(after);
+                    const std::string calledText = called ? "1" : "0";
+                    const std::string_view args[]{variantText, calledText, beforeText, afterText,
+                        visible ? "1" : "0"};
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        c.text.Format("log.hud_upsert",
+                            "HUD upsert v{0} called={1}: entries {2}->{3} trigger={4}", args));
+                }
+            } catch (const std::exception& e) { ReportError(c, e.what()); }
+            catch (...) { ReportError(c, "hud upsert failed"); }
         }
         c.nextScan = now + std::chrono::milliseconds(
             static_cast<int>(std::lround(std::clamp(settings.interval, 0.2f, 5.f) * 1000.f)));
@@ -1439,6 +1500,7 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         checkbox("settings.api_probe", "Experimental: dump map APIs (diagnostic)", settings.apiProbe);
         checkbox("settings.refresh_probe", "Experimental: force map object refresh", settings.refreshProbe);
         checkbox("settings.hud_probe", "Experimental: HUD marker test", settings.hudProbe);
+        checkbox("settings.native_probe", "Experimental: native HUD icon", settings.nativeProbe);
         checkbox("settings.include_boss", "Include bosses", settings.includeBoss);
         checkbox("settings.avoid_mimics", "Skip mimics", settings.avoidMimics);
         c.ui->separator(c.ui->user);
@@ -1677,6 +1739,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.10.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.11.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }

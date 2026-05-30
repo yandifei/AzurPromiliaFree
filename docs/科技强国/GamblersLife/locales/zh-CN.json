@@ -13,6 +13,8 @@
     "settings.api_probe": "实验：导出地图 API（诊断）",
     "settings.refresh_probe": "实验：强制刷新地图对象",
     "settings.hud_probe": "实验：HUD 标记测试",
+    "settings.native_probe": "实验：原生 HUD 图标",
+    "log.hud_upsert": "HUD 注入 v{0} 调用={1}：条目 {2}->{3} 触发={4}",
     "markers.teleport_special": "传送到 {0}（{1}）",
     "settings.include_boss": "包含首领",
     "settings.avoid_mimics": "跳过宝箱怪",
