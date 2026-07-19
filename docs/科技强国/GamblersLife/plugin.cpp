@@ -1228,7 +1228,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     }
                     const auto afterUpsert = SpecialEntryCount(runtime, store);
                     int eventState = 0;
-                    if (called && variant == 3 && afterUpsert > before) {
+                    if (called && variant == 3) {
                         auto* list = runtime.Ref(store, "m_specialPets", "@ref");
                         if (list == nullptr) list = runtime.Ref(store, "m_specialPets_sunc", "@ref");
                         if (list != nullptr) {
@@ -1840,6 +1840,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.11.4"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.11.5"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
