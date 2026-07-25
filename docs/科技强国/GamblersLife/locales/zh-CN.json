@@ -18,7 +18,7 @@
     "log.upsert_map": "Upsert 映射：obj={0} pet={1} type={2} map={3}",
     "log.upsert_reject": "Upsert 探测未插入：{0} -> {1}",
     "log.construct": "构造条目成功：总数={0}",
-    "log.hud_target": "HUD 目标 visible={0} state={1} pos={2} head={3} battle={4} stateSet={5} hudMethod={6} hudValue={7}",
+    "log.hud_target": "HUD 目标 visible={0} state={1} pos={2} head={3} battle={4} stateSet={5} hudMethod={6} hudValue={7} bind={8}",
     "log.kill_skip": "附近有特殊奇波，已跳过击杀",
     "log.upsert_map2": "Upsert 映射：expire={0} index={1} group={2} random={3}",
     "log.entry_dump": "特殊条目[{0}]：obj={1} pet={2} type={3}",
