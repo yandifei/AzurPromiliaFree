@@ -8,7 +8,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：yandifei
-- 当前版本：0.2.0
+- 当前版本：0.2.2
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -25,6 +25,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 | 自动切图 | 通过 `ProxyManager.RequestTransfer` 切到选中地图；失败 120 秒后重试 |
 | 刷新循环 | 第一只奇波被击杀的时刻 + 610 秒（可调）+ 0–10 秒随机抖动后重新扫描 |
 | 精确击杀数 | hook 游戏自己的死亡通知 `EntityManager.OnEntityDead`，只统计本插件打过的实体，一实体一次 |
+| AOI 加载倍率 | 全图路线可调 1–5 倍 `WorldAOIMgr.AOIRangeScale`，开始应用、停止恢复（实验功能） |
 | 配置持久化 | 全部设置走 `cabbird.config` + `ConfigSaveQueue`，schema v2 |
 
 ## 界面
@@ -115,6 +116,8 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird\.build\windows-vs2026\RelWithDebIn
 | 0.1.8 | 物种分类改用命中前记录在 `struck` 里的 `petId`，修复死亡回调里读不到实体导致全部落到「其它」；物种行只在蝴蝶/蝙蝠路线显示 |
 | 0.1.9 | 蝴蝶/蝙蝠/其它计数移到「蝴蝶/蝙蝠路线」选项卡内容里；实测总账 59 = 蝴蝶 26 + 蝙蝠 11 + 其它 22，蝙蝠与肉眼完全一致 |
 | 0.2.0 | 全图路线只取固定/首领刷新点并去重；空路线时提示「没有每周boss/没有目标」而不是进入倒计时；新增 [击杀计数方案](docs/击杀计数.md) |
+| 0.2.2 | 新增 AOI 加载倍率实验设置；探针研究 AOI/整图对象 API 与攻击链，结论见 [AOI与整图加载研究](docs/AOI与整图加载研究.md) |
+
 
 
 
