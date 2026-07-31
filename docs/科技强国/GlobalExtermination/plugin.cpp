@@ -777,7 +777,8 @@ struct Context {
     const CabbirdUnityMethodHookServiceV1* hooks{};
     const CabbirdUnityDumpServiceV1* dump{};
     std::filesystem::path directory;
-    int dumpIndex{};
+    std::filesystem::path probeDirectory;
+    int dumpIndex{-1};
     bool dumpPending{};
     CabbirdGenerationHandleV1 window{}, cleanup{}, hold{};
     CabbirdUnityMethodHookInfoV1 deathHook{sizeof(CabbirdUnityMethodHookInfoV1)};
@@ -2323,7 +2324,7 @@ void TickFieldDumps(Context& c) {
         return;
     }
     const std::string name(kDumpFilters[c.dumpIndex]);
-    std::filesystem::path path = c.directory / ("probe_" + name + ".txt");
+    std::filesystem::path path = c.probeDirectory / ("probe_" + name + ".txt");
     std::wstring output = path.wstring();
     CabbirdDumpRequestV1 request{sizeof(request)};
     request.flags = CABBIRD_DUMP_V1_FIELDS;
@@ -2381,7 +2382,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         { std::scoped_lock guard(c.lock); settings = c.settings; }
         Runtime runtime(*api, &c.cache);
         const auto now = Clock::now();
-        if (c.running.load(std::memory_order_acquire) && !c.aoiScaleApplied)
+        if (c.running.load(std::memory_order_acquire) && !c.aoiScaleApplied && settings.aoiScale != 1.f)
             ApplyAoiScale(c, runtime, settings.aoiScale);
         // A map transfer unloads the controlling hero for a while, so the
         // switch and the respawn wait do not need a readable player.
@@ -2603,9 +2604,6 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             ui->slider_float(ui->user,
                 StringView(c.text.Text("settings.boss_wait", "Boss trigger wait (s)")),
                 &settings.bossWait, 5.f, 60.f);
-            ui->slider_float(ui->user,
-                StringView(c.text.Text("settings.aoi_scale", "AOI load scale")),
-                &settings.aoiScale, 1.f, 5.f);
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.aoi_scan", "AOI scan without teleport")),
                 &settings.aoiScan);
@@ -2750,6 +2748,7 @@ CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** out) noex
         const auto directory = PluginDirectory(*context, directoryStatus);
         if (directory.empty()) return directoryStatus;
         context->directory = directory;
+        context->probeDirectory = std::filesystem::temp_directory_path() / "global-extermination-probe";
         context->bossTable = LoadBossTable(directory / kBossAsset, protectedPets);
         context->points = LoadSpawnPoints(directory / kPointsAsset, context->bossTable);
         if (context->points.empty())
@@ -2818,9 +2817,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.3.4"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.3.5"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
