@@ -235,3 +235,59 @@ AOIWorldMapCreateData{ worldMapId=objectId, isFromServerSync=true }
 
 - brief item 创建后实体是否真的出现；出现后能否被 `Strike` 打死、服务器是否回滚；
 - AOI 中心扫描需要配合 `ForceCompleteLoadingAOI()`（已加）；若仍无效，再试 `CalcImmediately(int)` / `SetNeedRefreshPos`。
+
+## 11. 常见疑问（0.3.9 实测后）
+
+### 11.1 AOI 加载倍率到底改了什么
+
+`AOIRangeScale` 是一个**全局倍率**，AOI 计算「某个物体该不该创建」时，会把配置里的创建半径乘以它。
+
+- 倍率 1：默认半径；
+- 倍率 3：大约把创建窗口放大到 3 倍半径，远处更多怪物/物件被实例化；
+- 它不是「视野」，也不是「相机」；移动窗口中心是 `UpdateAOI(pos)`，缩放窗口大小是 `AOIRangeScale`。
+
+所以你的理解接近但不完全：不是把视角交给程序，而是**把 AOI 流式加载窗口的中心交给程序移动**，玩家和相机都没动。
+
+为什么之前传送方案调倍率 2 没效果：传送方案本来就落在每个刷新点，AOI 已经覆盖目标；倍率只影响「一个点能覆盖多大范围」，所以传送点数不变。AOI 中心扫描方案里，倍率直接决定每个扫描点能带出多少实体——这次倍率 3 + 每 0.5 秒刷新中心，才出现 5 分钟 1103 杀的效果。
+
+### 11.2 MapService 的快照里有什么
+
+`MapService.GetObjectsIdByType(scene, EWorldObjectType)` 返回的是**地图配置对象**（TDWorldmap 里的对象 id），按类型分组，包括：
+
+- 敌人刷新组（FixedEnemies / RandomEnemies / AffixBoss）
+- 宝箱、采集物、解谜、传送点、NPC、可交互物件等所有世界对象
+
+对每个 objectId 还能查：
+
+- `GetDynamicData(objectId)` / `GetRemoteDynamicData(scene, id)`：配置（worldMapId、mapId、pos、rot、spawnerId、expandId）
+- `GetServerData(objectId)` / `GetRemoteServerData`：服务器状态（`objectId`、`active`、`complete`、`bornPosition`、`presenceAgents`、`syncData`、`objIndex`、`version`）
+- `IsObjectActive` / `IsObjectComplete` / `IsObjectNeedCreate`
+
+它**不记录生命值、也不直接记录某只奇波是否死亡**。`active/complete` 是服务器对象状态（是否还存在/是否已完成交互），不是 HP。活体、HP、死亡都是 AOI 实例化之后 `Entity` 上的运行时数据。
+
+### 11.3 另外两个方案现在怎么样
+
+**一次性创建全图实体 + hook 死亡函数击杀**：
+
+- `CreateBriefItem(AOIBaseInfo, AOIWorldMapCreateData)` 已经成功（`brief item id=114088`），说明 AOI 条目能凭空造出来；
+- 但 `CreateEnemeyEntity(itemId)` 没有实例化实体（`IsEntityCreated=false`、`monsters 8 -> 8`）；
+- 下一条候选是 `CreateEnemy(EnemyUnitKey, ...)`，需要服务器的 `EnemyUnitKey/ObjIndex/presence` 和 `WorldMapObjCfgData.expandId`；即使造出来，服务器不认的话伤害/掉落会被回滚；
+- hook 死亡函数只能作用于已存在实体，不能替代创建。
+- 结论：可继续验证，但优先级低于 AOI 扫描，因为 AOI 扫描已经达到「人不动、批量加载、批量击杀」。
+
+**扩大 AOI 到全图**：
+
+- 就是 `AOIRangeScale` / `SetDefaultVisibleRange`；倍率 3 已有效，继续调高受性能/AOI 质量策略限制；
+- 全图一个窗口不现实，实际做法就是现在的「AOI 中心网格扫描 + 倍率」。
+
+### 11.4 日志里的 still-alive 是什么
+
+0.3.9 起每个点结束打印：
+
+```text
+spot end still-alive=N gone=M
+```
+
+- `still-alive`：本点打过、但 `aliveState` 仍是命中前基线的实体数（可能是伤害没生效/服务器不接受/还在死亡动画）；
+- `gone`：句柄已经消失的实体数；
+- 如果长期 `still-alive` 很高，就说明远端伤害不被服务器接受，需要改回传送或缩短距离。
