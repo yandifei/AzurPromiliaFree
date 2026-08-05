@@ -139,7 +139,7 @@ Json Schema() {
         {"respawnWait", Number(60, 900)},
         {"rescanInterval", Number(5, 120)},
         {"bossWait", Number(5, 60)},
-        {"aoiScale", Number(1, 5)},
+        {"aoiScale", Number(1, 10)},
         {"aoiScan", Toggle()},
         {"createEntities", Toggle()},
         {"aoiBenchmark", Toggle()},
@@ -162,7 +162,7 @@ bool Valid(const Settings& s) {
         s.respawnWait >= 60.f && s.respawnWait <= 900.f && std::isfinite(s.rescanInterval) &&
         s.rescanInterval >= 5.f && s.rescanInterval <= 120.f && std::isfinite(s.bossWait) &&
         s.bossWait >= 5.f && s.bossWait <= 60.f && std::isfinite(s.aoiScale) &&
-        s.aoiScale >= 1.f && s.aoiScale <= 5.f && toggle(s.aoiScan) && toggle(s.createEntities) &&
+        s.aoiScale >= 1.f && s.aoiScale <= 10.f && toggle(s.aoiScan) && toggle(s.createEntities) &&
         toggle(s.aoiBenchmark) && toggle(s.planACreate) && toggle(s.planATestOnly);
 }
 
@@ -1028,7 +1028,7 @@ void TickAoiBenchmark(Context& c, Runtime& r, const Settings& s, Clock::time_poi
     c.benchFrames = 0;
     c.benchEntities = 0;
     ++c.benchIndex;
-    if (c.benchIndex > 5) {
+    if (c.benchIndex > 10) {
         SetAoiScale(r, static_cast<float>(c.benchBest));
         c.benchDone = true;
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
@@ -2153,13 +2153,13 @@ void TickScan(Context& c, Runtime& runtime, const Settings& s,
     if ((s.planACreate != 0 || s.planATestOnly != 0) && !c.planAAttempted) {
         c.planAAttempted = true;
         TryPlanACreate(c, runtime, view, scene);
-        if (s.planATestOnly != 0) {
-            c.running.store(false, std::memory_order_release);
-            c.phase = Phase::Idle;
-            c.current = "planA test done";
-            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA test finished, loop stopped");
-            return;
-        }
+    }
+    if (s.planATestOnly != 0) {
+        c.running.store(false, std::memory_order_release);
+        c.phase = Phase::Idle;
+        c.current = "planA test done";
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA test finished, loop stopped");
+        return;
     }
     {
         std::string line = "scan scene " + std::to_string(scene) + " runtime=" +
@@ -2855,7 +2855,18 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 c.passStarted = Clock::now();
                 c.passKilled = false;
                 c.deathCounted.clear();
+                c.planAAttempted = false;
+                c.snapshotAttempted = false;
+                c.verifying = false;
+                c.route.clear();
+                c.cursor = 0;
+                c.groupsDone = 0;
+                c.benchActive = false;
+                c.benchDone = false;
+                c.benchBest = 1;
+                c.benchBestEntities = 0;
                 c.phase = Phase::Scan;
+                c.nextScan = Clock::now();
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                     c.text.Text("log.started", "Global Extermination started"));
             } else {
@@ -2965,10 +2976,10 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 StringView(c.text.Text("settings.boss_wait", "Boss trigger wait (s)")),
                 &settings.bossWait, 5.f, 60.f);
             std::uint32_t aoiScale = static_cast<std::uint32_t>(
-                std::clamp(std::lround(settings.aoiScale), 1L, 5L));
+                std::clamp(std::lround(settings.aoiScale), 1L, 10L));
             if (ui->input_uint32(ui->user,
                     StringView(c.text.Text("settings.aoi_scale", "AOI load scale")),
-                    &aoiScale, 1, 1) != 0)
+                    &aoiScale, 1, 10) != 0)
                 settings.aoiScale = static_cast<float>(aoiScale);
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.aoi_scan", "AOI scan without teleport")),
@@ -3107,7 +3118,7 @@ CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** out) noex
                 if (Valid(loaded)) {
                     context->settings = loaded;
                     context->settings.aoiScale = static_cast<float>(
-                        std::clamp(std::lround(context->settings.aoiScale), 1L, 5L));
+                        std::clamp(std::lround(context->settings.aoiScale), 1L, 10L));
                 }
             } catch (...) {}
         }
@@ -3196,9 +3207,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.4.2"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.4.3"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
