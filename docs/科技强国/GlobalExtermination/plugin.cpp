@@ -3092,6 +3092,27 @@ void TryCreateEnemy(Context& c, Runtime& r, Clock::time_point now) {
         std::array<std::uint8_t, 16> key{};
         int objId = c.planAObjectId;
         int objIndex = 0;
+        {
+            WorldView view;
+            std::string detail;
+            if (OpenWorld(r, view, detail)) {
+                auto* mapClass = r.Api().v1.il2cpp_object_get_class(view.map);
+                if (const Method* getServer = r.TryMethod(mapClass, "GetServerData", "@ref",
+                        {"System.Int32"})) {
+                    auto idArg = objId;
+                    Object* data = r.Invoke(getServer, view.map, {&idArg});
+                    if (data != nullptr) {
+                        auto* dataClass = r.Api().v1.il2cpp_object_get_class(data);
+                        if (auto* field = r.TryField(dataClass, "<objIndex>k__BackingField",
+                                "System.UInt32")) {
+                            objIndex = static_cast<int>(r.Read<std::uint32_t>(data, field));
+                        }
+                    }
+                }
+            }
+        }
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "planA server objIndex=" + std::to_string(objIndex));
         std::memcpy(key.data() + 0, &objType, sizeof(objType));
         std::memcpy(key.data() + 4, &objId, sizeof(objId));
         std::memcpy(key.data() + 8, &objIndex, sizeof(objIndex));
@@ -3684,9 +3705,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.7.8"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.7.9"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
