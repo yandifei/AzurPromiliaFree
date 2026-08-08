@@ -1,0 +1,1611 @@
+// dump.cs generated from a Game-domain IL2CPP snapshot
+// module: GameAssembly.dll base=0x7FF9788A0000 size=0x12871000
+// method pointers: inside_module=0 outside_module=0
+// counters: images=175 classes=106 fields=657 methods=0 properties=0 contained_faults=0 thread_attached=1
+// walks requested: fields=1 methods=0 properties=0 interfaces=0 method_image_filter=(all images)
+
+// ===== image: mscorlib.dll (2087 classes)
+
+
+// ===== image: Unity.RenderPipelines.Azur.Runtime.dll (1323 classes)
+
+
+// ===== image: System.dll (1242 classes)
+
+
+// ===== image: UnityEngine.UIElementsModule.dll (1110 classes)
+
+
+// ===== image: System.Xml.dll (754 classes)
+
+
+// ===== image: UnityEngine.CoreModule.dll (997 classes)
+
+
+// ===== image: Unity.InputSystem.dll (640 classes)
+
+
+// ===== image: AstarPathfindingProject.dll (777 classes)
+
+
+// ===== image: Vuplex.WebView.dll (171 classes)
+
+
+// ===== image: System.Data.dll (241 classes)
+
+
+// ===== image: Newtonsoft.Json.dll (448 classes)
+
+
+// ===== image: AzurFrameworkRuntime.dll (661 classes)
+
+
+// ===== image: AlibabaCloud.SDK.Csas20230120.dll (696 classes)
+
+
+// ===== image: Proxima.dll (89 classes)
+
+
+// ===== image: System.Core.dll (728 classes)
+
+
+// ===== image: Unity.Mathematics.dll (95 classes)
+
+
+// ===== image: MagicaClothV2.dll (361 classes)
+
+
+// ===== image: MagicaCloth.dll (315 classes)
+
+
+// ===== image: UniTask.dll (510 classes)
+
+
+// ===== image: RootMotion.dll (234 classes)
+
+
+// ===== image: Unity.TextMeshPro.dll (177 classes)
+
+
+// ===== image: AK.Wwise.Unity.API.dll (194 classes)
+
+
+// ===== image: AzurShell.dll (340 classes)
+
+
+// ===== image: YooAsset.dll (404 classes)
+
+
+// ===== image: BestHTTP.dll (247 classes)
+
+
+// ===== image: Cinemachine.dll (244 classes)
+
+
+// ===== image: CriMw.CriWare.Runtime.dll (347 classes)
+
+
+// ===== image: ZString.dll (100 classes)
+
+
+// ===== image: UnityEngine.UI.dll (206 classes)
+
+
+// ===== image: BouncyCastle.Cryptography.dll (127 classes)
+
+
+// ===== image: Unity.RenderPipelines.Azur.Core.Runtime.dll (281 classes)
+
+
+// ===== image: Dreamteck.Splines.dll (152 classes)
+
+
+// ===== image: UnityEngine.TextCoreTextEngineModule.dll (68 classes)
+
+
+// ===== image: Lens.Framework.Animancer.dll (192 classes)
+
+
+// ===== image: Live2D.Cubism.dll (208 classes)
+
+
+// ===== image: AzurEngine.dll (268 classes)
+
+
+// ===== image: RenderHeads.AVProMovieCapture.Runtime.dll (117 classes)
+
+
+// ===== image: spine-csharp.dll (129 classes)
+
+
+// ===== image: Unity.Collections.dll (251 classes)
+
+
+// ===== image: AVProVideo.Runtime.dll (164 classes)
+
+
+// ===== image: UnityEngine.IMGUIModule.dll (54 classes)
+
+
+// ===== image: DOTween.dll (191 classes)
+
+
+// ===== image: proxima-websocket-sharp.dll (101 classes)
+
+
+// ===== image: Pathfinding.Ionic.Zip.Reduced.dll (87 classes)
+
+
+// ===== image: AzurCore.dll (143 classes)
+
+
+// ===== image: Protobuf-net.dll (119 classes)
+
+
+// ===== image: spine-unity.dll (104 classes)
+
+
+// ===== image: RuntimeInspector.Runtime.dll (116 classes)
+
+
+// ===== image: Unity.Splines.dll (107 classes)
+
+
+// ===== image: AzurPrecompile.dll (116 classes)
+
+
+// ===== image: UnityEngine.ParticleSystemModule.dll (94 classes)
+
+
+// ===== image: Drawing.dll (99 classes)
+
+
+// ===== image: Mono.Security.dll (110 classes)
+
+
+// ===== image: BurstAOT.dll (120 classes)
+
+
+// ===== image: UnityEngine.AnimationModule.dll (94 classes)
+
+
+// ===== image: UnityEngine.PhysicsModule.dll (69 classes)
+
+
+// ===== image: Unity.Timeline.dll (118 classes)
+
+
+// ===== image: UnityEngine.Physics2DModule.dll (59 classes)
+
+
+// ===== image: AzurAudio.Runtime.dll (99 classes)
+
+
+// ===== image: COSXML.dll (277 classes)
+
+
+// ===== image: Unity.SharpZipLib.dll (81 classes)
+
+
+// ===== image: com.bennykok.runtime-debug-action.dll (99 classes)
+
+
+// ===== image: UnityEngine.dll (1 classes)
+
+
+// ===== image: Aliyun.Credentials.dll (80 classes)
+
+
+// ===== image: System.Net.Http.dll (87 classes)
+
+
+// ===== image: Clipper2Lib.dll (55 classes)
+
+
+// ===== image: AK.Wwise.Unity.MonoBehaviour.dll (73 classes)
+
+
+// ===== image: Unity.2D.Animation.Runtime.dll (77 classes)
+
+
+// ===== image: UnityEngine.AndroidJNIModule.dll (16 classes)
+
+
+// ===== image: Unity.Burst.dll (64 classes)
+
+
+// ===== image: andywiecko.BurstTriangulator.dll (49 classes)
+
+
+// ===== image: NewAssembly.dll (38 classes)
+
+
+// ===== image: AlibabaCloud.OpenApiClient.dll (17 classes)
+
+
+// ===== image: Unity.ProBuilder.dll (36 classes)
+
+
+// ===== image: Poco.dll (42 classes)
+
+
+// ===== image: UnityEngine.TerrainModule.dll (26 classes)
+
+
+// ===== image: LitJson.dll (37 classes)
+
+
+// ===== image: System.Numerics.dll (20 classes)
+
+
+// ===== image: Sirenix.OdinInspector.Attributes.dll (7 classes)
+
+
+// ===== image: Streaming.Utils.dll (24 classes)
+
+
+// ===== image: System.Drawing.dll (11 classes)
+
+
+// ===== image: Ak.Wwise.Api.WAAPI.dll (80 classes)
+
+
+// ===== image: TaggedAlloc.dll (55 classes)
+
+
+// ===== image: UnityEngine.PropertiesModule.dll (105 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestModule.dll (18 classes)
+
+
+// ===== image: UnityEngine.AudioModule.dll (38 classes)
+
+
+// ===== image: BrgData.dll (54 classes)
+
+
+// ===== image: com.olegknyazev.softmask.dll (38 classes)
+
+
+// ===== image: AssetPerfCheck.Runtime.dll (60 classes)
+
+
+// ===== image: System.Xml.Linq.dll (38 classes)
+
+
+// ===== image: AzurEngine.QualityOverride.dll (26 classes)
+
+
+// ===== image: UnityEngine.AIModule.dll (21 classes)
+
+
+// ===== image: UnityEngine.TextCoreFontEngineModule.dll (24 classes)
+
+
+// ===== image: Dreamteck.Utilities.dll (16 classes)
+
+
+// ===== image: Assembly-CSharp-firstpass.dll (36 classes)
+
+
+// ===== image: XNode.dll (36 classes)
+
+
+// ===== image: Tea.dll (34 classes)
+
+
+// ===== image: UnityEngine.TilemapModule.dll (20 classes)
+
+
+// ===== image: Unity.Animation.Rigging.dll (40 classes)
+
+
+// ===== image: Unity.InputSystem.PS5.dll (28 classes)
+
+
+// ===== image: Azur.BackgroundDownload.dll (24 classes)
+
+
+// ===== image: UnityEngine.InputLegacyModule.dll (21 classes)
+
+
+// ===== image: _AVProVideo.Extensions.VideoPlayer.dll (12 classes)
+
+
+// ===== image: MJUnionSDK.dll (41 classes)
+
+
+// ===== image: UnityEngine.TextRenderingModule.dll (16 classes)
+
+
+// ===== image: UnityEngine.UIModule.dll (12 classes)
+
+
+// ===== image: AK.Wwise.Unity.Timeline.dll (24 classes)
+
+
+// ===== image: UnityEngine.NVIDIAModule.dll (27 classes)
+
+
+// ===== image: UnityEngine.XRModule.dll (31 classes)
+
+
+// ===== image: AlibabaCloud.TeaUtil.dll (14 classes)
+
+
+// ===== image: System.IO.Hashing.dll (23 classes)
+
+
+// ===== image: UnityWebSocket.Runtime.dll (21 classes)
+
+
+// ===== image: Animancer.FSM.dll (24 classes)
+
+
+// ===== image: NativeGallery.Runtime.dll (24 classes)
+
+
+// ===== image: AlibabaCloud.OpenApiUtil.dll (8 classes)
+
+
+// ===== image: UnityEngine.SharedInternalsModule.dll (31 classes)
+
+
+// ===== image: UnityEngine.VideoModule.dll (16 classes)
+
+
+// ===== image: AVProVideo.Extensions.UnityUI.dll (9 classes)
+
+
+// ===== image: UnityEngine.VFXModule.dll (14 classes)
+
+
+// ===== image: UnityEngine.AssetBundleModule.dll (6 classes)
+
+
+// ===== image: AK.Wwise.Unity.API.WwiseTypes.dll (30 classes)
+
+
+// ===== image: DOTweenPro.dll (13 classes)
+
+
+// ===== image: HlLOD.dll (21 classes)
+
+
+// ===== image: AzurEngine.WorldPartition.Abstractions.dll (25 classes)
+
+
+// ===== image: spine-timeline.dll (14 classes)
+
+
+// ===== image: UnityEngine.DirectorModule.dll (2 classes)
+
+
+// ===== image: AntiCheatExpert.dll (23 classes)
+
+
+// ===== image: UnityEngine.ImageConversionModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.SubsystemsModule.dll (14 classes)
+
+
+// ===== image: UnityEngine.ClothModule.dll (4 classes)
+
+
+// ===== image: AlibabaCloud.TeaXML.dll (6 classes)
+
+
+// ===== image: HybridCLR.Runtime.dll (11 classes)
+
+
+// ===== image: UnityEngine.InputModule.dll (7 classes)
+
+
+// ===== image: UnityEngine.UnityAnalyticsModule.dll (11 classes)
+
+
+// ===== image: UnityEngine.GridModule.dll (5 classes)
+
+
+// ===== image: AlibabaCloud.GatewaySpi.dll (7 classes)
+
+
+// ===== image: UnityEngine.JSONSerializeModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.VehiclesModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.SpriteMaskModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestTextureModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.VRModule.dll (4 classes)
+
+
+// ===== image: NReco.Csv.dll (9 classes)
+
+
+// ===== image: UnityEngine.ScreenCaptureModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.SpriteShapeModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.TerrainPhysicsModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.WindModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.StreamingModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestAssetBundleModule.dll (2 classes)
+
+
+// ===== image: AzurEngine.Events.dll (18 classes)
+
+
+// ===== image: PackageTools.dll (12 classes)
+
+
+// ===== image: System.Runtime.CompilerServices.Unsafe.dll (6 classes)
+
+
+// ===== image: UniTask.YooAsset.dll (7 classes)
+
+
+// ===== image: Unity.Formats.Fbx.Runtime.dll (9 classes)
+
+
+// ===== image: Unity.MemoryProfiler.dll (12 classes)
+
+
+// ===== image: System.Configuration.dll (15 classes)
+
+
+// ===== image: Unity.RenderPipeline.Azur.ShaderLibrary.dll (16 classes)
+
+
+// ===== image: AlibabaCloud.EndpointUtil.dll (2 classes)
+
+
+// ===== image: AssetsLoader.dll (8 classes)
+
+
+// ===== image: CriMw.CriWare.Vp9.Runtime.dll (7 classes)
+
+
+// ===== image: PerfdogExtension.dll (7 classes)
+
+
+// ===== image: System.Runtime.Serialization.dll (5 classes)
+
+
+// ===== image: Unity.Profiling.Core.dll (10 classes)
+
+
+// ===== image: AnimationCurveManipulationRuntime.dll (7 classes)
+
+
+// ===== image: OverdrawForURP.dll (7 classes)
+
+
+// ===== image: Unity.InternalAPIEngineBridge.001.dll (3 classes)
+
+
+// ===== image: AVProVideo.Extensions.Timeline.dll (3 classes)
+
+
+// ===== image: AVProVideo.Extensions.VisualEffectGraph.dll (3 classes)
+
+
+// ===== image: Unity.Collections.LowLevel.ILSupport.dll (2 classes)
+
+
+// ===== image: Unity.Burst.Unsafe.dll (3 classes)
+
+
+// ===== image: __Generated (5 classes)
+
+
+// ===== image: AzurLoader.dll (133 classes)
+
+
+// ===== image: AzurProto.dll (2134 classes)
+
+public struct Protocal.Cs.WorldMapActionType : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Protocal.Cs.WorldMapActionType WmatJump; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapActionType WmatDash; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapActionType WmatSkill; // 0x0 (no instance offset)
+}
+
+public class Protocal.Cs.SvrWorldMapReq : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.Nullable<System.UInt32> __pbn__creatorId; // 0x20
+    private System.Nullable<System.UInt32> __pbn__dungeonId; // 0x28
+}
+
+public class Protocal.Cs.SvrWorldMapRsp : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.Nullable<System.UInt32> __pbn__errcode; // 0x20
+}
+
+public class Protocal.Cs.WorldMapHomeBuild : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.Nullable<System.UInt32> __pbn__guid; // 0x20
+    private System.Nullable<System.UInt32> __pbn__buildId; // 0x28
+    private Protocal.Cs.HomeBuildLocate <locate>k__BackingField; // 0x30
+    private System.Nullable<System.UInt32> __pbn__status; // 0x38
+    private System.Nullable<System.UInt32> __pbn__startTime; // 0x40
+    private readonly System.Collections.Generic.List<Protocal.Cs.HomeBuildProduct> <products>k__BackingField; // 0x48
+    private System.Nullable<System.UInt64> __pbn__stationPetGuid; // 0x50
+    private readonly System.Collections.Generic.List<Protocal.Cs.ExtraProduct> <extraProducts>k__BackingField; // 0x60
+    private Protocal.Cs.HomeBuildPetCanteen <petCanteen>k__BackingField; // 0x68
+    private Protocal.Cs.HomeBuildHatchInfo <hatch>k__BackingField; // 0x70
+    private readonly System.Collections.Generic.List<Protocal.Cs.SpecialProductInfos> <specials>k__BackingField; // 0x78
+    private Protocal.Cs.HomePetAutoWorkInfo <autoInfo>k__BackingField; // 0x80
+    private Protocal.Cs.CollectBuildData <collectBuildData>k__BackingField; // 0x88
+    private Protocal.Cs.HomeRanchPetWorkInfo <ranchPetWorkInfo>k__BackingField; // 0x90
+    private readonly System.Collections.Generic.List<Protocal.Cs.techExpInfo> <techExps>k__BackingField; // 0x98
+    private Protocal.Cs.WorldMapBuildCrop <cropInfo>k__BackingField; // 0xA0
+    private Protocal.Cs.HomeDormInfo <dorm>k__BackingField; // 0xA8
+    private System.Nullable<System.UInt32> __pbn__buildType; // 0xB0
+    private System.Nullable<System.UInt32> __pbn__satietyReducePer; // 0xB8
+    private System.Nullable<System.UInt32> __pbn__satietyReduceRemainder; // 0xC0
+    private Protocal.Cs.HomeBuildBatchHatchInfo <batchHatch>k__BackingField; // 0xC8
+    private System.Nullable<System.UInt32> __pbn__buildLevel; // 0xD0
+    private Protocal.Cs.HomeBuildPetShowInfo <petShowInfo>k__BackingField; // 0xD8
+}
+
+public class Protocal.Cs.WorldMapBuildCrop : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.Nullable<System.UInt32> __pbn__seedId; // 0x20
+    private System.Nullable<System.UInt32> __pbn__state; // 0x28
+    private System.Nullable<System.UInt32> __pbn__stateStartTime; // 0x30
+    private System.Nullable<System.UInt32> __pbn__waterNum; // 0x38
+    private System.Nullable<System.UInt32> __pbn__waterMax; // 0x40
+    private System.Nullable<System.UInt32> __pbn__stateFinishTime; // 0x48
+    private System.Nullable<System.UInt64> __pbn__waterPet; // 0x50
+    private System.Nullable<System.Boolean> __pbn__isPlayerWater; // 0x60
+    private System.Nullable<System.UInt32> __pbn__growCostTime; // 0x64
+    private System.Nullable<System.UInt32> __pbn__preCostTime; // 0x6C
+    private System.Nullable<System.Boolean> __pbn__isFixed; // 0x74
+    private System.Nullable<System.UInt32> __pbn__fruitTreeExp; // 0x78
+    private System.Nullable<System.UInt32> __pbn__fruitGrowWaterNum; // 0x80
+    private System.Nullable<System.UInt32> __pbn__fruitGrowFinishWaterTime; // 0x88
+    private System.Nullable<System.UInt32> __pbn__dnaFruitExp; // 0x90
+    private System.Nullable<System.UInt32> __pbn__dnaFruitDropIndex; // 0x98
+    private Protocal.Cs.CSHomeHarvestResult <dnaFruitDropResult>k__BackingField; // 0xA0
+    private System.Nullable<System.UInt32> __pbn__fieldType; // 0xA8
+    private System.Nullable<System.UInt32> __pbn__mainBuildGuid; // 0xB0
+    private System.UInt32[] <followerBuildGuids>k__BackingField; // 0xB8
+    private System.Nullable<System.UInt32> __pbn__fruitGrowStartWaterTime; // 0xC0
+    private Protocal.Cs.CSHomeHarvestResult <dropResult>k__BackingField; // 0xC8
+    private System.Nullable<System.UInt32> __pbn__growLessReductionBp; // 0xD0
+    private System.Nullable<System.UInt32> __pbn__plantingGrowCostTime; // 0xD8
+    private System.Nullable<System.UInt32> __pbn__plantingPreCostTime; // 0xE0
+    private System.Nullable<System.Boolean> __pbn__waterGrowTimeApplied; // 0xE8
+    private System.Nullable<System.UInt32> __pbn__waterNormalGrowCostTime; // 0xEC
+    private System.Nullable<System.UInt32> __pbn__waterNormalPreCostTime; // 0xF4
+    private System.Nullable<System.Boolean> __pbn__fruitWaterPenaltyApplied; // 0xFC
+}
+
+public class Protocal.Cs.WorldMapHome : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+}
+
+public struct Protocal.Cs.WorldMapBuildStatusType : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Protocal.Cs.WorldMapBuildStatusType WmbstNormal; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildStatusType WmbstBuilding; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildStatusType WmbstUpgrading; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildStatusType WmbstProduct; // 0x0 (no instance offset)
+}
+
+public struct Protocal.Cs.WorldMapBuildType : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Protocal.Cs.WorldMapBuildType WmbtHouse; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtProduct; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtDecorate; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtCanteen; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtDorm; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtPetCanteen; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtProBuild; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtProOrnament; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtProCommon; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtCook; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtHatch; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtManage; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtStorehouse; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtFieldNew; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtFieldHouse; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtParticleStore; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtHomeOrder; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtFieldNew2; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtWarGodTower; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtHomeCollect; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtRanch; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtField; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtWildCollect; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtAchievementShow; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtActivityShow; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtWorldGameplay; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtBatchHatch; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtTotem; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapBuildType WmbtPetShow; // 0x0 (no instance offset)
+}
+
+public struct Protocal.Cs.WorldMapFieldStatusType : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Protocal.Cs.WorldMapFieldStatusType WmfstClose; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapFieldStatusType WmfstOpen; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapFieldStatusType WmfstCrop; // 0x0 (no instance offset)
+}
+
+public struct Protocal.Cs.WorldMapCropStatusType : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Protocal.Cs.WorldMapCropStatusType WmcstSeed; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCropStatusType WmcstGrow; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCropStatusType WmcstPreHarvest; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCropStatusType WmcstHarvest; // 0x0 (no instance offset)
+}
+
+public class Protocal.Cs.WorldMapGroup : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.UInt64[] <heros>k__BackingField; // 0x20
+    private System.Nullable<System.UInt64> __pbn__control; // 0x28
+    private System.UInt64[] <heroMids>k__BackingField; // 0x38
+    private System.UInt64[] <pets>k__BackingField; // 0x40
+    private System.UInt32[] <petCfgids>k__BackingField; // 0x48
+}
+
+public class Protocal.Cs.WorldMapPlayer : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.Nullable<System.UInt32> __pbn__playerId; // 0x20
+    private readonly System.Collections.Generic.List<Protocal.Cs.MoveInfo> <moves>k__BackingField; // 0x28
+    private System.Nullable<System.UInt32> __pbn__status; // 0x30
+    private System.Nullable<System.Boolean> __pbn__host; // 0x38
+    private System.Nullable<System.UInt32> __pbn__zone; // 0x3C
+    private Protocal.Cs.WardrobeInfo <face>k__BackingField; // 0x48
+    private System.Byte[] __pbn__name; // 0x50
+    private Protocal.Cs.WorldMapGroup <group>k__BackingField; // 0x58
+    private System.Nullable<System.UInt64> __pbn__mount; // 0x60
+    private System.Nullable<System.UInt32> __pbn__mountStatus; // 0x70
+    private System.Nullable<System.UInt32> __pbn__reason; // 0x78
+    private Protocal.Cs.MoveInfo <mountMove>k__BackingField; // 0x80
+    private Protocal.Cs.MoveInfo <petMove>k__BackingField; // 0x88
+    private Protocal.Cs.ApparelInfo <apparelInfo>k__BackingField; // 0x90
+    private Protocal.Cs.ClothesInfo <clothesInfo>k__BackingField; // 0x98
+    private System.Nullable<System.UInt32> __pbn__skinId; // 0xA0
+    private System.Nullable<System.UInt32> __pbn__platformType; // 0xA8
+    private System.String __pbn__platformAccountId; // 0xB0
+    private System.String __pbn__platformOnlineId; // 0xB8
+}
+
+public class Protocal.Cs.WorldMapChat : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.Nullable<System.UInt32> __pbn__playerId; // 0x20
+    private System.Nullable<System.UInt32> __pbn__time; // 0x28
+    private System.Byte[] __pbn__msg; // 0x30
+    private System.Nullable<System.UInt32> __pbn__type; // 0x38
+}
+
+public class Protocal.Cs.WorldMapExtra : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private Protocal.Cs.FightAttr <activityAttr>k__BackingField; // 0x20
+}
+
+public class Protocal.Cs.WorldMap : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.Nullable<System.UInt32> __pbn__creatorId; // 0x20
+    private System.Nullable<System.UInt32> __pbn__mapId; // 0x28
+    private System.Nullable<System.Boolean> __pbn__exist; // 0x30
+    private readonly System.Collections.Generic.List<Protocal.Cs.WorldMapPlayer> <players>k__BackingField; // 0x38
+    private readonly System.Collections.Generic.List<Protocal.Cs.WorldObj> <objs>k__BackingField; // 0x40
+    private System.UInt32[] <defaultObjs>k__BackingField; // 0x48
+    private System.UInt32[] <delObjs>k__BackingField; // 0x50
+    private System.Nullable<System.UInt32> __pbn__areaId; // 0x58
+    private System.Nullable<System.UInt32> __pbn__areaLine; // 0x60
+    private Protocal.Cs.CSCampaignStart <campaignStart>k__BackingField; // 0x68
+    private Protocal.Cs.WolrdMapElement <mapEle>k__BackingField; // 0x70
+}
+
+public class Protocal.Cs.WorldMapNotify : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.Nullable<System.UInt32> __pbn__cmd; // 0x20
+    private System.Nullable<System.UInt32> __pbn__creatorId; // 0x28
+    private System.Nullable<System.UInt32> __pbn__mapId; // 0x30
+    private System.Nullable<System.UInt32> __pbn__notifyId; // 0x38
+    private System.Nullable<System.UInt32> __pbn__playerId; // 0x40
+    private Protocal.Cs.WorldMap <mapInfo>k__BackingField; // 0x48
+    private readonly System.Collections.Generic.List<Protocal.Cs.WorldMapChat> <chats>k__BackingField; // 0x50
+    private System.Nullable<System.UInt32> __pbn__zoneId; // 0x58
+    private System.Nullable<System.UInt32> __pbn__clientTransData; // 0x60
+    private System.Nullable<System.UInt32> __pbn__areaId; // 0x68
+    private System.Nullable<System.UInt32> __pbn__areaLine; // 0x70
+    private Protocal.Cs.WorldMapExtra <extraData>k__BackingField; // 0x78
+    private readonly System.Collections.Generic.List<Protocal.Cs.BossRefreshInfo> <bossRefreshInfos>k__BackingField; // 0x80
+}
+
+public class Protocal.Cs.WorldMapPoseInvite : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.Nullable<System.UInt32> __pbn__poseId; // 0x20
+    private readonly System.Collections.Generic.List<Protocal.Cs.WorldMapPlayer> <targetInfoes>k__BackingField; // 0x28
+}
+
+public class Protocal.Cs.WorldMapPoseResult : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.Nullable<System.UInt32> __pbn__errorCode; // 0x20
+    private System.String __pbn__playerName; // 0x28
+}
+
+public class Protocal.Cs.WorldMapPose : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.Nullable<System.UInt32> __pbn__poseId; // 0x20
+    private readonly System.Collections.Generic.List<Protocal.Cs.WorldMapPlayer> <targetInfoes>k__BackingField; // 0x28
+}
+
+public class Protocal.Cs.CSEnterWorldMap : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.Nullable<System.UInt32> __pbn__mapId; // 0x20
+    private System.Nullable<System.UInt32> __pbn__creatorId; // 0x28
+    private System.Nullable<System.Int32> __pbn__pointId; // 0x30
+    private System.Nullable<System.Int32> __pbn__gateId; // 0x38
+    private System.Nullable<System.UInt32> __pbn__transType; // 0x40
+    private System.Nullable<System.UInt32> __pbn__clientTransData; // 0x48
+    private System.Nullable<System.Boolean> __pbn__reconnect; // 0x50
+    private System.Nullable<System.UInt32> __pbn__areaId; // 0x54
+    private System.Nullable<System.UInt32> __pbn__areaLine; // 0x5C
+    private System.Nullable<Protocal.Cs.EnterWorldMapAction> __pbn__action; // 0x64
+    private System.Nullable<System.UInt32> __pbn__biReason; // 0x6C
+    private System.Nullable<System.UInt32> __pbn__taskId; // 0x74
+    private System.Nullable<System.UInt32> __pbn__nodeId; // 0x7C
+}
+
+public class Protocal.Cs.CSWorldMapChat : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.Byte[] __pbn__msg; // 0x20
+    private System.Nullable<System.UInt32> __pbn__type; // 0x28
+}
+
+public class Protocal.Cs.WorldMapMarkDel : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.UInt32[] <guids>k__BackingField; // 0x20
+}
+
+public class Protocal.Cs.WorldMapMarkUpdate : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private readonly System.Collections.Generic.List<Protocal.Cs.MapMarkInfo> <infos>k__BackingField; // 0x20
+}
+
+public class Protocal.Cs.WorldMapArea : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.Nullable<System.UInt32> __pbn__mapId; // 0x20
+    private System.UInt32[] <areaIds>k__BackingField; // 0x28
+    private System.UInt32[] <petGroupIds>k__BackingField; // 0x30
+    private System.Nullable<System.UInt64> __pbn__specialRefreshTime; // 0x38
+}
+
+public class Protocal.Cs.CSWorldMapMark : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private readonly System.Collections.Generic.List<Protocal.Cs.MapMarkInfo> <marks>k__BackingField; // 0x20
+    private System.Nullable<System.UInt32> __pbn__trace; // 0x28
+    private readonly System.Collections.Generic.List<Protocal.Cs.WorldObjDiscoveryMark> <objs>k__BackingField; // 0x30
+    private readonly System.Collections.Generic.List<Protocal.Cs.WorldSpecialMonster> <specialMonsters>k__BackingField; // 0x38
+    private System.UInt32[] <collectIds>k__BackingField; // 0x40
+    private readonly System.Collections.Generic.List<Protocal.Cs.WorldMapArea> <mapAreas>k__BackingField; // 0x48
+    private System.UInt32[] <delMarkLists>k__BackingField; // 0x50
+    private readonly System.Collections.Generic.List<Protocal.Cs.ActiveDoorScene> <activeDoorScenes>k__BackingField; // 0x58
+    private System.UInt32[] <delActiveDoorSceneLists>k__BackingField; // 0x60
+}
+
+public class Protocal.Cs.CSWorldMapPointTransport : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.Nullable<System.UInt32> __pbn__pointId; // 0x20
+    private System.Nullable<System.UInt32> __pbn__transType; // 0x28
+    private System.Nullable<System.Boolean> __pbn__isStuck; // 0x30
+    private System.Nullable<System.UInt32> __pbn__clientTransData; // 0x34
+    private System.Nullable<System.Boolean> __pbn__isKeepPlayable; // 0x3C
+}
+
+public class Protocal.Cs.CSWorldMapPointTrackSet : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.Nullable<System.UInt32> __pbn__type; // 0x20
+    private System.Nullable<System.UInt32> __pbn__id; // 0x28
+}
+
+public class Protocal.Cs.CSWorldMapObjInteract : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private readonly System.Collections.Generic.List<Protocal.Cs.CSWorldMapObjInteract.WorldMapObjInteract> <objs>k__BackingField; // 0x20
+}
+
+public class Protocal.Cs.SCWorldMapObjInteract : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private readonly System.Collections.Generic.List<Protocal.Cs.SCWorldMapObjInteract.WorldMapObjInteract> <objs>k__BackingField; // 0x20
+}
+
+public class Protocal.Cs.CSWorldMapTakeElevator : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.Nullable<System.UInt32> __pbn__objId; // 0x20
+    private System.Nullable<System.UInt32> __pbn__floor; // 0x28
+}
+
+public class Protocal.Cs.SCWorldMapTakeElevator : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private Protocal.Cs.WorldObj <obj>k__BackingField; // 0x20
+}
+
+public class Protocal.Cs.CSWorldMapCommonRepair : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.Nullable<System.UInt32> __pbn__repairId; // 0x20
+    private System.Nullable<System.UInt32> __pbn__objId; // 0x28
+}
+
+public class Protocal.Cs.SCWorldMapCommonRepair : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private Protocal.Cs.WorldObj <obj>k__BackingField; // 0x20
+    private Protocal.Cs.Rewards <rewards>k__BackingField; // 0x28
+}
+
+public class Protocal.Cs.WorldMapItem : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.Nullable<System.UInt32> __pbn__itemId; // 0x20
+    private System.Nullable<System.UInt32> __pbn__doneStep; // 0x28
+    private System.Nullable<System.UInt32> __pbn__doneStepIndex; // 0x30
+    private System.Nullable<System.UInt32> __pbn__curStep; // 0x38
+    private System.Nullable<System.UInt32> __pbn__count; // 0x40
+    private System.Nullable<System.UInt32> __pbn__status; // 0x48
+    private System.Nullable<System.UInt32> __pbn__triggerTime; // 0x50
+    private System.Nullable<System.UInt32> __pbn__nextResetTime; // 0x58
+}
+
+public class Protocal.Cs.WorldMapPetItem : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.Nullable<System.UInt32> __pbn__itemId; // 0x20
+    private System.Nullable<System.UInt32> __pbn__petId; // 0x28
+    private System.Nullable<System.UInt32> __pbn__startTime; // 0x30
+    private System.Nullable<System.Boolean> __pbn__finish; // 0x38
+    private Protocal.Cs.MoveInfo <move>k__BackingField; // 0x40
+    private System.Nullable<System.UInt32> __pbn__like; // 0x48
+    private System.Nullable<System.UInt32> __pbn__hate; // 0x50
+    private System.Nullable<System.Boolean> __pbn__init; // 0x58
+    private System.Nullable<System.UInt32> __pbn__fast; // 0x5C
+    private System.Nullable<System.UInt32> __pbn__hateValue; // 0x64
+    private System.Nullable<System.UInt32> __pbn__likeValue; // 0x6C
+    private System.Nullable<System.UInt32> __pbn__keyNode; // 0x74
+}
+
+public class Protocal.Cs.CSWorldMapPlayerPlayerAction : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.Nullable<System.UInt32> __pbn__action; // 0x20
+}
+
+public struct Protocal.Cs.WorldMapSceneType : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Protocal.Cs.WorldMapSceneType WmstWorld; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapSceneType WmstCampaign; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapSceneType WmstHome; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapSceneType WmstPublicWorld; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapSceneType WmstRogue; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapSceneType WmstPbulicDorm; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapSceneType WmstPriDorm; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapSceneType WmstOtaku; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapSceneType WmstInterim; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapSceneType WmstMultiCampaign; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapSceneType WmstKiboduel; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapSceneType WmstPublicWorldShadow; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapSceneType WmstPhotoGraph; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapSceneType WmstHomeDorm; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapSceneType WmstNestCoop; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapSceneType WmstKiboduelPvp; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapSceneType WmstPopperParty; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapSceneType WmstKiboduelArena; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapSceneType WmstAbyss; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapSceneType WmstCultTrial; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapSceneType WmstHomeStory; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapSceneType WmstGrowupActivity; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapSceneType WmstWhiteBox; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapSceneType WmstInit; // 0x0 (no instance offset)
+}
+
+public struct Protocal.Cs.WorldMapItemState : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Protocal.Cs.WorldMapItemState WmisShow; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapItemState WmisHide; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapItemState WmisHomeBuildLvup; // 0x0 (no instance offset)
+}
+
+public struct Protocal.Cs.WorldMapDefine : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Protocal.Cs.WorldMapDefine WmUpdateInterval; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapDefine WmSaveInterval; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapDefine WmPlayerExpireTime; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapDefine WmExpireTime; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapDefine WmMaxPlayerNum; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapDefine WmMaxCmdNum; // 0x0 (no instance offset)
+}
+
+public struct Protocal.Cs.WorldMapInstanceStatusType : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Protocal.Cs.WorldMapInstanceStatusType WmistCreate; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapInstanceStatusType WmistLoading; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapInstanceStatusType WmistLoaded; // 0x0 (no instance offset)
+}
+
+public struct Protocal.Cs.WorldMapPlayerStatusType : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Protocal.Cs.WorldMapPlayerStatusType WmpstNormal; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapPlayerStatusType WmpstMount; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapPlayerStatusType WmpstFish; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapPlayerStatusType WmpstAction; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapPlayerStatusType WmpstHome; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapPlayerStatusType WmpstSightsee; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapPlayerStatusType WmpstCount; // 0x0 (no instance offset)
+}
+
+public struct Protocal.Cs.WorldMapPlayerMountStatusType : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Protocal.Cs.WorldMapPlayerMountStatusType WmpmstDefault; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapPlayerMountStatusType WmpmstGround; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapPlayerMountStatusType WmpmstFly; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapPlayerMountStatusType WmpmstWaterSurface; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapPlayerMountStatusType WmpmstWaterUnder; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapPlayerMountStatusType WmpmstGlide; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapPlayerMountStatusType WmpmstHookfly; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapPlayerMountStatusType WmpmstCount; // 0x0 (no instance offset)
+}
+
+public struct Protocal.Cs.WorldMapTriggerType : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Protocal.Cs.WorldMapTriggerType WmttNone; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapTriggerType WmttBattle; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapTriggerType WmttQuestStart; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapTriggerType WmttQuestFinish; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapTriggerType WmttInteract; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapTriggerType WmttStep; // 0x0 (no instance offset)
+}
+
+public struct Protocal.Cs.WorldMapCmdType : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Protocal.Cs.WorldMapCmdType WmctMove; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctInteract; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctBattleStart; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctBattleFinish; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctReset; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctQuit; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctBuildLocate; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctBuildUnlocate; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctBuildCreate; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctBuildCreateFinish; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctQuestStart; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctQuestFinish; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctUnlockPoint; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctCropLocate; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctCropUnlocate; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctCropTake; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctMount; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctGroup; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctPlayer; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctName; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctFace; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctHomeLevel; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctChat; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctKick; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctPlayerStatus; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctProductStart; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctProductFinish; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctProductCancel; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctFieldOpen; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctFieldClose; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctFieldPlant; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctFieldWater; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctFieldHarvest; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctFieldUnplant; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctFieldAutoWater; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctHouseRefresh; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctRecord; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctTimer; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctPetCanteenRefresh; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctHatchRefresh; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctCollectBuild; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctSpecial; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctRetract; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctHomeInit; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctHomeRefresh; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctAced; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctDynamicRefresh; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctBluePrint; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctReloadWorldFlow; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctMonsterInfoChange; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctGmResetItem; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctEnter; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapCmdType WmctBossRefresh; // 0x0 (no instance offset)
+}
+
+public struct Protocal.Cs.WorldMapQuestStatusType : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Protocal.Cs.WorldMapQuestStatusType WmqstNone; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapQuestStatusType WmqstStart; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapQuestStatusType WmqstFinish; // 0x0 (no instance offset)
+}
+
+public struct Protocal.Cs.WorldMapPlayerDirtyType : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Protocal.Cs.WorldMapPlayerDirtyType WmpdtMove; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapPlayerDirtyType WmpdtStatus; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapPlayerDirtyType WmpdtPet; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapPlayerDirtyType WmpdtMount; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapPlayerDirtyType WmpdtGroup; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapPlayerDirtyType WmpdtName; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapPlayerDirtyType WmpdtFace; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapPlayerDirtyType WmpdtPlatform; // 0x0 (no instance offset)
+}
+
+public struct Protocal.Cs.WorldMapItemType : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Protocal.Cs.WorldMapItemType WmitPrivate; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapItemType WmitPublic; // 0x0 (no instance offset)
+}
+
+public struct Protocal.Cs.WorldMapChangeStatusReason : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Protocal.Cs.WorldMapChangeStatusReason WmcsrNormal; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapChangeStatusReason WmcsrDie; // 0x0 (no instance offset)
+}
+
+public struct Protocal.Cs.WorldMapTransportType : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Protocal.Cs.WorldMapTransportType WmttMinimap; // 0x0 (no instance offset)
+    public const Protocal.Cs.WorldMapTransportType WmttTransdoor; // 0x0 (no instance offset)
+}
+
+public struct Protocal.Cs.EnterWorldMapAction : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Protocal.Cs.EnterWorldMapAction EwmaInvalid; // 0x0 (no instance offset)
+    public const Protocal.Cs.EnterWorldMapAction EwmaLeaveAreaLine; // 0x0 (no instance offset)
+}
+
+public class WorldMapObjInteract : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private Protocal.Cs.WorldObj <obj>k__BackingField; // 0x20
+    private Protocal.Cs.Position <pos>k__BackingField; // 0x28
+    private System.Nullable<System.UInt32> __pbn__interactType; // 0x30
+    private System.Nullable<System.UInt32> __pbn__interactId; // 0x38
+    private System.Nullable<System.Int32> __pbn__toolType; // 0x40
+    private Protocal.Cs.DestructibleAttack <roleAttack>k__BackingField; // 0x48
+    private System.Nullable<System.UInt32> __pbn__toolCfgId; // 0x50
+    private Protocal.Cs.ExtWorldContext <extContext>k__BackingField; // 0x58
+    private System.Nullable<System.UInt32> __pbn__elementId; // 0x60
+    private System.Nullable<System.UInt32> __pbn__dropType; // 0x68
+}
+
+public class WorldMapObjInteract : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private Protocal.Cs.WorldObj <obj>k__BackingField; // 0x20
+    private Protocal.Cs.Position <pos>k__BackingField; // 0x28
+    private Protocal.Cs.Rewards <rewards>k__BackingField; // 0x30
+    private System.UInt32[] <dropIds>k__BackingField; // 0x38
+    private System.Nullable<System.UInt32> __pbn__interactType; // 0x40
+    private System.Nullable<System.Int32> __pbn__toolType; // 0x48
+}
+
+
+// ===== image: AzurFramework.dll (146 classes)
+
+
+// ===== image: Assembly-CSharp.dll (27793 classes)
+
+public class Gameplay.World.DensityLevelMarker.Runtime.WorldMapDensityLevelMarkerDefine : System.Object
+{
+    public const System.Int32 DensityCheckLength; // 0x0 (no instance offset)
+    public const System.Int32 LengthDivideFactor; // 0x0 (no instance offset)
+    public const System.String DataPrePath; // 0x0 (no instance offset)
+    public const System.String DataPath; // 0x0 (no instance offset)
+    public static readonly System.Int32[] LevelCosts; // 0x0 (no instance offset)
+}
+
+public struct Lens.Gameplay.Modules.Azur.AOIWorldMapCreateData : System.ValueType
+{
+    public System.Int32 worldMapId; // 0x10
+    public System.Boolean isFromServerSync; // 0x14
+    public System.Action<Lens.Gameplay.Modules.Azur.AOIWorldMapCreateData> createCb; // 0x18
+}
+
+public struct Lens.Gameplay.Modules.Azur.AOIWorldMapOverrideData : System.ValueType
+{
+    public System.Boolean forceAlwaysShow; // 0x10
+    public System.Boolean directlyCreateUnit; // 0x11
+}
+
+public class Lens.Gameplay.Modules.Azur.RangeFilterTypeToWorldMapId : Lens.Gameplay.Modules.Azur.FilterTypeBase
+{
+    public System.Collections.Generic.List<System.Int32> worldMapIdList; // 0x10
+}
+
+public class Lens.Gameplay.Modules.BigWorld.WorldMapIdVisibleSetter : Lens.Gameplay.Modules.BigWorld.VisibleSetter
+{
+    private System.Collections.Generic.Dictionary<System.Int32,System.Collections.Generic.HashSet<Lens.Gameplay.Modules.BigWorld.EEntityHideSource>> m_ReasonDict; // 0x10
+}
+
+public class Lens.Gameplay.UI.WorldMapLvReplaceTexture : UnityEngine.MonoBehaviour
+{
+    private UnityEngine.MeshRenderer _meshRenderer; // 0x20
+    private Lens.Framework.UI.LImage _targetImage; // 0x28
+}
+
+public class Lens.Gameplay.UI.PageWorldMapLv : Azur.Gameplay.UI.Page
+{
+    private const System.String ON_CLICK_ENABLE; // 0x0 (no instance offset)
+    private const System.String ON_MAP_LV_CONTENT_ROOT; // 0x0 (no instance offset)
+    private const System.String ON_MAP_LV_TAB_ROOT; // 0x0 (no instance offset)
+    private const System.String GO_TIP; // 0x0 (no instance offset)
+    private const System.String GO_BTN; // 0x0 (no instance offset)
+    private const System.String GO_CurLvTIP; // 0x0 (no instance offset)
+    private const System.String GO_LeftBtn; // 0x0 (no instance offset)
+    private const System.String GO_RightBtn; // 0x0 (no instance offset)
+    private const System.String ON_CLICK_Left; // 0x0 (no instance offset)
+    private const System.String ON_CLICK_Right; // 0x0 (no instance offset)
+    private const System.String ON_CLICK_Close; // 0x0 (no instance offset)
+    private LButtonBinderWrap<UnityEngine.Events.UnityAction> m_onClickEnable; // 0x160
+    private Lens.Gameplay.UI.ModuleMapLvContent m_mapLvContentRoot; // 0x188
+    private Lens.Gameplay.UI.MapLvTabGroup_New m_mapLvTabGroupRoot; // 0x190
+    private GameObjectBinderWrapBool m_goTip; // 0x198
+    private GameObjectBinderWrapBool m_goBtn; // 0x1C8
+    private GameObjectBinderWrapBool m_goCurLvTip; // 0x1F8
+    private GameObjectBinderWrapBool m_goLeftBtn; // 0x228
+    private GameObjectBinderWrapBool m_goRightBtn; // 0x258
+    private LButtonBinderWrap<UnityEngine.Events.UnityAction> m_onClickLeft; // 0x288
+    private LButtonBinderWrap<UnityEngine.Events.UnityAction> m_onClickRight; // 0x2B0
+    private LButtonBinderWrap<UnityEngine.Events.UnityAction> m_onClickClose; // 0x2D8
+    private const System.String AnimOut; // 0x0 (no instance offset)
+    private const System.String AnimOutSwitch; // 0x0 (no instance offset)
+    private const System.String TimerClose; // 0x0 (no instance offset)
+    private const System.Single CloseDelaySec; // 0x0 (no instance offset)
+    private const System.Single SwitchCloseDelaySec; // 0x0 (no instance offset)
+    private System.Int32 m_worldMapId; // 0x300
+    private Azur.Gameplay.UI.TimerComponent m_timer; // 0x308
+    private System.Boolean m_isClosing; // 0x310
+}
+
+public class Lens.Gameplay.UI.PageWorldMapLvDifficultyChange : Azur.Gameplay.UI.Page
+{
+    private const System.String ON_TAB_FROM; // 0x0 (no instance offset)
+    private const System.String ON_TAB_TO; // 0x0 (no instance offset)
+    private const System.String ON_ROW_ENEMY; // 0x0 (no instance offset)
+    private const System.String ON_ROW_POTENTIAL; // 0x0 (no instance offset)
+    private const System.String ON_ROW_FACTOR; // 0x0 (no instance offset)
+    private const System.String ON_ROW_ECOLOGY; // 0x0 (no instance offset)
+    private const System.String ON_CLICK_CLOSE; // 0x0 (no instance offset)
+    private const System.String ON_CLICK_COMMON_CLOSE; // 0x0 (no instance offset)
+    private Lens.Gameplay.UI.MapLvTabGroupItem m_tabFrom; // 0x160
+    private Lens.Gameplay.UI.MapLvTabGroupItem m_tabTo; // 0x168
+    private Lens.Gameplay.UI.ModuleMapLvCompareRow m_rowEnemy; // 0x170
+    private Lens.Gameplay.UI.ModuleMapLvCompareRow m_rowPotential; // 0x178
+    private Lens.Gameplay.UI.ModuleMapLvCompareRow m_rowFactor; // 0x180
+    private Lens.Gameplay.UI.ModuleMapLvCompareRow m_rowEcology; // 0x188
+    private LButtonBinderWrap<UnityEngine.Events.UnityAction> m_onClickClose; // 0x190
+    private LButtonBinderWrap<UnityEngine.Events.UnityAction> onClick_commonClose; // 0x1B8
+}
+
+public class Lens.Gameplay.UI.WorldMapLvDifficultyChangePopUtil : System.Object
+{
+}
+
+public class Lens.Gameplay.UI.WorldMapLvDifficultyChangeUIOptions : Azur.Gameplay.UI.UIOptions
+{
+    public System.Int32 mapId; // 0x38
+    public System.Int32 fromDifficultLv; // 0x3C
+    public System.Int32 toDifficultLv; // 0x40
+}
+
+public class Lens.Gameplay.UI.WorldMapLvDifficultyContentUtil : System.Object
+{
+}
+
+public class Lens.Gameplay.UI.WorldMapLvUIOptions : Azur.Gameplay.UI.UIOptions
+{
+    public System.Int32 mapId; // 0x38
+    public Lens.Gameplay.UI.PageBigMap pageBigMap; // 0x40
+}
+
+public class Lens.Gameplay.Tools.WorldMapCsv : System.Object
+{
+    public System.Int32 id; // 0x10
+    public System.Int32 cityId; // 0x14
+    public System.String _describe; // 0x18
+    public UnityEngine.Vector3 position; // 0x20
+    public UnityEngine.Vector3 rotation; // 0x2C
+    public System.Single scale; // 0x38
+    public System.Int32 spawnerId; // 0x3C
+    public System.Int32 expandId; // 0x40
+    public System.String expandParams; // 0x48
+    public System.Int32 aiTree; // 0x50
+    public System.Int32 blueprint; // 0x54
+    public System.Int32 fsm; // 0x58
+    public System.String statusReward; // 0x60
+    public System.String stepRewards; // 0x68
+    public System.String appearCond; // 0x70
+    public System.String disappearCond; // 0x78
+    public System.String commonTag; // 0x80
+    public System.Int32 allBlockShow; // 0x88
+    public System.Int32 keepOnComplete; // 0x8C
+    public System.String interactOptions; // 0x90
+    public System.String interactOverrideParams; // 0x98
+    public System.Int32 filterMark; // 0xA0
+    public System.Int32 randomEvtId; // 0xA4
+    public System.Int32 initStatus; // 0xA8
+    public System.Int32 initialCompleteState; // 0xAC
+    public System.String worldAreaIds; // 0xB0
+    public System.String start; // 0xB8
+    public System.String end; // 0xC0
+    public System.String region; // 0xC8
+}
+
+public class Azur.Gameplay.Table.TDWorldMapEffectTable : Azur.Gameplay.Table.TDBaseTable`3
+{
+    private System.Collections.Generic.Dictionary<System.Int32,System.Collections.Generic.List<System.Int32>> m_WorldIdToList; // 0xA8
+}
+
+public struct Azur.Gameplay.Table.WorldMapObjCfgData : System.ValueType
+{
+    public System.Int32 worldMapId; // 0x10
+    public System.Int32 mapId; // 0x14
+    public UnityEngine.Vector3 pos; // 0x18
+    public UnityEngine.Quaternion rot; // 0x24
+    public System.Int32 spawnerId; // 0x34
+    public System.Int32 expandId; // 0x38
+    public System.Int32 dynamicRefreshPosId; // 0x3C
+}
+
+public class Azur.Gameplay.Table.SubTDWorldMapTable : Azur.Gameplay.Table.TDBaseTable`3
+{
+    public System.Int32 cityId; // 0xC0
+    private System.String m_FileName; // 0xC8
+    private System.Boolean m_IsLoaded; // 0xD0
+    private System.Collections.Generic.List<System.Int32> m_WorldMapIds; // 0xD8
+    private System.Collections.Generic.Dictionary<System.Int32,System.Collections.Generic.List<System.Int32>> m_SpawnerIdGroups; // 0xE0
+    private System.Collections.Generic.Dictionary<System.Int32,System.Collections.Generic.List<Azur.Gameplay.Table.TDWorldmap>> m_Tag2DataListDic; // 0xE8
+}
+
+public struct Azur.Gameplay.Table.WorldMapSTPData : System.ValueType
+{
+    public System.Int32 worldMapId; // 0x10
+    public System.Int32 mapId; // 0x14
+    public UnityEngine.Vector3 pos; // 0x18
+    public System.Int32 isBorn; // 0x24
+}
+
+public struct Azur.Gameplay.Table.TDWorldMapEffect : System.ValueType
+{
+    public System.Int32 rowOffset; // 0x10
+}
+
+public class Azur.Gameplay.Rogue.WorldMapComponent : Azur.Gameplay.Rogue.BaseComponent
+{
+    private readonly System.Collections.Generic.List<System.Int32> m_CreateWorldObjectIds; // 0x20
+    private readonly System.Collections.Generic.List<System.Int32> m_CompleteIdList; // 0x28
+    private readonly System.Collections.Generic.List<System.Int32> m_ChestCreatedId; // 0x30
+}
+
+public class Azur.Gameplay.World.WorldMapHelper : System.Object
+{
+}
+
+public class Azur.Gameplay.World.WorldMapDataHelper : System.Object
+{
+}
+
+public class Azur.Gameplay.World.WorldMapMgr : Azur.Gameplay.Core.Play.BasePlay
+{
+    private System.Collections.Generic.Dictionary<System.Int32,Azur.Gameplay.Units.World.WorldUnit> m_AllWorldMapUnits; // 0x40
+    private System.Collections.Generic.Dictionary<System.Int32,System.Int32> m_WorldMapId2BriefIdDict; // 0x48
+    private System.Collections.Generic.List<Azur.Gameplay.Units.World.WorldUnit> m_DeleteUnits; // 0x50
+    private System.Collections.Generic.Dictionary<System.Int32,Lens.Gameplay.Modules.Azur.EWorldBasicType> m_UnitTypeCache; // 0x58
+    private System.Collections.Generic.Dictionary<Lens.Gameplay.Modules.Azur.EWorldBasicType,Azur.Gameplay.Units.World.IWorldUnitSubTypeManager> m_subTypeManager; // 0x60
+    private System.Action<Lens.Gameplay.Modules.Azur.AOIWorldMapCreateData> m_DynamicUnitCreateCallback; // 0x68
+    private System.Action<Lens.Gameplay.Modules.Azur.AOIWorldMapCreateData> m_StaticUnitCreateCallback; // 0x70
+    public static System.Single MonsterGroupPercentage; // 0x0 (no instance offset)
+    public static System.Single NPCPercentage; // 0x4 (no instance offset)
+    public static System.Single ObjectPercentage; // 0x8 (no instance offset)
+    public static System.Single PlayablePercentage; // 0xC (no instance offset)
+    public static System.Single OtherPercentage; // 0x10 (no instance offset)
+    private readonly System.Collections.Generic.HashSet<System.Int32> m_FilteredOutIds; // 0x78
+}
+
+public struct WorldMapTargetInfo : System.ValueType
+{
+    public System.Boolean IsAnd; // 0x10
+    public System.Boolean LockAllSwitchAfterOn; // 0x11
+    public Azur.Gameplay.World.EWorldUnitSwitchGroupState State; // 0x14
+    public Azur.Gameplay.World.WorldUnitSwitchTargetConfig Config; // 0x18
+    public System.UInt64 WorldUnitId; // 0x40
+    public Azur.Gameplay.Units.World.WorldUnitSwitchGroupTargetComponent Component; // 0x48
+}
+
+public class Azur.Gameplay.World.Proxy.WorldMapSPC : Azur.Gameplay.World.Proxy.SProxyComponent
+{
+}
+
+public struct Azur.Gameplay.Task.WorldMapObjType : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Azur.Gameplay.Task.WorldMapObjType PuzzleObj; // 0x0 (no instance offset)
+    public const Azur.Gameplay.Task.WorldMapObjType OrganObj; // 0x0 (no instance offset)
+    public const Azur.Gameplay.Task.WorldMapObjType RepairObj; // 0x0 (no instance offset)
+    public const Azur.Gameplay.Task.WorldMapObjType PlayableObj; // 0x0 (no instance offset)
+}
+
+public struct Azur.Gameplay.Task.WorldMapObjStateType : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Azur.Gameplay.Task.WorldMapObjStateType NotCompleted; // 0x0 (no instance offset)
+    public const Azur.Gameplay.Task.WorldMapObjStateType Completed; // 0x0 (no instance offset)
+}
+
+public class Azur.Gameplay.Flows.UnloadPreviousWorldMapTableTask : Azur.Gameplay.Flows.FlowTask
+{
+    private System.Single m_Progress; // 0x28
+}
+
+public class Azur.Gameplay.Graph.BevTree.FindWorldMapPos : Azur.Gameplay.Graph.BevTree.EntityOneBaseAction
+{
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<System.Int32> tarId; // 0x70
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<Lens.Gameplay.Modules.Azur.EWorldObjectType> objType; // 0x78
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<System.String> posKey; // 0x80
+}
+
+public class Azur.Gameplay.Graph.BevTree.MoveToWorldMapID : Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.ActionTask
+{
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<System.Int32> tarId; // 0x68
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<System.Int32> interactType; // 0x70
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<System.Single> fallbackInteractRange; // 0x78
+    public System.Collections.Generic.List<Azur.Gameplay.Graph.BevTree.InteractRangeByTypeEntry> interactRangeByType; // 0x80
+    private UnityEngine.Vector3 m_lastPos; // 0x88
+    private UnityEngine.Vector3 targetPos; // 0x94
+    private System.Boolean pathing; // 0xA0
+    private System.Single navFailed; // 0xA4
+    private System.Boolean waitingAreaLoad; // 0xA8
+}
+
+public class Azur.Gameplay.Graph.BevTree.MoveToWorldMapObj : Azur.Gameplay.Graph.BevTree.EntityUpdateBaseAction
+{
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<System.Int32> tarId; // 0x70
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<System.String> moveAnim; // 0x78
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<System.Single> moveSpeed; // 0x80
+    private Lens.Gameplay.Modules.BigWorld.EntityHandle m_targetEntity; // 0x88
+    private System.Boolean m_findingPath; // 0x90
+    private Lens.Gameplay.Modules.BigWorld.MoveSystem.DoMoveHandler m_moveHandler; // 0x98
+    private System.Action _updateAction; // 0xA0
+}
+
+public class Azur.Gameplay.Graph.BevTree.ExecWorldMapInteractAction : Azur.Gameplay.Graph.BevTree.InteractOneBaseAction
+{
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<System.Int32> worldMapId; // 0x70
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<System.Single> interactRange; // 0x78
+}
+
+public class Azur.Gameplay.Graph.BevTree.CheckWorldMapIdComplete : Azur.Gameplay.Graph.BevTree.BaseConditionTask
+{
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<System.Int32> worldMapId; // 0x68
+}
+
+public class Azur.Gameplay.Graph.Blueprint.CommonCreateWorldMapByTagsNode : Azur.Gameplay.Graph.Blueprint.WorldFlowNode
+{
+}
+
+public class Azur.Gameplay.Graph.Blueprint.CommonGetWorldMapObjectTransformNode : Azur.Gameplay.Graph.Blueprint.WorldFlowNode
+{
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.Int32> m_WorldGuid; // 0xA0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.Int32> m_SceneId; // 0xA8
+}
+
+public class Azur.Gameplay.Graph.Blueprint.CommonRemoveWorldMapObjectNode : Azur.Gameplay.Graph.Blueprint.WorldFlowNode
+{
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.Int32> m_WorldMapId; // 0xA0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.Int32> m_SpawnerId; // 0xA8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.Int32> m_CommonTag; // 0xB0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowOutput m_Out; // 0xB8
+}
+
+public class Azur.Gameplay.Graph.Blueprint.CommonSetWorldMapVisibleByTagsNode : Azur.Gameplay.Graph.Blueprint.WorldFlowNode
+{
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.Collections.Generic.List<System.Int32>> m_Tags; // 0xA0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.Int32> m_Tag; // 0xA8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.Boolean> m_Visible; // 0xB0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowOutput m_Out; // 0xB8
+    private System.Collections.Generic.HashSet<System.Int32> m_HiddenWorldMapIds; // 0xC0
+}
+
+public class Azur.Gameplay.Graph.Blueprint.EntityGetWorldMapData : Azur.Gameplay.Graph.Blueprint.WorldFlowNode
+{
+    private Lens.Gameplay.Modules.BigWorld.EntityInput<Lens.Gameplay.Modules.BigWorld.EntityHandle> m_Entity; // 0xA0
+    private System.Int32 m_WorldMapId; // 0xA8
+}
+
+public class Azur.Gameplay.Graph.Blueprint.GetEntityByWorldMapId : Azur.Gameplay.Graph.Blueprint.WorldFlowNode
+{
+    public Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.Int32> m_WorldMapId; // 0xA0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowInput m_FlowInput; // 0xA8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowOutput m_FlowOutput; // 0xB0
+    private Lens.Gameplay.Modules.BigWorld.EntityHandle m_Entity; // 0xB8
+}
+
+public class Azur.Gameplay.Graph.Blueprint.CheckWorldMapObjectCompleteById : Azur.Gameplay.Graph.Blueprint.WorldFlowNode
+{
+    public Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.Int32> m_ObjectID; // 0xA0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowInput m_FlowInput; // 0xA8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowOutput m_FlowOutput; // 0xB0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.Flow m_Flow; // 0xB8
+    private System.Boolean m_HaveListen; // 0xE0
+    private System.Boolean m_IsComplete; // 0xE1
+}
+
+public class Azur.Gameplay.Graph.Blueprint.CreateWorldMapObjectById : Azur.Gameplay.Graph.Blueprint.WorldFlowNode
+{
+    public Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.Int32> m_ObjectID; // 0xA0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowInput m_FlowInput; // 0xA8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowOutput m_FlowOutput; // 0xB0
+}
+
+public class Azur.Gameplay.Graph.Blueprint.CreateWorldMapObjectByTag : Azur.Gameplay.Graph.Blueprint.WorldFlowNode
+{
+    public Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.Int32> m_CommonTag; // 0xA0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowInput m_FlowInput; // 0xA8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowOutput m_FlowOutput; // 0xB0
+}
+
+public class Azur.Gameplay.Graph.Blueprint.RemoveWorldMapObjectById : Azur.Gameplay.Graph.Blueprint.WorldFlowNode
+{
+    public Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.Int32> m_ObjectID; // 0xA0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowInput m_FlowInput; // 0xA8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowOutput m_FlowOutput; // 0xB0
+}
+
+public class Azur.Gameplay.Graph.Blueprint.RemoveWorldMapObjectByTag : Azur.Gameplay.Graph.Blueprint.WorldFlowNode
+{
+    public Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.Int32> m_CommonTag; // 0xA0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowInput m_FlowInput; // 0xA8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowOutput m_FlowOutput; // 0xB0
+}
+
+public class Azur.Gameplay.Graph.Blueprint.SetWorldMapVisible : Azur.Gameplay.Graph.Blueprint.WorldFlowNode
+{
+    public Lens.Gameplay.Modules.BigWorld.EEntityHideSource reason; // 0xA0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowOutput m_Output; // 0xA8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.Int32> m_WorldMapId; // 0xB0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.Boolean> m_IsVisible; // 0xB8
+    private System.Boolean m_IsSet; // 0xC0
+}
+
+public class Azur.Gameplay.Graph.Blueprint.WaitWorldMapObjectCompleteById : Azur.Gameplay.Graph.Blueprint.WorldFlowNode
+{
+    public Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.Int32> m_ObjectID; // 0xA0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowInput m_FlowInput; // 0xA8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowOutput m_FlowOutput; // 0xB0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowOutput m_FlowComplete; // 0xB8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.Flow m_Flow; // 0xC0
+    private System.Boolean m_HaveListen; // 0xE8
+    private System.Boolean m_IsOnce; // 0xE9
+}
+
+public class Azur.Gameplay.Graph.Blueprint.WaitWorldMapObjectCompleteByTag : Azur.Gameplay.Graph.Blueprint.WorldFlowNode
+{
+    public Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.Int32> m_CommonTag; // 0xA0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowInput m_FlowInput; // 0xA8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowOutput m_FlowOutput; // 0xB0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowOutput m_FlowComplete; // 0xB8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.Flow m_Flow; // 0xC0
+    private System.Boolean m_HaveListen; // 0xE8
+}
+
+public class Azur.Gameplay.Graph.Blueprint.CulTrialCreateWorldMapByTags : Azur.Gameplay.Graph.Blueprint.WorldFlowNode
+{
+}
+
+public class Azur.Gameplay.Graph.Blueprint.DungeonCreateWorldMapByTag : Azur.Gameplay.Graph.Blueprint.WorldFlowNode
+{
+}
+
+public class Azur.Gameplay.Graph.Blueprint.DungeonCreateWorldMapByTags : Azur.Gameplay.Graph.Blueprint.WorldFlowNode
+{
+}
+
+public class Azur.Gameplay.Graph.Blueprint.RogueCreateWorldMapByTags : Azur.Gameplay.Graph.Blueprint.WorldFlowNode
+{
+}
+
+public class Azur.Gameplay.Graph.Blueprint.NestCoop.NestCoopCheckWorldMapComplete : Azur.Gameplay.Graph.Blueprint.WorldFlowNode
+{
+    public Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.Int32> m_WorldMapID; // 0xA0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowInput m_FlowInput; // 0xA8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowOutput m_FlowOutput; // 0xB0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowOutput m_FlowComplete; // 0xB8
+}
+
+public class Azur.Gameplay.CulTrial.CulTrialInfinityWorldMapComponent : Azur.Gameplay.Units.AzurUnitComponent
+{
+    private System.Int32 m_CurWaveIndex; // 0x58
+    private System.Int32 m_DifficultyFactorInt; // 0x5C
+    private System.Int32 m_TotalWaveCount; // 0x60
+    private readonly System.Collections.Generic.HashSet<System.Int32> m_CompleteIdDict; // 0x68
+    private readonly System.Collections.Generic.HashSet<System.Int32> m_CreatedWorldObjectIds; // 0x70
+}
+
+public class Azur.Gameplay.CulTrial.CulTrialWorldMapComponent : Azur.Gameplay.Units.AzurUnitComponent
+{
+    private readonly System.Collections.Generic.List<System.Int32> m_CreateWorldObjectIds; // 0x58
+    private readonly System.Collections.Generic.HashSet<System.Int32> m_CompleteIdDict; // 0x60
+    private System.Int32 m_CurWaveIndex; // 0x68
+    private System.Int32 m_DifficultyFactorInt; // 0x6C
+    private System.Int32 m_TotalWaveCount; // 0x70
+}
+
+public class Azur.Gameplay.Abyss.AbyssWorldMapComponent : Azur.Gameplay.Units.AzurUnitComponent
+{
+    private readonly System.Collections.Generic.List<System.Int32> m_CreateWorldObjectIds; // 0x58
+    private readonly System.Collections.Generic.List<System.Int32> m_CompleteIdList; // 0x60
+    private readonly System.Collections.Generic.List<System.Int32> m_CleanEntityIds; // 0x68
+}
+
+
+// ===== image: ThirdPart.dll (25 classes)
+
