@@ -1458,7 +1458,7 @@ void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene, Cl
         };
         const int before = count();
         void* nullArg = nullptr;
-        int loadMode = 0;
+        int loadMode = 1;  // ELoadMode.Sync
         int priority = 0;
         Object* result = r.Invoke(create, nullptr,
             {data.data(), &nullArg, &loadMode, &nullArg, &priority});
@@ -2920,7 +2920,7 @@ void ProbeApi(Context& c, Runtime& r) {
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "PROBE end lines=" + std::to_string(lines));
 }
 
-constexpr const char* kDumpFilters[] = {"PreloadMonsterComponent"};
+constexpr const char* kDumpFilters[] = {"ELoadMode"};
 
 void TickFieldDumps(Context& c) {
     if (c.dump == nullptr || c.dump->run == nullptr || c.dump->state == nullptr ||
@@ -3630,9 +3630,12 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.7.2"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.7.4"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
+
+
 
 
 
