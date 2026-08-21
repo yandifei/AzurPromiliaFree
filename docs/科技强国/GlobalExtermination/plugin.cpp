@@ -111,12 +111,13 @@ struct Settings {
     int planACreate{0};
     int planATestOnly{0};
     int instantKill{0};
+    int humanize{0};
     bool operator==(const Settings&) const = default;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings, ordinary, elite, boss, weekly, verify,
     map100, map101, routeMode, clusterRadius, killInterval, maxHits, respawnWait, rescanInterval,
     bossWait, aoiScale, aoiScan, createEntities, aoiBenchmark, planACreate, planATestOnly,
-    instantKill)
+    instantKill, humanize)
 
 Json Toggle() { return {{"type", "integer"}, {"minimum", 0}, {"maximum", 1}}; }
 Json Number(double minimum, double maximum) {
@@ -147,7 +148,8 @@ Json Schema() {
         {"aoiBenchmark", Toggle()},
         {"planACreate", Toggle()},
         {"planATestOnly", Toggle()},
-        {"instantKill", Toggle()}};
+        {"instantKill", Toggle()},
+        {"humanize", Toggle()}};
     Json required = Json::array();
     for (const auto& item : properties.items()) required.push_back(item.key());
     return {{"type", "object"},
@@ -167,7 +169,7 @@ bool Valid(const Settings& s) {
         s.bossWait >= 5.f && s.bossWait <= 60.f && std::isfinite(s.aoiScale) &&
         s.aoiScale >= 1.f && s.aoiScale <= 10.f && toggle(s.aoiScan) && toggle(s.createEntities) &&
         toggle(s.aoiBenchmark) && toggle(s.planACreate) && toggle(s.planATestOnly) &&
-        toggle(s.instantKill);
+        toggle(s.instantKill) && toggle(s.humanize);
 }
 
 CabbirdStatusV1 Status(std::uint32_t code) noexcept { return {code, 0, {}}; }
@@ -2694,7 +2696,9 @@ void SettleStruck(Context& c, Runtime& runtime, Clock::time_point now) {
 void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const Settings& s,
               const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
     if (now < c.nextKill) return;
-    c.nextKill = now + std::chrono::milliseconds(static_cast<int>(s.killInterval * 1000.f));
+    double interval = s.killInterval;
+    if (s.humanize != 0) interval *= 0.7 + static_cast<double>(std::random_device{}() % 60) / 100.0;
+    c.nextKill = now + std::chrono::milliseconds(static_cast<int>(interval * 1000.0));
     SettleStruck(c, runtime, now);
     Access access(runtime, c.bossTable);
     const auto infos = access.Monsters();
@@ -2734,8 +2738,8 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
     }
     std::sort(targets.begin(), targets.end(),
         [](const Target& a, const Target& b) { return a.distance < b.distance; });
-    constexpr std::size_t kChunk = 16;
-    if (targets.size() > kChunk) targets.resize(kChunk);
+    const std::size_t chunk = s.humanize != 0 ? static_cast<std::size_t>(4 + std::random_device{}() % 4) : 16;
+    if (targets.size() > chunk) targets.resize(chunk);
     std::vector<std::int32_t> ids;
     ids.reserve(targets.size());
     for (const auto& target : targets) {
@@ -2748,7 +2752,12 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "instant kill " + std::to_string(killed) + "/" + std::to_string(ids.size()));
     } else {
-    const auto result = c.aura.Strike(api, ids, static_cast<std::uint32_t>(s.maxHits));
+    std::uint32_t hits = static_cast<std::uint32_t>(s.maxHits);
+    if (s.humanize != 0) {
+        const std::uint32_t low = std::min<std::uint32_t>(8, hits);
+        hits = low + std::random_device{}() % (hits - low + 1);
+    }
+    const auto result = c.aura.Strike(api, ids, hits);
     if (!result.error.empty()) ReportError(c, result.error);
     }
     SettleStruck(c, runtime, now);
@@ -3518,6 +3527,9 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.aoi_scan", "AOI scan without teleport")),
                 &settings.aoiScan);
+            ui->checkbox(ui->user,
+                StringView(c.text.Text("settings.humanize", "Human-like jitter (experimental)")),
+                &settings.humanize);
             // Plan A controls removed: client-side entity creation is not viable.
             // Instant-death experiment removed: KillAliveEntity did not produce server deaths.
         }
@@ -3731,9 +3743,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.8.5"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.8.6"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
