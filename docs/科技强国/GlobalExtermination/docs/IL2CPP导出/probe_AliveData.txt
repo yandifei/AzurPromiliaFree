@@ -1,0 +1,868 @@
+// dump.cs generated from a Game-domain IL2CPP snapshot
+// module: GameAssembly.dll base=0x7FF9788A0000 size=0x12871000
+// method pointers: inside_module=271 outside_module=0
+// counters: images=175 classes=3 fields=55 methods=271 properties=0 contained_faults=0 thread_attached=1
+// walks requested: fields=1 methods=1 properties=0 interfaces=0 method_image_filter=(all images)
+
+// ===== image: mscorlib.dll (2087 classes)
+
+
+// ===== image: Unity.RenderPipelines.Azur.Runtime.dll (1323 classes)
+
+
+// ===== image: System.dll (1242 classes)
+
+
+// ===== image: UnityEngine.UIElementsModule.dll (1110 classes)
+
+
+// ===== image: System.Xml.dll (754 classes)
+
+
+// ===== image: UnityEngine.CoreModule.dll (997 classes)
+
+
+// ===== image: Unity.InputSystem.dll (640 classes)
+
+
+// ===== image: AstarPathfindingProject.dll (777 classes)
+
+
+// ===== image: Vuplex.WebView.dll (171 classes)
+
+
+// ===== image: System.Data.dll (241 classes)
+
+
+// ===== image: Newtonsoft.Json.dll (448 classes)
+
+
+// ===== image: AzurFrameworkRuntime.dll (661 classes)
+
+
+// ===== image: AlibabaCloud.SDK.Csas20230120.dll (696 classes)
+
+
+// ===== image: Proxima.dll (89 classes)
+
+
+// ===== image: System.Core.dll (728 classes)
+
+
+// ===== image: Unity.Mathematics.dll (95 classes)
+
+
+// ===== image: MagicaClothV2.dll (361 classes)
+
+
+// ===== image: MagicaCloth.dll (315 classes)
+
+
+// ===== image: UniTask.dll (510 classes)
+
+
+// ===== image: RootMotion.dll (234 classes)
+
+
+// ===== image: Unity.TextMeshPro.dll (177 classes)
+
+
+// ===== image: AK.Wwise.Unity.API.dll (194 classes)
+
+
+// ===== image: AzurShell.dll (340 classes)
+
+
+// ===== image: YooAsset.dll (404 classes)
+
+
+// ===== image: BestHTTP.dll (247 classes)
+
+
+// ===== image: Cinemachine.dll (244 classes)
+
+
+// ===== image: CriMw.CriWare.Runtime.dll (347 classes)
+
+
+// ===== image: ZString.dll (100 classes)
+
+
+// ===== image: UnityEngine.UI.dll (206 classes)
+
+
+// ===== image: BouncyCastle.Cryptography.dll (127 classes)
+
+
+// ===== image: Unity.RenderPipelines.Azur.Core.Runtime.dll (281 classes)
+
+
+// ===== image: Dreamteck.Splines.dll (152 classes)
+
+
+// ===== image: UnityEngine.TextCoreTextEngineModule.dll (68 classes)
+
+
+// ===== image: Lens.Framework.Animancer.dll (192 classes)
+
+
+// ===== image: Live2D.Cubism.dll (208 classes)
+
+
+// ===== image: AzurEngine.dll (268 classes)
+
+
+// ===== image: RenderHeads.AVProMovieCapture.Runtime.dll (117 classes)
+
+
+// ===== image: spine-csharp.dll (129 classes)
+
+
+// ===== image: Unity.Collections.dll (251 classes)
+
+
+// ===== image: AVProVideo.Runtime.dll (164 classes)
+
+
+// ===== image: UnityEngine.IMGUIModule.dll (54 classes)
+
+
+// ===== image: DOTween.dll (191 classes)
+
+
+// ===== image: proxima-websocket-sharp.dll (101 classes)
+
+
+// ===== image: Pathfinding.Ionic.Zip.Reduced.dll (87 classes)
+
+
+// ===== image: AzurCore.dll (143 classes)
+
+
+// ===== image: Protobuf-net.dll (119 classes)
+
+
+// ===== image: spine-unity.dll (104 classes)
+
+
+// ===== image: RuntimeInspector.Runtime.dll (116 classes)
+
+
+// ===== image: Unity.Splines.dll (107 classes)
+
+
+// ===== image: AzurPrecompile.dll (116 classes)
+
+
+// ===== image: UnityEngine.ParticleSystemModule.dll (94 classes)
+
+
+// ===== image: Drawing.dll (99 classes)
+
+
+// ===== image: Mono.Security.dll (110 classes)
+
+
+// ===== image: BurstAOT.dll (120 classes)
+
+
+// ===== image: UnityEngine.AnimationModule.dll (94 classes)
+
+
+// ===== image: UnityEngine.PhysicsModule.dll (69 classes)
+
+
+// ===== image: Unity.Timeline.dll (118 classes)
+
+
+// ===== image: UnityEngine.Physics2DModule.dll (59 classes)
+
+
+// ===== image: AzurAudio.Runtime.dll (99 classes)
+
+
+// ===== image: COSXML.dll (277 classes)
+
+
+// ===== image: Unity.SharpZipLib.dll (81 classes)
+
+
+// ===== image: com.bennykok.runtime-debug-action.dll (99 classes)
+
+
+// ===== image: UnityEngine.dll (1 classes)
+
+
+// ===== image: Aliyun.Credentials.dll (80 classes)
+
+
+// ===== image: System.Net.Http.dll (87 classes)
+
+
+// ===== image: Clipper2Lib.dll (55 classes)
+
+
+// ===== image: AK.Wwise.Unity.MonoBehaviour.dll (73 classes)
+
+
+// ===== image: Unity.2D.Animation.Runtime.dll (77 classes)
+
+
+// ===== image: UnityEngine.AndroidJNIModule.dll (16 classes)
+
+
+// ===== image: Unity.Burst.dll (64 classes)
+
+
+// ===== image: andywiecko.BurstTriangulator.dll (49 classes)
+
+
+// ===== image: NewAssembly.dll (38 classes)
+
+
+// ===== image: AlibabaCloud.OpenApiClient.dll (17 classes)
+
+
+// ===== image: Unity.ProBuilder.dll (36 classes)
+
+
+// ===== image: Poco.dll (42 classes)
+
+
+// ===== image: UnityEngine.TerrainModule.dll (26 classes)
+
+
+// ===== image: LitJson.dll (37 classes)
+
+
+// ===== image: System.Numerics.dll (20 classes)
+
+
+// ===== image: Sirenix.OdinInspector.Attributes.dll (7 classes)
+
+
+// ===== image: Streaming.Utils.dll (24 classes)
+
+
+// ===== image: System.Drawing.dll (11 classes)
+
+
+// ===== image: Ak.Wwise.Api.WAAPI.dll (80 classes)
+
+
+// ===== image: TaggedAlloc.dll (55 classes)
+
+
+// ===== image: UnityEngine.PropertiesModule.dll (105 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestModule.dll (18 classes)
+
+
+// ===== image: UnityEngine.AudioModule.dll (38 classes)
+
+
+// ===== image: BrgData.dll (54 classes)
+
+
+// ===== image: com.olegknyazev.softmask.dll (38 classes)
+
+
+// ===== image: AssetPerfCheck.Runtime.dll (60 classes)
+
+
+// ===== image: System.Xml.Linq.dll (38 classes)
+
+
+// ===== image: AzurEngine.QualityOverride.dll (26 classes)
+
+
+// ===== image: UnityEngine.AIModule.dll (21 classes)
+
+
+// ===== image: UnityEngine.TextCoreFontEngineModule.dll (24 classes)
+
+
+// ===== image: Dreamteck.Utilities.dll (16 classes)
+
+
+// ===== image: Assembly-CSharp-firstpass.dll (36 classes)
+
+
+// ===== image: XNode.dll (36 classes)
+
+
+// ===== image: Tea.dll (34 classes)
+
+
+// ===== image: UnityEngine.TilemapModule.dll (20 classes)
+
+
+// ===== image: Unity.Animation.Rigging.dll (40 classes)
+
+
+// ===== image: Unity.InputSystem.PS5.dll (28 classes)
+
+
+// ===== image: Azur.BackgroundDownload.dll (24 classes)
+
+
+// ===== image: UnityEngine.InputLegacyModule.dll (21 classes)
+
+
+// ===== image: _AVProVideo.Extensions.VideoPlayer.dll (12 classes)
+
+
+// ===== image: MJUnionSDK.dll (41 classes)
+
+
+// ===== image: UnityEngine.TextRenderingModule.dll (16 classes)
+
+
+// ===== image: UnityEngine.UIModule.dll (12 classes)
+
+
+// ===== image: AK.Wwise.Unity.Timeline.dll (24 classes)
+
+
+// ===== image: UnityEngine.NVIDIAModule.dll (27 classes)
+
+
+// ===== image: UnityEngine.XRModule.dll (31 classes)
+
+
+// ===== image: AlibabaCloud.TeaUtil.dll (14 classes)
+
+
+// ===== image: System.IO.Hashing.dll (23 classes)
+
+
+// ===== image: UnityWebSocket.Runtime.dll (21 classes)
+
+
+// ===== image: Animancer.FSM.dll (24 classes)
+
+
+// ===== image: NativeGallery.Runtime.dll (24 classes)
+
+
+// ===== image: AlibabaCloud.OpenApiUtil.dll (8 classes)
+
+
+// ===== image: UnityEngine.SharedInternalsModule.dll (31 classes)
+
+
+// ===== image: UnityEngine.VideoModule.dll (16 classes)
+
+
+// ===== image: AVProVideo.Extensions.UnityUI.dll (9 classes)
+
+
+// ===== image: UnityEngine.VFXModule.dll (14 classes)
+
+
+// ===== image: UnityEngine.AssetBundleModule.dll (6 classes)
+
+
+// ===== image: AK.Wwise.Unity.API.WwiseTypes.dll (30 classes)
+
+
+// ===== image: DOTweenPro.dll (13 classes)
+
+
+// ===== image: HlLOD.dll (21 classes)
+
+
+// ===== image: AzurEngine.WorldPartition.Abstractions.dll (25 classes)
+
+
+// ===== image: spine-timeline.dll (14 classes)
+
+
+// ===== image: UnityEngine.DirectorModule.dll (2 classes)
+
+
+// ===== image: AntiCheatExpert.dll (23 classes)
+
+
+// ===== image: UnityEngine.ImageConversionModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.SubsystemsModule.dll (14 classes)
+
+
+// ===== image: UnityEngine.ClothModule.dll (4 classes)
+
+
+// ===== image: AlibabaCloud.TeaXML.dll (6 classes)
+
+
+// ===== image: HybridCLR.Runtime.dll (11 classes)
+
+
+// ===== image: UnityEngine.InputModule.dll (7 classes)
+
+
+// ===== image: UnityEngine.UnityAnalyticsModule.dll (11 classes)
+
+
+// ===== image: UnityEngine.GridModule.dll (5 classes)
+
+
+// ===== image: AlibabaCloud.GatewaySpi.dll (7 classes)
+
+
+// ===== image: UnityEngine.JSONSerializeModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.VehiclesModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.SpriteMaskModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestTextureModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.VRModule.dll (4 classes)
+
+
+// ===== image: NReco.Csv.dll (9 classes)
+
+
+// ===== image: UnityEngine.ScreenCaptureModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.SpriteShapeModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.TerrainPhysicsModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.WindModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.StreamingModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestAssetBundleModule.dll (2 classes)
+
+
+// ===== image: AzurEngine.Events.dll (18 classes)
+
+
+// ===== image: PackageTools.dll (12 classes)
+
+
+// ===== image: System.Runtime.CompilerServices.Unsafe.dll (6 classes)
+
+
+// ===== image: UniTask.YooAsset.dll (7 classes)
+
+
+// ===== image: Unity.Formats.Fbx.Runtime.dll (9 classes)
+
+
+// ===== image: Unity.MemoryProfiler.dll (12 classes)
+
+
+// ===== image: System.Configuration.dll (15 classes)
+
+
+// ===== image: Unity.RenderPipeline.Azur.ShaderLibrary.dll (16 classes)
+
+
+// ===== image: AlibabaCloud.EndpointUtil.dll (2 classes)
+
+
+// ===== image: AssetsLoader.dll (8 classes)
+
+
+// ===== image: CriMw.CriWare.Vp9.Runtime.dll (7 classes)
+
+
+// ===== image: PerfdogExtension.dll (7 classes)
+
+
+// ===== image: System.Runtime.Serialization.dll (5 classes)
+
+
+// ===== image: Unity.Profiling.Core.dll (10 classes)
+
+
+// ===== image: AnimationCurveManipulationRuntime.dll (7 classes)
+
+
+// ===== image: OverdrawForURP.dll (7 classes)
+
+
+// ===== image: Unity.InternalAPIEngineBridge.001.dll (3 classes)
+
+
+// ===== image: AVProVideo.Extensions.Timeline.dll (3 classes)
+
+
+// ===== image: AVProVideo.Extensions.VisualEffectGraph.dll (3 classes)
+
+
+// ===== image: Unity.Collections.LowLevel.ILSupport.dll (2 classes)
+
+
+// ===== image: Unity.Burst.Unsafe.dll (3 classes)
+
+
+// ===== image: __Generated (5 classes)
+
+
+// ===== image: AzurLoader.dll (133 classes)
+
+
+// ===== image: AzurProto.dll (2134 classes)
+
+
+// ===== image: AzurFramework.dll (146 classes)
+
+public class Lens.Framework.Utility.IAliveData
+{
+    public abstract virtual System.Int32 get_entityId(); // RVA: 0x116E110 Offset: 0x116E110 VA: 0x7FF979A0E110 Token: 0x600032B
+    public abstract virtual System.Int32 get_configId(); // RVA: 0x116E110 Offset: 0x116E110 VA: 0x7FF979A0E110 Token: 0x600032C
+    public abstract virtual System.String get_configName(); // RVA: 0x1115180 Offset: 0x1115180 VA: 0x7FF9799B5180 Token: 0x600032D
+    public abstract virtual System.Int32 get_level(); // RVA: 0x116E110 Offset: 0x116E110 VA: 0x7FF979A0E110 Token: 0x600032E
+    public abstract virtual System.Int32 get_playerId(); // RVA: 0x116E110 Offset: 0x116E110 VA: 0x7FF979A0E110 Token: 0x600032F
+    public abstract virtual System.Int32 get_entityType(); // RVA: 0x116E110 Offset: 0x116E110 VA: 0x7FF979A0E110 Token: 0x6000330
+    public abstract virtual System.Int32 get_aliveState(); // RVA: 0x116E110 Offset: 0x116E110 VA: 0x7FF979A0E110 Token: 0x6000331
+    public abstract virtual System.Int32 get_campType(); // RVA: 0x116E110 Offset: 0x116E110 VA: 0x7FF979A0E110 Token: 0x6000332
+    public abstract virtual System.Boolean get_isLocalLogic(); // RVA: 0x1112F90 Offset: 0x1112F90 VA: 0x7FF9799B2F90 Token: 0x6000333
+    public abstract virtual System.Int32 get_ownSkillId(); // RVA: 0x116E110 Offset: 0x116E110 VA: 0x7FF979A0E110 Token: 0x6000334
+    public abstract virtual Lens.Framework.Utility.IEntityHandle get_owner(); // RVA: 0x1115180 Offset: 0x1115180 VA: 0x7FF9799B5180 Token: 0x6000335
+    public abstract virtual System.Object get_unitConfig(); // RVA: 0x1115180 Offset: 0x1115180 VA: 0x7FF9799B5180 Token: 0x6000336
+    public abstract virtual System.Single GetTotalHp(); // RVA: 0x12C6DD0 Offset: 0x12C6DD0 VA: 0x7FF979B66DD0 Token: 0x6000337
+    public abstract virtual System.Single GetTotalMaxHp(); // RVA: 0x12C6DD0 Offset: 0x12C6DD0 VA: 0x7FF979B66DD0 Token: 0x6000338
+    public abstract virtual System.Single get_LocalHp(); // RVA: 0x12C6DD0 Offset: 0x12C6DD0 VA: 0x7FF979B66DD0 Token: 0x6000339
+    public abstract virtual System.Single get_maxHp(); // RVA: 0x12C6DD0 Offset: 0x12C6DD0 VA: 0x7FF979B66DD0 Token: 0x600033A
+    public abstract virtual System.Single get_sp(); // RVA: 0x12C6DD0 Offset: 0x12C6DD0 VA: 0x7FF979B66DD0 Token: 0x600033B
+    public abstract virtual System.Single get_OverHeal(); // RVA: 0x12C6DD0 Offset: 0x12C6DD0 VA: 0x7FF979B66DD0 Token: 0x600033C
+    public abstract virtual Lens.Framework.Utility.IBattlePropertyData GetBattlePropertyData(System.Int32); // RVA: 0x1117800 Offset: 0x1117800 VA: 0x7FF9799B7800 Token: 0x600033D
+    public abstract virtual System.Void SetHp(System.Single); // RVA: 0x1155D90 Offset: 0x1155D90 VA: 0x7FF9799F5D90 Token: 0x600033E
+    public abstract virtual System.Single get_weaknessPoint(); // RVA: 0x12C6DD0 Offset: 0x12C6DD0 VA: 0x7FF979B66DD0 Token: 0x600033F
+    public abstract virtual System.Boolean get_forceBreak(); // RVA: 0x1112F90 Offset: 0x1112F90 VA: 0x7FF9799B2F90 Token: 0x6000340
+    public abstract virtual System.Boolean get_lockBreakWeakPoint(); // RVA: 0x1112F90 Offset: 0x1112F90 VA: 0x7FF9799B2F90 Token: 0x6000341
+    public abstract virtual System.Boolean SetWeaknessPoint(System.Single, System.Boolean); // RVA: 0x1298020 Offset: 0x1298020 VA: 0x7FF979B38020 Token: 0x6000342
+    public abstract virtual System.Void SetOverHeal(System.Single); // RVA: 0x1155D90 Offset: 0x1155D90 VA: 0x7FF9799F5D90 Token: 0x6000343
+    public abstract virtual System.Single GetBattlePropertyCurrentValue(System.Int32, System.Boolean, System.Collections.Generic.IReadOnlyList<System.Int32>); // RVA: 0x1343E00 Offset: 0x1343E00 VA: 0x7FF979BE3E00 Token: 0x6000344
+    public abstract virtual System.Int32 get_lockHpPercent(); // RVA: 0x116E110 Offset: 0x116E110 VA: 0x7FF979A0E110 Token: 0x6000345
+    public abstract virtual System.Int32 get_lockTotalHpPercent(); // RVA: 0x116E110 Offset: 0x116E110 VA: 0x7FF979A0E110 Token: 0x6000346
+    public abstract virtual System.Int32 get_lockHpFullPercent(); // RVA: 0x116E110 Offset: 0x116E110 VA: 0x7FF979A0E110 Token: 0x6000347
+    public abstract virtual System.Int32 get_hpIndex(); // RVA: 0x116E110 Offset: 0x116E110 VA: 0x7FF979A0E110 Token: 0x6000348
+    public abstract virtual System.Int32 get_hpCount(); // RVA: 0x116E110 Offset: 0x116E110 VA: 0x7FF979A0E110 Token: 0x6000349
+    public abstract virtual System.Int32 get_star(); // RVA: 0x116E110 Offset: 0x116E110 VA: 0x7FF979A0E110 Token: 0x600034A
+    public abstract virtual System.Int32 GetElementTotalLayer(System.Int32); // RVA: 0x1156A90 Offset: 0x1156A90 VA: 0x7FF9799F6A90 Token: 0x600034B
+    public abstract virtual Lens.Framework.Utility.IFormulaElement GetExistElement(System.Int32); // RVA: 0x1117800 Offset: 0x1117800 VA: 0x7FF9799B7800 Token: 0x600034C
+    public abstract virtual System.Boolean HasTargetElementType(System.Int32); // RVA: 0x114AA70 Offset: 0x114AA70 VA: 0x7FF9799EAA70 Token: 0x600034D
+    public abstract virtual System.Int32 get_curSkillId(); // RVA: 0x116E110 Offset: 0x116E110 VA: 0x7FF979A0E110 Token: 0x600034E
+    public abstract virtual System.Single get_chargingTime(); // RVA: 0x12C6DD0 Offset: 0x12C6DD0 VA: 0x7FF979B66DD0 Token: 0x600034F
+    public abstract virtual Lens.Framework.Utility.ISkillTargetRecord GetSkillTargetRecord(System.Int32); // RVA: 0x1117800 Offset: 0x1117800 VA: 0x7FF9799B7800 Token: 0x6000350
+    public abstract virtual System.Collections.Generic.IReadOnlyDictionary<System.Int32,System.Int32> get_consumePackElementCount(); // RVA: 0x1115180 Offset: 0x1115180 VA: 0x7FF9799B5180 Token: 0x6000351
+    public abstract virtual System.Single GetHitValue(Lens.Framework.Utility.IAliveData, Lens.Framework.Utility.IAliveData); // RVA: 0x13D97D0 Offset: 0x13D97D0 VA: 0x7FF979C797D0 Token: 0x6000352
+    public abstract virtual System.Single GetHitValue(Lens.Framework.Utility.IAliveData); // RVA: 0x139C530 Offset: 0x139C530 VA: 0x7FF979C3C530 Token: 0x6000353
+    public abstract virtual System.Void RemoveHitRecord(Lens.Framework.Utility.IAliveData, System.Int32); // RVA: 0x11279A0 Offset: 0x11279A0 VA: 0x7FF9799C79A0 Token: 0x6000354
+    public abstract virtual System.Single GetTotalConsumeByElementConfig(System.UInt64); // RVA: 0x139C530 Offset: 0x139C530 VA: 0x7FF979C3C530 Token: 0x6000355
+    public abstract virtual System.Single GetBloodDecayCount(System.Int32); // RVA: 0x12C8390 Offset: 0x12C8390 VA: 0x7FF979B68390 Token: 0x6000356
+    public abstract virtual Lens.Framework.Utility.IDamageRecord DealDamage(Lens.Framework.Utility.IEntityHandle, System.Single, Lens.Framework.Utility.IFormulaElement, System.Int32, System.Int32, System.Int32, System.Boolean, System.Int32, System.Int32); // RVA: 0x130BCF0 Offset: 0x130BCF0 VA: 0x7FF979BABCF0 Token: 0x6000357
+    public abstract virtual System.Void HealDamage(System.Single, Lens.Framework.Utility.IAliveData); // RVA: 0x1366B00 Offset: 0x1366B00 VA: 0x7FF979C06B00 Token: 0x6000358
+    public abstract virtual System.Boolean get_inWeakState(); // RVA: 0x1112F90 Offset: 0x1112F90 VA: 0x7FF9799B2F90 Token: 0x6000359
+    public abstract virtual System.Boolean get_IsSummon(); // RVA: 0x1112F90 Offset: 0x1112F90 VA: 0x7FF9799B2F90 Token: 0x600035A
+    public abstract virtual System.Boolean ShieldHitValue(Lens.Framework.Utility.IEntityHandle, Lens.Framework.Utility.IEntityHandle, System.Int32, System.Int32, System.Int32&, System.Int32, System.Boolean, Lens.Framework.Utility.IFormulaElement); // RVA: 0x13C75F0 Offset: 0x13C75F0 VA: 0x7FF979C675F0 Token: 0x600035B
+    public abstract virtual System.Boolean ShieldOutputValue(Lens.Framework.Utility.IEntityHandle, Lens.Framework.Utility.IEntityHandle, System.Int32, System.Int32, System.Int32&, System.Int32, System.Boolean, Lens.Framework.Utility.IFormulaElement, System.Single); // RVA: 0x13CB5B0 Offset: 0x13CB5B0 VA: 0x7FF979C6B5B0 Token: 0x600035C
+    public abstract virtual System.Single ShieldOutputValue(); // RVA: 0x12C6DD0 Offset: 0x12C6DD0 VA: 0x7FF979B66DD0 Token: 0x600035D
+    public abstract virtual Lens.Framework.Utility.IAliveData GetConsumeRecordOwner(Lens.Framework.Utility.IEntityHandle); // RVA: 0x113F480 Offset: 0x113F480 VA: 0x7FF9799DF480 Token: 0x600035E
+    public abstract virtual System.Boolean get_isDead(); // RVA: 0x1112F90 Offset: 0x1112F90 VA: 0x7FF9799B2F90 Token: 0x600035F
+}
+
+
+// ===== image: Assembly-CSharp.dll (27793 classes)
+
+public class Lens.Gameplay.Modules.BigWorld.AliveData : Lens.Gameplay.Modules.BigWorld.BaseData
+{
+    public UnityEngine.Vector2 inputVector; // 0x248
+    private System.Action<Lens.Gameplay.Modules.BigWorld.ElementSyncInfo> elementAddHandler; // 0x250
+    private System.Action<Lens.Gameplay.Modules.BigWorld.ElementSyncInfo> elementRemoveHandler; // 0x258
+    private System.Action<System.String> playAudioHandler; // 0x260
+    private System.Action<Lens.Gameplay.Modules.BigWorld.EElementCountChangedEvent,System.Int32> elementCountChangedHandler; // 0x268
+    public Lens.Gameplay.Modules.BigWorld.EventListHandler changePlayerNetworkStateHandler; // 0x270
+    private Lens.Gameplay.Modules.BigWorld.ElementProperty <elementProperty>k__BackingField; // 0x278
+    private Lens.Gameplay.Modules.BigWorld.SkillSyncInfo <skillSyncInfo>k__BackingField; // 0x280
+    private Lens.Gameplay.Modules.BigWorld.AliveProperty <aliveProperty>k__BackingField; // 0x288
+    private Lens.Gameplay.Modules.BigWorld.ControlProperty <controlProperty>k__BackingField; // 0x290
+    private Lens.Gameplay.Modules.BigWorld.ElementControlTagDecayProperty <elementControlTagDecayProperty>k__BackingField; // 0x298
+    private Lens.Gameplay.Modules.BigWorld.CharacterControlProperty <characterControlProperty>k__BackingField; // 0x2A0
+    private Lens.Gameplay.Modules.BigWorld.EEntityAliveState <aliveState>k__BackingField; // 0x2A8
+    private Lens.Gameplay.Modules.BigWorld.AIProperty <aiProperty>k__BackingField; // 0x2B0
+    private System.Collections.Generic.List<Lens.Gameplay.Modules.BigWorld.ElementSyncInfo> <elementSyncList>k__BackingField; // 0x2B8
+    private Lens.Gameplay.Modules.BigWorld.SkillProperty <skillProperty>k__BackingField; // 0x2C0
+    private Lens.Gameplay.Modules.BigWorld.KiboCatchProperty <kiboCatchProperty>k__BackingField; // 0x2C8
+    private Lens.Gameplay.Modules.BigWorld.DamageRecordProperty <damageRecordProperty>k__BackingField; // 0x2D0
+    private Lens.Gameplay.Modules.BigWorld.HitRecordProperty <hitRecordProperty>k__BackingField; // 0x2D8
+    private Lens.Gameplay.Modules.BigWorld.ConsumeRecordProperty <consumeRecordProperty>k__BackingField; // 0x2E0
+    private Lens.Gameplay.Modules.BigWorld.BloodDecayRecordProperty <bloodDecayRecordProperty>k__BackingField; // 0x2E8
+    private Lens.Gameplay.Modules.BigWorld.MoveProperty <moveProperty>k__BackingField; // 0x2F0
+    private Lens.Gameplay.Modules.BigWorld.SummonProperty <summonProperty>k__BackingField; // 0x2F8
+    private Lens.Gameplay.Modules.BigWorld.BanishProperty <banishProperty>k__BackingField; // 0x300
+    private Lens.Gameplay.Modules.BigWorld.WeaponProperty <weaponProperty>k__BackingField; // 0x308
+    private Lens.Gameplay.Modules.BigWorld.AccessoryProperty <accessoryProperty>k__BackingField; // 0x310
+    private Lens.Gameplay.Modules.BigWorld.KiBoCardProperty <kiBoCardProperty>k__BackingField; // 0x318
+    private Lens.Gameplay.Modules.BigWorld.CollectProperty <collectProperty>k__BackingField; // 0x320
+    private Lens.Gameplay.Modules.BigWorld.EFluentBehaviorType <fluentBehaviorType>k__BackingField; // 0x328
+    private readonly Lens.Gameplay.Modules.BigWorld.EventListHandler<Lens.Gameplay.Modules.BigWorld.EEntityAliveState,Lens.Gameplay.Modules.BigWorld.EEntityAliveState> m_aliveStateChangeEvent; // 0x330
+    private readonly Lens.Gameplay.Modules.BigWorld.EventListHandler<Lens.Gameplay.Modules.BigWorld.EFluentBehaviorType,Lens.Gameplay.Modules.BigWorld.EFluentBehaviorType> m_fluentBehaviorTypeChangeEvent; // 0x338
+    private System.Int32 shieldId; // 0x340
+    private System.Boolean <OnMount>k__BackingField; // 0x344
+    private System.Boolean <canSwapCancel>k__BackingField; // 0x345
+    private System.Boolean <onWalk>k__BackingField; // 0x346
+    public System.String remoteSyncAnimStateName; // 0x348
+    private Azur.Gameplay.Table.TDUnit <unitConfig>k__BackingField; // 0x350
+    private Azur.Gameplay.Table.TDUnitProperty <unitPropertyConfig>k__BackingField; // 0x360
+    private Lens.Gameplay.Modules.BigWorld.EntityHandle <owner>k__BackingField; // 0x368
+    private System.Int32 <ownSkillId>k__BackingField; // 0x370
+    private System.Int32 <ownSkillIndex>k__BackingField; // 0x374
+    private Pathfinding.RVO.RVOController <RVOCtrl>k__BackingField; // 0x378
+    private SpaceNavigation.SpaceRVOAgent <SpaceRVOAgent>k__BackingField; // 0x380
+    private YooAsset.LoadPriority <LoadPriority>k__BackingField; // 0x388
+    public System.UInt64 UUID; // 0x390
+    private System.UInt64 <source_pet_guid>k__BackingField; // 0x398
+    public Gameplay.Modules.BigWorld.Core.Enum.EPlayerNetworkState playerNetworkState; // 0x3A0
+    public System.Boolean IsBeKill; // 0x3A4
+    public System.Boolean isFading; // 0x3A5
+    private System.Boolean <IsMute>k__BackingField; // 0x3A6
+    private Lens.Gameplay.Modules.BigWorld.DoMoveProperty <doMoveProperty>k__BackingField; // 0x3A8
+    protected System.Collections.Generic.List<Lens.Gameplay.Modules.BigWorld.BaseProperty> propertyList; // 0x3B0
+    private System.Boolean <IsInPopperPartyObserveState>k__BackingField; // 0x3B8
+    private System.Collections.Generic.Dictionary<System.String,Gameplay.Modules.BigWorld.TransformData> <positionRecord>k__BackingField; // 0x3C0
+    private System.Boolean <IsIgnorePause>k__BackingField; // 0x3C8
+    public System.Void add_elementAddHandler(System.Action<Lens.Gameplay.Modules.BigWorld.ElementSyncInfo>); // RVA: 0x17CF220 Offset: 0x17CF220 VA: 0x7FF97A06F220 Token: 0x600AEFA
+    public System.Void remove_elementAddHandler(System.Action<Lens.Gameplay.Modules.BigWorld.ElementSyncInfo>); // RVA: 0x17D0420 Offset: 0x17D0420 VA: 0x7FF97A070420 Token: 0x600AEFB
+    public System.Void add_elementRemoveHandler(System.Action<Lens.Gameplay.Modules.BigWorld.ElementSyncInfo>); // RVA: 0x17CF400 Offset: 0x17CF400 VA: 0x7FF97A06F400 Token: 0x600AEFC
+    public System.Void remove_elementRemoveHandler(System.Action<Lens.Gameplay.Modules.BigWorld.ElementSyncInfo>); // RVA: 0x17D0600 Offset: 0x17D0600 VA: 0x7FF97A070600 Token: 0x600AEFD
+    public System.Void add_playAudioHandler(System.Action<System.String>); // RVA: 0x17CF4F0 Offset: 0x17CF4F0 VA: 0x7FF97A06F4F0 Token: 0x600AEFE
+    public System.Void remove_playAudioHandler(System.Action<System.String>); // RVA: 0x17D06F0 Offset: 0x17D06F0 VA: 0x7FF97A0706F0 Token: 0x600AEFF
+    public System.Void add_elementCountChangedHandler(System.Action<Lens.Gameplay.Modules.BigWorld.EElementCountChangedEvent,System.Int32>); // RVA: 0x17CF310 Offset: 0x17CF310 VA: 0x7FF97A06F310 Token: 0x600AF00
+    public System.Void remove_elementCountChangedHandler(System.Action<Lens.Gameplay.Modules.BigWorld.EElementCountChangedEvent,System.Int32>); // RVA: 0x17D0510 Offset: 0x17D0510 VA: 0x7FF97A070510 Token: 0x600AF01
+    public virtual Lens.Gameplay.Modules.BigWorld.ElementProperty get_elementProperty(); // RVA: 0x17CFC70 Offset: 0x17CFC70 VA: 0x7FF97A06FC70 Token: 0x600AF02
+    private System.Void set_elementProperty(Lens.Gameplay.Modules.BigWorld.ElementProperty); // RVA: 0x17D10F0 Offset: 0x17D10F0 VA: 0x7FF97A0710F0 Token: 0x600AF03
+    public Lens.Gameplay.Modules.BigWorld.SkillSyncInfo get_skillSyncInfo(); // RVA: 0x17D0210 Offset: 0x17D0210 VA: 0x7FF97A070210 Token: 0x600AF04
+    private System.Void set_skillSyncInfo(Lens.Gameplay.Modules.BigWorld.SkillSyncInfo); // RVA: 0x17D1670 Offset: 0x17D1670 VA: 0x7FF97A071670 Token: 0x600AF05
+    public Lens.Gameplay.Modules.BigWorld.AliveProperty get_aliveProperty(); // RVA: 0x17CF8B0 Offset: 0x17CF8B0 VA: 0x7FF97A06F8B0 Token: 0x600AF06
+    private System.Void set_aliveProperty(Lens.Gameplay.Modules.BigWorld.AliveProperty); // RVA: 0x17D0BC0 Offset: 0x17D0BC0 VA: 0x7FF97A070BC0 Token: 0x600AF07
+    public Lens.Gameplay.Modules.BigWorld.ControlProperty get_controlProperty(); // RVA: 0x17CFB30 Offset: 0x17CFB30 VA: 0x7FF97A06FB30 Token: 0x600AF08
+    private System.Void set_controlProperty(Lens.Gameplay.Modules.BigWorld.ControlProperty); // RVA: 0x17D0F30 Offset: 0x17D0F30 VA: 0x7FF97A070F30 Token: 0x600AF09
+    public Lens.Gameplay.Modules.BigWorld.ElementControlTagDecayProperty get_elementControlTagDecayProperty(); // RVA: 0x17CFC20 Offset: 0x17CFC20 VA: 0x7FF97A06FC20 Token: 0x600AF0A
+    private System.Void set_elementControlTagDecayProperty(Lens.Gameplay.Modules.BigWorld.ElementControlTagDecayProperty); // RVA: 0x17D1080 Offset: 0x17D1080 VA: 0x7FF97A071080 Token: 0x600AF0B
+    public Lens.Gameplay.Modules.BigWorld.CharacterControlProperty get_characterControlProperty(); // RVA: 0x17CFA40 Offset: 0x17CFA40 VA: 0x7FF97A06FA40 Token: 0x600AF0C
+    private System.Void set_characterControlProperty(Lens.Gameplay.Modules.BigWorld.CharacterControlProperty); // RVA: 0x17D0DE0 Offset: 0x17D0DE0 VA: 0x7FF97A070DE0 Token: 0x600AF0D
+    public Lens.Gameplay.Modules.BigWorld.EEntityAliveState get_aliveState(); // RVA: 0x17CF900 Offset: 0x17CF900 VA: 0x7FF97A06F900 Token: 0x600AF0E
+    private System.Void set_aliveState(Lens.Gameplay.Modules.BigWorld.EEntityAliveState); // RVA: 0x17D0C30 Offset: 0x17D0C30 VA: 0x7FF97A070C30 Token: 0x600AF0F
+    public Lens.Gameplay.Modules.BigWorld.AIProperty get_aiProperty(); // RVA: 0x17CF860 Offset: 0x17CF860 VA: 0x7FF97A06F860 Token: 0x600AF10
+    private System.Void set_aiProperty(Lens.Gameplay.Modules.BigWorld.AIProperty); // RVA: 0x17D0B50 Offset: 0x17D0B50 VA: 0x7FF97A070B50 Token: 0x600AF11
+    public System.Collections.Generic.List<Lens.Gameplay.Modules.BigWorld.ElementSyncInfo> get_elementSyncList(); // RVA: 0x17CFCC0 Offset: 0x17CFCC0 VA: 0x7FF97A06FCC0 Token: 0x600AF12
+    private System.Void set_elementSyncList(System.Collections.Generic.List<Lens.Gameplay.Modules.BigWorld.ElementSyncInfo>); // RVA: 0x17D1160 Offset: 0x17D1160 VA: 0x7FF97A071160 Token: 0x600AF13
+    public Lens.Gameplay.Modules.BigWorld.SkillProperty get_skillProperty(); // RVA: 0x17D01C0 Offset: 0x17D01C0 VA: 0x7FF97A0701C0 Token: 0x600AF14
+    private System.Void set_skillProperty(Lens.Gameplay.Modules.BigWorld.SkillProperty); // RVA: 0x17D1600 Offset: 0x17D1600 VA: 0x7FF97A071600 Token: 0x600AF15
+    public Lens.Gameplay.Modules.BigWorld.KiboCatchProperty get_kiboCatchProperty(); // RVA: 0x17CFF20 Offset: 0x17CFF20 VA: 0x7FF97A06FF20 Token: 0x600AF16
+    private System.Void set_kiboCatchProperty(Lens.Gameplay.Modules.BigWorld.KiboCatchProperty); // RVA: 0x17D1310 Offset: 0x17D1310 VA: 0x7FF97A071310 Token: 0x600AF17
+    public Lens.Gameplay.Modules.BigWorld.DamageRecordProperty get_damageRecordProperty(); // RVA: 0x17CFB80 Offset: 0x17CFB80 VA: 0x7FF97A06FB80 Token: 0x600AF18
+    private System.Void set_damageRecordProperty(Lens.Gameplay.Modules.BigWorld.DamageRecordProperty); // RVA: 0x17D0FA0 Offset: 0x17D0FA0 VA: 0x7FF97A070FA0 Token: 0x600AF19
+    public Lens.Gameplay.Modules.BigWorld.HitRecordProperty get_hitRecordProperty(); // RVA: 0x17CFD60 Offset: 0x17CFD60 VA: 0x7FF97A06FD60 Token: 0x600AF1A
+    private System.Void set_hitRecordProperty(Lens.Gameplay.Modules.BigWorld.HitRecordProperty); // RVA: 0x17D1230 Offset: 0x17D1230 VA: 0x7FF97A071230 Token: 0x600AF1B
+    public Lens.Gameplay.Modules.BigWorld.ConsumeRecordProperty get_consumeRecordProperty(); // RVA: 0x17CFAE0 Offset: 0x17CFAE0 VA: 0x7FF97A06FAE0 Token: 0x600AF1C
+    private System.Void set_consumeRecordProperty(Lens.Gameplay.Modules.BigWorld.ConsumeRecordProperty); // RVA: 0x17D0EC0 Offset: 0x17D0EC0 VA: 0x7FF97A070EC0 Token: 0x600AF1D
+    public Lens.Gameplay.Modules.BigWorld.BloodDecayRecordProperty get_bloodDecayRecordProperty(); // RVA: 0x17CF9A0 Offset: 0x17CF9A0 VA: 0x7FF97A06F9A0 Token: 0x600AF1E
+    private System.Void set_bloodDecayRecordProperty(Lens.Gameplay.Modules.BigWorld.BloodDecayRecordProperty); // RVA: 0x17D0D00 Offset: 0x17D0D00 VA: 0x7FF97A070D00 Token: 0x600AF1F
+    public Lens.Gameplay.Modules.BigWorld.MoveProperty get_moveProperty(); // RVA: 0x17CFF70 Offset: 0x17CFF70 VA: 0x7FF97A06FF70 Token: 0x600AF20
+    private System.Void set_moveProperty(Lens.Gameplay.Modules.BigWorld.MoveProperty); // RVA: 0x17D1380 Offset: 0x17D1380 VA: 0x7FF97A071380 Token: 0x600AF21
+    public Lens.Gameplay.Modules.BigWorld.SummonProperty get_summonProperty(); // RVA: 0x17D02B0 Offset: 0x17D02B0 VA: 0x7FF97A0702B0 Token: 0x600AF22
+    private System.Void set_summonProperty(Lens.Gameplay.Modules.BigWorld.SummonProperty); // RVA: 0x17D1750 Offset: 0x17D1750 VA: 0x7FF97A071750 Token: 0x600AF23
+    public Lens.Gameplay.Modules.BigWorld.BanishProperty get_banishProperty(); // RVA: 0x17CF950 Offset: 0x17CF950 VA: 0x7FF97A06F950 Token: 0x600AF24
+    private System.Void set_banishProperty(Lens.Gameplay.Modules.BigWorld.BanishProperty); // RVA: 0x17D0C90 Offset: 0x17D0C90 VA: 0x7FF97A070C90 Token: 0x600AF25
+    public Lens.Gameplay.Modules.BigWorld.WeaponProperty get_weaponProperty(); // RVA: 0x17D03D0 Offset: 0x17D03D0 VA: 0x7FF97A0703D0 Token: 0x600AF26
+    private System.Void set_weaponProperty(Lens.Gameplay.Modules.BigWorld.WeaponProperty); // RVA: 0x17D18A0 Offset: 0x17D18A0 VA: 0x7FF97A0718A0 Token: 0x600AF27
+    public Lens.Gameplay.Modules.BigWorld.AccessoryProperty get_accessoryProperty(); // RVA: 0x17CF810 Offset: 0x17CF810 VA: 0x7FF97A06F810 Token: 0x600AF28
+    private System.Void set_accessoryProperty(Lens.Gameplay.Modules.BigWorld.AccessoryProperty); // RVA: 0x17D0AE0 Offset: 0x17D0AE0 VA: 0x7FF97A070AE0 Token: 0x600AF29
+    public Lens.Gameplay.Modules.BigWorld.KiBoCardProperty get_kiBoCardProperty(); // RVA: 0x17CFED0 Offset: 0x17CFED0 VA: 0x7FF97A06FED0 Token: 0x600AF2A
+    private System.Void set_kiBoCardProperty(Lens.Gameplay.Modules.BigWorld.KiBoCardProperty); // RVA: 0x17D12A0 Offset: 0x17D12A0 VA: 0x7FF97A0712A0 Token: 0x600AF2B
+    public Lens.Gameplay.Modules.BigWorld.CollectProperty get_collectProperty(); // RVA: 0x17CFA90 Offset: 0x17CFA90 VA: 0x7FF97A06FA90 Token: 0x600AF2C
+    private System.Void set_collectProperty(Lens.Gameplay.Modules.BigWorld.CollectProperty); // RVA: 0x17D0E50 Offset: 0x17D0E50 VA: 0x7FF97A070E50 Token: 0x600AF2D
+    public Lens.Gameplay.Modules.BigWorld.EFluentBehaviorType get_fluentBehaviorType(); // RVA: 0x17CFD10 Offset: 0x17CFD10 VA: 0x7FF97A06FD10 Token: 0x600AF2E
+    private System.Void set_fluentBehaviorType(Lens.Gameplay.Modules.BigWorld.EFluentBehaviorType); // RVA: 0x17D11D0 Offset: 0x17D11D0 VA: 0x7FF97A0711D0 Token: 0x600AF2F
+    public System.Boolean get_OnMount(); // RVA: 0x17CF720 Offset: 0x17CF720 VA: 0x7FF97A06F720 Token: 0x600AF30
+    private System.Void set_OnMount(System.Boolean); // RVA: 0x17D0990 Offset: 0x17D0990 VA: 0x7FF97A070990 Token: 0x600AF31
+    public System.Boolean get_canSwapCancel(); // RVA: 0x17CF9F0 Offset: 0x17CF9F0 VA: 0x7FF97A06F9F0 Token: 0x600AF32
+    private System.Void set_canSwapCancel(System.Boolean); // RVA: 0x17D0D70 Offset: 0x17D0D70 VA: 0x7FF97A070D70 Token: 0x600AF33
+    public System.Boolean get_onWalk(); // RVA: 0x17CFFC0 Offset: 0x17CFFC0 VA: 0x7FF97A06FFC0 Token: 0x600AF34
+    public System.Void set_onWalk(System.Boolean); // RVA: 0x17D13F0 Offset: 0x17D13F0 VA: 0x7FF97A0713F0 Token: 0x600AF35
+    public virtual Azur.Gameplay.Table.TDUnit get_unitConfig(); // RVA: 0x17D0300 Offset: 0x17D0300 VA: 0x7FF97A070300 Token: 0x600AF36
+    private System.Void set_unitConfig(Azur.Gameplay.Table.TDUnit); // RVA: 0x17D17C0 Offset: 0x17D17C0 VA: 0x7FF97A0717C0 Token: 0x600AF37
+    public Azur.Gameplay.Table.TDUnitProperty get_unitPropertyConfig(); // RVA: 0x17D0380 Offset: 0x17D0380 VA: 0x7FF97A070380 Token: 0x600AF38
+    private System.Void set_unitPropertyConfig(Azur.Gameplay.Table.TDUnitProperty); // RVA: 0x17D1840 Offset: 0x17D1840 VA: 0x7FF97A071840 Token: 0x600AF39
+    public Lens.Gameplay.Modules.BigWorld.EntityHandle get_owner(); // RVA: 0x17D0120 Offset: 0x17D0120 VA: 0x7FF97A070120 Token: 0x600AF3A
+    private System.Void set_owner(Lens.Gameplay.Modules.BigWorld.EntityHandle); // RVA: 0x17D1520 Offset: 0x17D1520 VA: 0x7FF97A071520 Token: 0x600AF3B
+    public System.Int32 get_ownSkillId(); // RVA: 0x17D0080 Offset: 0x17D0080 VA: 0x7FF97A070080 Token: 0x600AF3C
+    private System.Void set_ownSkillId(System.Int32); // RVA: 0x17D1460 Offset: 0x17D1460 VA: 0x7FF97A071460 Token: 0x600AF3D
+    public System.Int32 get_ownSkillIndex(); // RVA: 0x17D00D0 Offset: 0x17D00D0 VA: 0x7FF97A0700D0 Token: 0x600AF3E
+    private System.Void set_ownSkillIndex(System.Int32); // RVA: 0x17D14C0 Offset: 0x17D14C0 VA: 0x7FF97A0714C0 Token: 0x600AF3F
+    public Pathfinding.RVO.RVOController get_RVOCtrl(); // RVA: 0x17CF770 Offset: 0x17CF770 VA: 0x7FF97A06F770 Token: 0x600AF40
+    private System.Void set_RVOCtrl(Pathfinding.RVO.RVOController); // RVA: 0x17D0A00 Offset: 0x17D0A00 VA: 0x7FF97A070A00 Token: 0x600AF41
+    public SpaceNavigation.SpaceRVOAgent get_SpaceRVOAgent(); // RVA: 0x17CF7C0 Offset: 0x17CF7C0 VA: 0x7FF97A06F7C0 Token: 0x600AF42
+    private System.Void set_SpaceRVOAgent(SpaceNavigation.SpaceRVOAgent); // RVA: 0x17D0A70 Offset: 0x17D0A70 VA: 0x7FF97A070A70 Token: 0x600AF43
+    public YooAsset.LoadPriority get_LoadPriority(); // RVA: 0x17CF6D0 Offset: 0x17CF6D0 VA: 0x7FF97A06F6D0 Token: 0x600AF44
+    private System.Void set_LoadPriority(YooAsset.LoadPriority); // RVA: 0x17D0930 Offset: 0x17D0930 VA: 0x7FF97A070930 Token: 0x600AF45
+    public System.UInt64 get_source_pet_guid(); // RVA: 0x17D0260 Offset: 0x17D0260 VA: 0x7FF97A070260 Token: 0x600AF46
+    public System.Void set_source_pet_guid(System.UInt64); // RVA: 0x17D16E0 Offset: 0x17D16E0 VA: 0x7FF97A0716E0 Token: 0x600AF47
+    public Protocal.Cs.SceneMode get_onlineMode(); // RVA: 0x17D0010 Offset: 0x17D0010 VA: 0x7FF97A070010 Token: 0x600AF48
+    public System.Boolean get_isMainControl(); // RVA: 0x17CFE70 Offset: 0x17CFE70 VA: 0x7FF97A06FE70 Token: 0x600AF49
+    public System.Boolean get_isLocalLogic(); // RVA: 0x17CFDB0 Offset: 0x17CFDB0 VA: 0x7FF97A06FDB0 Token: 0x600AF4A
+    public System.Boolean get_IsMute(); // RVA: 0x17CF680 Offset: 0x17CF680 VA: 0x7FF97A06F680 Token: 0x600AF4B
+    private System.Void set_IsMute(System.Boolean); // RVA: 0x17D08C0 Offset: 0x17D08C0 VA: 0x7FF97A0708C0 Token: 0x600AF4C
+    public Lens.Gameplay.Modules.BigWorld.DoMoveProperty get_doMoveProperty(); // RVA: 0x17CFBD0 Offset: 0x17CFBD0 VA: 0x7FF97A06FBD0 Token: 0x600AF4D
+    private System.Void set_doMoveProperty(Lens.Gameplay.Modules.BigWorld.DoMoveProperty); // RVA: 0x17D1010 Offset: 0x17D1010 VA: 0x7FF97A071010 Token: 0x600AF4E
+    public System.Boolean get_IsInPopperPartyObserveState(); // RVA: 0x17CF630 Offset: 0x17CF630 VA: 0x7FF97A06F630 Token: 0x600AF4F
+    private System.Void set_IsInPopperPartyObserveState(System.Boolean); // RVA: 0x17D0850 Offset: 0x17D0850 VA: 0x7FF97A070850 Token: 0x600AF50
+    public System.Collections.Generic.Dictionary<System.String,Gameplay.Modules.BigWorld.TransformData> get_positionRecord(); // RVA: 0x17D0170 Offset: 0x17D0170 VA: 0x7FF97A070170 Token: 0x600AF51
+    private System.Void set_positionRecord(System.Collections.Generic.Dictionary<System.String,Gameplay.Modules.BigWorld.TransformData>); // RVA: 0x17D1590 Offset: 0x17D1590 VA: 0x7FF97A071590 Token: 0x600AF52
+    public System.Boolean get_IsIgnorePause(); // RVA: 0x17CF5E0 Offset: 0x17CF5E0 VA: 0x7FF97A06F5E0 Token: 0x600AF53
+    public System.Void set_IsIgnorePause(System.Boolean); // RVA: 0x17D07E0 Offset: 0x17D07E0 VA: 0x7FF97A0707E0 Token: 0x600AF54
+    public System.Void SetPopperPartyObserveState(Lens.Gameplay.Modules.BigWorld.EntityHandle, System.Boolean); // RVA: 0x17CC770 Offset: 0x17CC770 VA: 0x7FF97A06C770 Token: 0x600AF55
+    public System.Void .ctor(); // RVA: 0x17CDE20 Offset: 0x17CDE20 VA: 0x7FF97A06DE20 Token: 0x600AF56
+    public virtual System.Void SetEntityId(System.Int32); // RVA: 0x17CBFA0 Offset: 0x17CBFA0 VA: 0x7FF97A06BFA0 Token: 0x600AF57
+    public virtual System.Void Init(System.Int32); // RVA: 0x17C9CE0 Offset: 0x17C9CE0 VA: 0x7FF97A069CE0 Token: 0x600AF58
+    public virtual System.Void SetPlayerNetworkState(Gameplay.Modules.BigWorld.Core.Enum.EPlayerNetworkState); // RVA: 0x17CC690 Offset: 0x17CC690 VA: 0x7FF97A06C690 Token: 0x600AF59
+    public virtual UnityEngine.Vector3 GetModelScale(); // RVA: 0x17C9890 Offset: 0x17C9890 VA: 0x7FF97A069890 Token: 0x600AF5A
+    public System.Void SetOwner(Lens.Gameplay.Modules.BigWorld.EntityHandle); // RVA: 0x17CC540 Offset: 0x17CC540 VA: 0x7FF97A06C540 Token: 0x600AF5B
+    public Lens.Gameplay.Modules.BigWorld.EntityHandle GetOwner(); // RVA: 0x17C9AD0 Offset: 0x17C9AD0 VA: 0x7FF97A069AD0 Token: 0x600AF5C
+    public System.Void SetIsLocalLogic(System.Boolean); // RVA: 0x17CC1B0 Offset: 0x17CC1B0 VA: 0x7FF97A06C1B0 Token: 0x600AF5D
+    public System.Void SetOwnSkillId(System.Int32); // RVA: 0x17CC420 Offset: 0x17CC420 VA: 0x7FF97A06C420 Token: 0x600AF5E
+    public System.Void SetOwnSkillIndex(System.Int32); // RVA: 0x17CC4B0 Offset: 0x17CC4B0 VA: 0x7FF97A06C4B0 Token: 0x600AF5F
+    public System.Void SetUnitConfig(Azur.Gameplay.Table.TDUnit); // RVA: 0x17CCC00 Offset: 0x17CCC00 VA: 0x7FF97A06CC00 Token: 0x600AF60
+    public System.Void SetUnitPropertyConfig(Azur.Gameplay.Table.TDUnitProperty); // RVA: 0x17CCCB0 Offset: 0x17CCCB0 VA: 0x7FF97A06CCB0 Token: 0x600AF61
+    public System.Void SetAllPropertyValue(System.Collections.Generic.Dictionary<System.Int32,Lens.Gameplay.Modules.BigWorld.BattlePropertyData>); // RVA: 0x17CBCE0 Offset: 0x17CBCE0 VA: 0x7FF97A06BCE0 Token: 0x600AF62
+    public System.Void SetAllBasePropertyValue(System.Collections.Generic.Dictionary<System.Int32,Lens.Gameplay.Modules.BigWorld.AttrInfo>, System.Boolean, System.Boolean); // RVA: 0x17CB5E0 Offset: 0x17CB5E0 VA: 0x7FF97A06B5E0 Token: 0x600AF63
+    public System.Void InvokeElementCountChangedHandle(Lens.Gameplay.Modules.BigWorld.EElementCountChangedEvent, System.Int32); // RVA: 0x17C9DE0 Offset: 0x17C9DE0 VA: 0x7FF97A069DE0 Token: 0x600AF64
+    public System.Void AddElementCountChangedHandle(System.Action<Lens.Gameplay.Modules.BigWorld.EElementCountChangedEvent,System.Int32>); // RVA: 0x17C9200 Offset: 0x17C9200 VA: 0x7FF97A069200 Token: 0x600AF65
+    public System.Void RemoveElementCountChangedHandle(System.Action<Lens.Gameplay.Modules.BigWorld.EElementCountChangedEvent,System.Int32>); // RVA: 0x17CB180 Offset: 0x17CB180 VA: 0x7FF97A06B180 Token: 0x600AF66
+    public System.Void AddElementSyncInfo(Lens.Gameplay.Modules.BigWorld.ElementSyncInfo); // RVA: 0x17C9320 Offset: 0x17C9320 VA: 0x7FF97A069320 Token: 0x600AF67
+    public System.Void RemoveElementSyncInfo(Lens.Gameplay.Modules.BigWorld.ElementSyncInfo); // RVA: 0x17CB2A0 Offset: 0x17CB2A0 VA: 0x7FF97A06B2A0 Token: 0x600AF68
+    public System.Void RegisterAliveStateChangeEvent(System.Action<Lens.Gameplay.Modules.BigWorld.EEntityAliveState,Lens.Gameplay.Modules.BigWorld.EEntityAliveState>); // RVA: 0x17CAFD0 Offset: 0x17CAFD0 VA: 0x7FF97A06AFD0 Token: 0x600AF69
+    public System.Void RemoveAliveStateChangeEvent(System.Action<Lens.Gameplay.Modules.BigWorld.EEntityAliveState,Lens.Gameplay.Modules.BigWorld.EEntityAliveState>); // RVA: 0x17CB0F0 Offset: 0x17CB0F0 VA: 0x7FF97A06B0F0 Token: 0x600AF6A
+    public System.Void RegisterFluentBehaviorTypeChangeEvent(System.Action<Lens.Gameplay.Modules.BigWorld.EFluentBehaviorType,Lens.Gameplay.Modules.BigWorld.EFluentBehaviorType>); // RVA: 0x17CB060 Offset: 0x17CB060 VA: 0x7FF97A06B060 Token: 0x600AF6B
+    public System.Void RemoveFluentBehaviorTypeChangeEvent(System.Action<Lens.Gameplay.Modules.BigWorld.EFluentBehaviorType,Lens.Gameplay.Modules.BigWorld.EFluentBehaviorType>); // RVA: 0x17CB440 Offset: 0x17CB440 VA: 0x7FF97A06B440 Token: 0x600AF6C
+    public System.Void SetFluentBehaviorType(Lens.Gameplay.Modules.BigWorld.EFluentBehaviorType); // RVA: 0x17CC0A0 Offset: 0x17CC0A0 VA: 0x7FF97A06C0A0 Token: 0x600AF6D
+    public System.Void SetAliveState(Lens.Gameplay.Modules.BigWorld.EEntityAliveState); // RVA: 0x17CB4D0 Offset: 0x17CB4D0 VA: 0x7FF97A06B4D0 Token: 0x600AF6E
+    public System.Void SetOnMount(System.Boolean); // RVA: 0x17CC390 Offset: 0x17CC390 VA: 0x7FF97A06C390 Token: 0x600AF6F
+    public System.Void SetCanSwapCancel(System.Boolean); // RVA: 0x17CBF10 Offset: 0x17CBF10 VA: 0x7FF97A06BF10 Token: 0x600AF70
+    public System.Void SetIsMute(System.Boolean); // RVA: 0x17CC270 Offset: 0x17CC270 VA: 0x7FF97A06C270 Token: 0x600AF71
+    public System.Int32 GetShieldId(); // RVA: 0x17C9C70 Offset: 0x17C9C70 VA: 0x7FF97A069C70 Token: 0x600AF72
+    public System.Void SetRVOController(Pathfinding.RVO.RVOController, SpaceNavigation.SpaceRVOAgent); // RVA: 0x17CCB70 Offset: 0x17CCB70 VA: 0x7FF97A06CB70 Token: 0x600AF73
+    public System.Void SetLoadPriority(YooAsset.LoadPriority); // RVA: 0x17CC300 Offset: 0x17CC300 VA: 0x7FF97A06C300 Token: 0x600AF74
+    public Gameplay.Modules.BigWorld.Core.Enum.EEntityBackgroundState GetBackgroundState(); // RVA: 0x17C9670 Offset: 0x17C9670 VA: 0x7FF97A069670 Token: 0x600AF75
+    public System.Void InvokePlayAudioHandler(System.String); // RVA: 0x17C9E60 Offset: 0x17C9E60 VA: 0x7FF97A069E60 Token: 0x600AF76
+    public virtual System.Void OnSyncServerData(Lens.Gameplay.Modules.BigWorld.BaseServerData); // RVA: 0x17CAF70 Offset: 0x17CAF70 VA: 0x7FF97A06AF70 Token: 0x600AF77
+    public virtual System.Void OnSyncServerData(Lens.Gameplay.Modules.BigWorld.ESyncServerDataType, Lens.Gameplay.Modules.BigWorld.BaseServerData); // RVA: 0x17CAE90 Offset: 0x17CAE90 VA: 0x7FF97A06AE90 Token: 0x600AF78
+    public virtual System.Void OnReset(); // RVA: 0x17CA520 Offset: 0x17CA520 VA: 0x7FF97A06A520 Token: 0x600AF79
+    public virtual System.Void OnReborn(); // RVA: 0x17CA040 Offset: 0x17CA040 VA: 0x7FF97A06A040 Token: 0x600AF7A
+    public System.Void SyncServerBaseData(System.Collections.Generic.Dictionary<System.Int32,Lens.Gameplay.Modules.BigWorld.AttrInfo>); // RVA: 0x17CDDB0 Offset: 0x17CDDB0 VA: 0x7FF97A06DDB0 Token: 0x600AF7B
+    private static System.Boolean IsMultiDungeonAllTeamDead(); // RVA: 0x17C9EE0 Offset: 0x17C9EE0 VA: 0x7FF97A069EE0 Token: 0x600AF7C
+    public System.Void SyncServerBaseData(Azur.Gameplay.World.Service.EntitySyncBlock); // RVA: 0x1113580 Offset: 0x1113580 VA: 0x7FF9799B3580 Token: 0x600AF7D
+    public System.Void SetPositionRecord(System.String, UnityEngine.Vector3, UnityEngine.Quaternion); // RVA: 0x17CC860 Offset: 0x17CC860 VA: 0x7FF97A06C860 Token: 0x600AF7E
+    public System.Void CopyPositionRecord(System.Collections.Generic.Dictionary<System.String,Gameplay.Modules.BigWorld.TransformData>); // RVA: 0x17C9460 Offset: 0x17C9460 VA: 0x7FF97A069460 Token: 0x600AF7F
+}
+
+public class XLua.CSObjectWrap.LensGameplayModulesBigWorldAliveDataWrap : System.Object
+{
+    public static System.Void __Register(System.IntPtr); // RVA: 0x56A04A0 Offset: 0x56A04A0 VA: 0x7FF97DF404A0 Token: 0x6034B20
+    private static System.Int32 __CreateInstance(System.IntPtr); // RVA: 0x56A0330 Offset: 0x56A0330 VA: 0x7FF97DF40330 Token: 0x6034B21
+    private static System.Int32 _m_SetPopperPartyObserveState(System.IntPtr); // RVA: 0x56AA0C0 Offset: 0x56AA0C0 VA: 0x7FF97DF4A0C0 Token: 0x6034B22
+    private static System.Int32 _m_SetEntityId(System.IntPtr); // RVA: 0x56A94F0 Offset: 0x56A94F0 VA: 0x7FF97DF494F0 Token: 0x6034B23
+    private static System.Int32 _m_Init(System.IntPtr); // RVA: 0x56A7CA0 Offset: 0x56A7CA0 VA: 0x7FF97DF47CA0 Token: 0x6034B24
+    private static System.Int32 _m_SetPlayerNetworkState(System.IntPtr); // RVA: 0x56A9EF0 Offset: 0x56A9EF0 VA: 0x7FF97DF49EF0 Token: 0x6034B25
+    private static System.Int32 _m_GetModelScale(System.IntPtr); // RVA: 0x56A7970 Offset: 0x56A7970 VA: 0x7FF97DF47970 Token: 0x6034B26
+    private static System.Int32 _m_SetOwner(System.IntPtr); // RVA: 0x56A9CC0 Offset: 0x56A9CC0 VA: 0x7FF97DF49CC0 Token: 0x6034B27
+    private static System.Int32 _m_SetIsLocalLogic(System.IntPtr); // RVA: 0x56A9840 Offset: 0x56A9840 VA: 0x7FF97DF49840 Token: 0x6034B28
+    private static System.Int32 _m_SetOwnSkillId(System.IntPtr); // RVA: 0x56A9B40 Offset: 0x56A9B40 VA: 0x7FF97DF49B40 Token: 0x6034B29
+    private static System.Int32 _m_SetUnitConfig(System.IntPtr); // RVA: 0x56AA5D0 Offset: 0x56AA5D0 VA: 0x7FF97DF4A5D0 Token: 0x6034B2A
+    private static System.Int32 _m_SetUnitPropertyConfig(System.IntPtr); // RVA: 0x56AA7B0 Offset: 0x56AA7B0 VA: 0x7FF97DF4A7B0 Token: 0x6034B2B
+    private static System.Int32 _m_SetAllPropertyValue(System.IntPtr); // RVA: 0x56A92C0 Offset: 0x56A92C0 VA: 0x7FF97DF492C0 Token: 0x6034B2C
+    private static System.Int32 _m_SetAllBasePropertyValue(System.IntPtr); // RVA: 0x56A8DE0 Offset: 0x56A8DE0 VA: 0x7FF97DF48DE0 Token: 0x6034B2D
+    private static System.Int32 _m_InvokeElementCountChangedHandle(System.IntPtr); // RVA: 0x56A7E30 Offset: 0x56A7E30 VA: 0x7FF97DF47E30 Token: 0x6034B2E
+    private static System.Int32 _m_AddElementCountChangedHandle(System.IntPtr); // RVA: 0x56A7590 Offset: 0x56A7590 VA: 0x7FF97DF47590 Token: 0x6034B2F
+    private static System.Int32 _m_RemoveElementCountChangedHandle(System.IntPtr); // RVA: 0x56A8840 Offset: 0x56A8840 VA: 0x7FF97DF48840 Token: 0x6034B30
+    private static System.Int32 _m_AddElementSyncInfo(System.IntPtr); // RVA: 0x56A7740 Offset: 0x56A7740 VA: 0x7FF97DF47740 Token: 0x6034B31
+    private static System.Int32 _m_RemoveElementSyncInfo(System.IntPtr); // RVA: 0x56A89F0 Offset: 0x56A89F0 VA: 0x7FF97DF489F0 Token: 0x6034B32
+    private static System.Int32 _m_SetFluentBehaviorType(System.IntPtr); // RVA: 0x56A9680 Offset: 0x56A9680 VA: 0x7FF97DF49680 Token: 0x6034B33
+    private static System.Int32 _m_SetAliveState(System.IntPtr); // RVA: 0x56A8C20 Offset: 0x56A8C20 VA: 0x7FF97DF48C20 Token: 0x6034B34
+    private static System.Int32 _m_SetOnMount(System.IntPtr); // RVA: 0x56A99C0 Offset: 0x56A99C0 VA: 0x7FF97DF499C0 Token: 0x6034B35
+    private static System.Int32 _m_GetShieldId(System.IntPtr); // RVA: 0x56A7B20 Offset: 0x56A7B20 VA: 0x7FF97DF47B20 Token: 0x6034B36
+    private static System.Int32 _m_SetRVOController(System.IntPtr); // RVA: 0x56AA310 Offset: 0x56AA310 VA: 0x7FF97DF4A310 Token: 0x6034B37
+    private static System.Int32 _m_InvokePlayAudioHandler(System.IntPtr); // RVA: 0x56A8000 Offset: 0x56A8000 VA: 0x7FF97DF48000 Token: 0x6034B38
+    private static System.Int32 _m_OnSyncServerData(System.IntPtr); // RVA: 0x56A8460 Offset: 0x56A8460 VA: 0x7FF97DF48460 Token: 0x6034B39
+    private static System.Int32 _m_OnReset(System.IntPtr); // RVA: 0x56A82F0 Offset: 0x56A82F0 VA: 0x7FF97DF482F0 Token: 0x6034B3A
+    private static System.Int32 _m_OnReborn(System.IntPtr); // RVA: 0x56A8180 Offset: 0x56A8180 VA: 0x7FF97DF48180 Token: 0x6034B3B
+    private static System.Int32 _m_SyncServerBaseData(System.IntPtr); // RVA: 0x56AA970 Offset: 0x56AA970 VA: 0x7FF97DF4A970 Token: 0x6034B3C
+    private static System.Int32 _g_get_elementProperty(System.IntPtr); // RVA: 0x56A4F60 Offset: 0x56A4F60 VA: 0x7FF97DF44F60 Token: 0x6034B3D
+    private static System.Int32 _g_get_skillSyncInfo(System.IntPtr); // RVA: 0x56A6AB0 Offset: 0x56A6AB0 VA: 0x7FF97DF46AB0 Token: 0x6034B3E
+    private static System.Int32 _g_get_aliveProperty(System.IntPtr); // RVA: 0x56A39D0 Offset: 0x56A39D0 VA: 0x7FF97DF439D0 Token: 0x6034B3F
+    private static System.Int32 _g_get_controlProperty(System.IntPtr); // RVA: 0x56A4820 Offset: 0x56A4820 VA: 0x7FF97DF44820 Token: 0x6034B40
+    private static System.Int32 _g_get_elementControlTagDecayProperty(System.IntPtr); // RVA: 0x56A4D90 Offset: 0x56A4D90 VA: 0x7FF97DF44D90 Token: 0x6034B41
+    private static System.Int32 _g_get_characterControlProperty(System.IntPtr); // RVA: 0x56A42B0 Offset: 0x56A42B0 VA: 0x7FF97DF442B0 Token: 0x6034B42
+    private static System.Int32 _g_get_aliveState(System.IntPtr); // RVA: 0x56A3BA0 Offset: 0x56A3BA0 VA: 0x7FF97DF43BA0 Token: 0x6034B43
+    private static System.Int32 _g_get_aiProperty(System.IntPtr); // RVA: 0x56A3800 Offset: 0x56A3800 VA: 0x7FF97DF43800 Token: 0x6034B44
+    private static System.Int32 _g_get_elementSyncList(System.IntPtr); // RVA: 0x56A50F0 Offset: 0x56A50F0 VA: 0x7FF97DF450F0 Token: 0x6034B45
+    private static System.Int32 _g_get_skillProperty(System.IntPtr); // RVA: 0x56A68E0 Offset: 0x56A68E0 VA: 0x7FF97DF468E0 Token: 0x6034B46
+    private static System.Int32 _g_get_damageRecordProperty(System.IntPtr); // RVA: 0x56A49F0 Offset: 0x56A49F0 VA: 0x7FF97DF449F0 Token: 0x6034B47
+    private static System.Int32 _g_get_hitRecordProperty(System.IntPtr); // RVA: 0x56A54B0 Offset: 0x56A54B0 VA: 0x7FF97DF454B0 Token: 0x6034B48
+    private static System.Int32 _g_get_consumeRecordProperty(System.IntPtr); // RVA: 0x56A4650 Offset: 0x56A4650 VA: 0x7FF97DF44650 Token: 0x6034B49
+    private static System.Int32 _g_get_bloodDecayRecordProperty(System.IntPtr); // RVA: 0x56A3F60 Offset: 0x56A3F60 VA: 0x7FF97DF43F60 Token: 0x6034B4A
+    private static System.Int32 _g_get_moveProperty(System.IntPtr); // RVA: 0x56A5E70 Offset: 0x56A5E70 VA: 0x7FF97DF45E70 Token: 0x6034B4B
+    private static System.Int32 _g_get_summonProperty(System.IntPtr); // RVA: 0x56A6E40 Offset: 0x56A6E40 VA: 0x7FF97DF46E40 Token: 0x6034B4C
+    private static System.Int32 _g_get_banishProperty(System.IntPtr); // RVA: 0x56A3D90 Offset: 0x56A3D90 VA: 0x7FF97DF43D90 Token: 0x6034B4D
+    private static System.Int32 _g_get_weaponProperty(System.IntPtr); // RVA: 0x56A73C0 Offset: 0x56A73C0 VA: 0x7FF97DF473C0 Token: 0x6034B4E
+    private static System.Int32 _g_get_accessoryProperty(System.IntPtr); // RVA: 0x56A3630 Offset: 0x56A3630 VA: 0x7FF97DF43630 Token: 0x6034B4F
+    private static System.Int32 _g_get_kiBoCardProperty(System.IntPtr); // RVA: 0x56A5CA0 Offset: 0x56A5CA0 VA: 0x7FF97DF45CA0 Token: 0x6034B50
+    private static System.Int32 _g_get_collectProperty(System.IntPtr); // RVA: 0x56A4480 Offset: 0x56A4480 VA: 0x7FF97DF44480 Token: 0x6034B51
+    private static System.Int32 _g_get_fluentBehaviorType(System.IntPtr); // RVA: 0x56A52C0 Offset: 0x56A52C0 VA: 0x7FF97DF452C0 Token: 0x6034B52
+    private static System.Int32 _g_get_OnMount(System.IntPtr); // RVA: 0x56A2F50 Offset: 0x56A2F50 VA: 0x7FF97DF42F50 Token: 0x6034B53
+    private static System.Int32 _g_get_onWalk(System.IntPtr); // RVA: 0x56A6040 Offset: 0x56A6040 VA: 0x7FF97DF46040 Token: 0x6034B54
+    private static System.Int32 _g_get_unitConfig(System.IntPtr); // RVA: 0x56A7010 Offset: 0x56A7010 VA: 0x7FF97DF47010 Token: 0x6034B55
+    private static System.Int32 _g_get_unitPropertyConfig(System.IntPtr); // RVA: 0x56A71D0 Offset: 0x56A71D0 VA: 0x7FF97DF471D0 Token: 0x6034B56
+    private static System.Int32 _g_get_owner(System.IntPtr); // RVA: 0x56A6560 Offset: 0x56A6560 VA: 0x7FF97DF46560 Token: 0x6034B57
+    private static System.Int32 _g_get_ownSkillId(System.IntPtr); // RVA: 0x56A63B0 Offset: 0x56A63B0 VA: 0x7FF97DF463B0 Token: 0x6034B58
+    private static System.Int32 _g_get_RVOCtrl(System.IntPtr); // RVA: 0x56A3110 Offset: 0x56A3110 VA: 0x7FF97DF43110 Token: 0x6034B59
+    private static System.Int32 _g_get_SpaceRVOAgent(System.IntPtr); // RVA: 0x56A32E0 Offset: 0x56A32E0 VA: 0x7FF97DF432E0 Token: 0x6034B5A
+    private static System.Int32 _g_get_source_pet_guid(System.IntPtr); // RVA: 0x56A6C80 Offset: 0x56A6C80 VA: 0x7FF97DF46C80 Token: 0x6034B5B
+    private static System.Int32 _g_get_onlineMode(System.IntPtr); // RVA: 0x56A6200 Offset: 0x56A6200 VA: 0x7FF97DF46200 Token: 0x6034B5C
+    private static System.Int32 _g_get_isMainControl(System.IntPtr); // RVA: 0x56A5B20 Offset: 0x56A5B20 VA: 0x7FF97DF45B20 Token: 0x6034B5D
+    private static System.Int32 _g_get_isLocalLogic(System.IntPtr); // RVA: 0x56A59A0 Offset: 0x56A59A0 VA: 0x7FF97DF459A0 Token: 0x6034B5E
+    private static System.Int32 _g_get_doMoveProperty(System.IntPtr); // RVA: 0x56A4BC0 Offset: 0x56A4BC0 VA: 0x7FF97DF44BC0 Token: 0x6034B5F
+    private static System.Int32 _g_get_IsInPopperPartyObserveState(System.IntPtr); // RVA: 0x56A2D90 Offset: 0x56A2D90 VA: 0x7FF97DF42D90 Token: 0x6034B60
+    private static System.Int32 _g_get_inputVector(System.IntPtr); // RVA: 0x56A5680 Offset: 0x56A5680 VA: 0x7FF97DF45680 Token: 0x6034B61
+    private static System.Int32 _g_get_changePlayerNetworkStateHandler(System.IntPtr); // RVA: 0x56A4130 Offset: 0x56A4130 VA: 0x7FF97DF44130 Token: 0x6034B62
+    private static System.Int32 _g_get_UUID(System.IntPtr); // RVA: 0x56A34B0 Offset: 0x56A34B0 VA: 0x7FF97DF434B0 Token: 0x6034B63
+    private static System.Int32 _g_get_playerNetworkState(System.IntPtr); // RVA: 0x56A6730 Offset: 0x56A6730 VA: 0x7FF97DF46730 Token: 0x6034B64
+    private static System.Int32 _g_get_IsBeKill(System.IntPtr); // RVA: 0x56A2C10 Offset: 0x56A2C10 VA: 0x7FF97DF42C10 Token: 0x6034B65
+    private static System.Int32 _g_get_isFading(System.IntPtr); // RVA: 0x56A5820 Offset: 0x56A5820 VA: 0x7FF97DF45820 Token: 0x6034B66
+    private static System.Int32 _s_set_onWalk(System.IntPtr); // RVA: 0x56AB5E0 Offset: 0x56AB5E0 VA: 0x7FF97DF4B5E0 Token: 0x6034B67
+    private static System.Int32 _s_set_source_pet_guid(System.IntPtr); // RVA: 0x56AB940 Offset: 0x56AB940 VA: 0x7FF97DF4B940 Token: 0x6034B68
+    private static System.Int32 _s_set_inputVector(System.IntPtr); // RVA: 0x56AB290 Offset: 0x56AB290 VA: 0x7FF97DF4B290 Token: 0x6034B69
+    private static System.Int32 _s_set_changePlayerNetworkStateHandler(System.IntPtr); // RVA: 0x56AAFD0 Offset: 0x56AAFD0 VA: 0x7FF97DF4AFD0 Token: 0x6034B6A
+    private static System.Int32 _s_set_UUID(System.IntPtr); // RVA: 0x56AAE50 Offset: 0x56AAE50 VA: 0x7FF97DF4AE50 Token: 0x6034B6B
+    private static System.Int32 _s_set_playerNetworkState(System.IntPtr); // RVA: 0x56AB7A0 Offset: 0x56AB7A0 VA: 0x7FF97DF4B7A0 Token: 0x6034B6C
+    private static System.Int32 _s_set_IsBeKill(System.IntPtr); // RVA: 0x56AACD0 Offset: 0x56AACD0 VA: 0x7FF97DF4ACD0 Token: 0x6034B6D
+    private static System.Int32 _s_set_isFading(System.IntPtr); // RVA: 0x56AB460 Offset: 0x56AB460 VA: 0x7FF97DF4B460 Token: 0x6034B6E
+    private static System.Int32 _e_elementAddHandler(System.IntPtr); // RVA: 0x56A21D0 Offset: 0x56A21D0 VA: 0x7FF97DF421D0 Token: 0x6034B6F
+    private static System.Int32 _e_elementRemoveHandler(System.IntPtr); // RVA: 0x56A26F0 Offset: 0x56A26F0 VA: 0x7FF97DF426F0 Token: 0x6034B70
+    private static System.Int32 _e_playAudioHandler(System.IntPtr); // RVA: 0x56A2980 Offset: 0x56A2980 VA: 0x7FF97DF42980 Token: 0x6034B71
+    private static System.Int32 _e_elementCountChangedHandler(System.IntPtr); // RVA: 0x56A2460 Offset: 0x56A2460 VA: 0x7FF97DF42460 Token: 0x6034B72
+    public System.Void .ctor(); // RVA: 0x56A2180 Offset: 0x56A2180 VA: 0x7FF97DF42180 Token: 0x6034B73
+}
+
+
+// ===== image: ThirdPart.dll (25 classes)
+
