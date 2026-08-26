@@ -2995,26 +2995,15 @@ bool TickPresence(Context& c, Runtime& r, Clock::time_point now) {
     if (!c.presenceActive) return true;
     if (now < c.presenceNext) return false;
     c.presenceNext = now + std::chrono::milliseconds(100);
-    const double dx = c.presenceToX - c.presenceX;
-    const double dz = c.presenceToZ - c.presenceZ;
-    const double distance = std::sqrt(dx * dx + dz * dz);
-    constexpr double kSpeed = 8.0;
-    const double step = std::min(distance, kSpeed * 0.1);
-    double nx = c.presenceToX, nz = c.presenceToZ;
-    if (distance > 0.4) {
-        nx = c.presenceX + dx / distance * step;
-        nz = c.presenceZ + dz / distance * step;
-    }
-    SetPresenceTarget(c, r, nx, c.route.empty() ? 0.0 : c.route[c.cursor].y, nz);
+    // Presence is a single server-position update, not a simulated walk:
+    // GM damage is already out-of-band, so no speed interpolation is needed.
+    SetPresenceTarget(c, r, c.presenceToX,
+        c.route.empty() ? 0.0 : c.route[c.cursor].y, c.presenceToZ);
     PulsePresence(c, r);
-    c.presenceX = nx;
-    c.presenceZ = nz;
-    c.presenceTimestamp += 100;
-    if (distance <= 0.4) {
-        c.presenceActive = false;
-        return true;
-    }
-    return false;
+    c.presenceX = c.presenceToX;
+    c.presenceZ = c.presenceToZ;
+    c.presenceActive = false;
+    return true;
 }
 
 void TickTravel(Context& c, Runtime& runtime, const Settings& s,
@@ -4352,7 +4341,7 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.14.6"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.14.7"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
 
