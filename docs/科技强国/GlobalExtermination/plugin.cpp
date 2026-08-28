@@ -824,6 +824,8 @@ struct Context {
     std::uint32_t phMsgId{}, phProtoData{}, phStateMove{}, phMoves{}, phMapId{};
     std::uint32_t phItemUuid{}, phItemInfo{}, phPos{}, phAxes[3]{};
     std::atomic<std::uint64_t> presencePackets{}, presenceRewrites{};
+    std::atomic<std::uint64_t> netSendCalls{}, stateUpdatePackets{};
+    Clock::time_point netLogAt{};
     bool hookAttempted{};
     std::set<std::int32_t> deathCounted;
     bool aoiScaleApplied{};
@@ -935,6 +937,7 @@ std::atomic<Context*> g_context{};
 void __fastcall DeathDetour(std::int32_t id, bool server, const Method* method) noexcept {
     auto* c = g_context.load(std::memory_order_acquire);
     if (c == nullptr) return;
+    c->netSendCalls.fetch_add(1, std::memory_order_relaxed);
     using Fn = void(__fastcall*)(std::int32_t, bool, const Method*);
     const auto original = reinterpret_cast<Fn>(c->deathHook.original);
     CabbirdGenerationHandleV1 lease{};
@@ -1025,6 +1028,7 @@ void __fastcall PresenceDetour(void* message, std::int32_t channel, const Method
                     std::uintptr_t cls{};
                     read(data, &cls, sizeof(cls));
                     if (cls == c->presenceStateClass) {
+                        c->stateUpdatePackets.fetch_add(1, std::memory_order_relaxed);
                         c->presencePackets.fetch_add(1);
                         std::uintptr_t move{};
                         read(data + c->phStateMove, &move, sizeof(move));
@@ -3259,6 +3263,13 @@ std::string NearbySummary(Context& c, Runtime& runtime, const CabbirdUnityPlayer
 
 void TickSettle(Context& c, Runtime& runtime, const Settings& s,
                 const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
+    if (now >= c.netLogAt) {
+        c.netLogAt = now + std::chrono::seconds(1);
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "net send calls=" + std::to_string(c.netSendCalls.load()) +
+                " stateUpdates=" + std::to_string(c.stateUpdatePackets.load()) +
+                " rewrites=" + std::to_string(c.presenceRewrites.load()));
+    }
     if (now < c.settleAt) return;
     HoldPresence(c, runtime, now);
     if (c.advanceNow.exchange(false)) {
@@ -4504,11 +4515,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.16.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.16.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
-
 
 
 
