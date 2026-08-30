@@ -3129,6 +3129,18 @@ Object* ControllingMoveNetwork(Runtime& r) {
     return networkMethod ? r.Invoke(networkMethod, entity) : nullptr;
 }
 
+void RefreshPresenceUuid(Context& c, Runtime& r) {
+    try {
+        Object* network = ControllingMoveNetwork(r);
+        if (network == nullptr) return;
+        const Method* getUuid = r.TryMethod(r.Api().v1.il2cpp_object_get_class(network),
+            "get_UUID", "System.UInt64");
+        if (getUuid == nullptr) return;
+        if (auto* boxed = r.Invoke(getUuid, network))
+            c.presenceUuid.store(r.Value<std::uint64_t>(boxed));
+    } catch (...) {}
+}
+
 void SetPresenceTarget(Context& c, Runtime& r, double x, double y, double z) {
     try {
         const Method* toServer = r.TryMethod("ProtoHelper", "ToServerPos",
@@ -3312,6 +3324,7 @@ bool TickPresence(Context& c, Runtime& r, Clock::time_point now) {
     // GM damage is already out-of-band, so no speed interpolation is needed.
     // Take over position by rewriting the game's own StateUpdate packets.
     // Do not build or send an extra packet here; the game already sends ~1Hz.
+    RefreshPresenceUuid(c, r);
     SetPresenceTarget(c, r, c.presenceToX,
         c.route.empty() ? 0.0 : c.route[c.cursor].y, c.presenceToZ);
     c.presenceX = c.presenceToX;
@@ -4752,10 +4765,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.18.3"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.18.4"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
 
 
 
