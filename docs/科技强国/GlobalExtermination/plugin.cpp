@@ -3479,7 +3479,7 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
             // A boss needs its encounter to start: stand in the trigger, let the
             // game play its CG, then strike the entity once it is in battle.
             c.settleDeadline = now + std::chrono::milliseconds(
-                static_cast<int>(10000));
+                static_cast<int>(30000));
         } else {
             c.settleDeadline = now + std::chrono::milliseconds(4000);
         }
@@ -4816,9 +4816,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.4"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.5"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 

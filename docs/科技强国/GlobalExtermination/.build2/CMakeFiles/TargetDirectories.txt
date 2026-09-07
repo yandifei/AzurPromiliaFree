@@ -1,0 +1,5 @@
+B:/AzurPromiliaFree/docs/科技强国/GlobalExtermination/.build2/CMakeFiles/global_extermination.dir
+B:/AzurPromiliaFree/docs/科技强国/GlobalExtermination/.build2/CMakeFiles/global_extermination_package_data.dir
+B:/AzurPromiliaFree/docs/科技强国/GlobalExtermination/.build2/CMakeFiles/INSTALL.dir
+B:/AzurPromiliaFree/docs/科技强国/GlobalExtermination/.build2/CMakeFiles/ALL_BUILD.dir
+B:/AzurPromiliaFree/docs/科技强国/GlobalExtermination/.build2/CMakeFiles/ZERO_CHECK.dir
