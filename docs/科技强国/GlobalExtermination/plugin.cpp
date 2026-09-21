@@ -764,6 +764,7 @@ struct Visit {
     int groups{};
     Stage stage{Stage::Lone};
     bool boss{};  // a boss spawn: the encounter may need the CG to start first
+    int petId{};  // nearest static b-point pet id, used to follow roaming bosses
 };
 
 struct TravelState {
@@ -2042,6 +2043,8 @@ bool Wanted(Access& access, const EntityInfo& info, const Settings& s) {
 bool BossPointWanted(const Context& c, const EntityInfo& info) {
     if (!c.visitBoss || c.route.empty()) return false;
     if (info.category == Category::Protected) return false;
+    const int routePet = c.route[c.cursor].petId;
+    if (routePet > 0 && info.petId == routePet) return true;
     const double dx = info.x - c.route[c.cursor].x;
     const double dy = info.y - c.route[c.cursor].y;
     const double dz = info.z - c.route[c.cursor].z;
@@ -2891,6 +2894,7 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
             visit.groups = 1;
             visit.stage = Stage::Route;
             visit.boss = true;
+            visit.petId = bossId;
             if (isDone || !isActive) {
                 fallback.push_back(visit);
             } else {
@@ -3611,8 +3615,10 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
                 nearest = &info;
             }
         }
+        const int routePet = c.route.empty() ? 0 : c.route[c.cursor].petId;
         if (nearest != nullptr && nearestDistance > 3.5 * 3.5 &&
-            nearestDistance < 40.0 * 40.0) {
+            (nearestDistance < 40.0 * 40.0 ||
+             (routePet > 0 && nearest->petId == routePet))) {
             Visit exact;
             exact.scene = c.routeScene;
             exact.x = nearest->x;
@@ -3808,7 +3814,10 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
             const double bz = c.route[c.cursor].z - info.z;
             squared = bx * bx + by * by + bz * bz;
         }
-        if (c.visitBoss && squared > 40.0 * 40.0) continue;
+        if (c.visitBoss && squared > 40.0 * 40.0) {
+            const int routePet = c.route.empty() ? 0 : c.route[c.cursor].petId;
+            if (routePet <= 0 || info.petId != routePet) continue;
+        }
         targets.push_back(Target{squared, info.id, info.uuid, info.aliveState, info.petId});
     }
     c.lastEntities = static_cast<int>(infos.size());
@@ -4876,13 +4885,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.21"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.22"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
-
-
-
 
 
 
