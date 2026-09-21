@@ -3476,7 +3476,7 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
             c.visitBoss = false;
         }
         c.phase = Phase::Settle;
-        c.settleAt = now + std::chrono::milliseconds(c.visitBoss ? 2000 : 300);
+        c.settleAt = now + std::chrono::milliseconds(300);
         if (c.visitBoss) {
             // A boss needs its encounter to start: stand in the trigger, let the
             // game play its CG, then strike the entity once it is in battle.
@@ -3610,6 +3610,9 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
             c.bossRefined = true;
             StartTravel(c, exact, player, now);
             if (c.travel.active) {
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "boss refine teleport to " + std::to_string(exact.x) + "," +
+                        std::to_string(exact.z));
                 c.phase = Phase::Travel;
                 return;
             }
@@ -4849,10 +4852,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.7"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.8"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
 
 
 
