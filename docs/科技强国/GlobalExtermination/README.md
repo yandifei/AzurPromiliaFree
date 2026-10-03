@@ -2,7 +2,7 @@
 
 > 灭杀小首领模块：已完成（0.19.36，用户实测确认）
 >
-> 灭杀首领模块：开发中（0.20.0，先验证 AOI 不传送是否可行）
+> 灭杀首领模块：开发中（0.21.0；AOI 不传送已判定不可行，改真实传送）
 
 > 刷了7天蝴蝶，每天睡6小时起来就刷，至今都没有抓到过一只特殊的蝴蝶，蛋也没孵出过，既然你不给我只能选择此等末路。
 
@@ -12,7 +12,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：yandifei
-- 当前版本：0.20.0
+- 当前版本：0.21.0
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -130,7 +130,7 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 | 0.3.7 | 第三级补漏改用 `MapService.GetObjectsIdByType + GetServerData + GetWorldMapCreatePos` 的整图快照；实测 AOI 中心扫描 + 倍率 3 约 5 分钟清 1103 个普通奇波 |
 | 0.19.36 | 灭杀小首领模块结案：暗夜守望者直接到脸击杀，用户实测确认当日挑战次数用尽 |
 | 0.20.0 | 灭杀首领模块启动：AOI 不传送可行性实验（首领点也允许只移动 AOI）、首领点 AOI 诊断日志、新增 Battle/Story/AreaTrigger/InteractType/TDWorldInteract IL2CPP 探针 |
-
+| 0.21.0 | AOI 不传送首领实测失败并归档；首领改回真实传送，新增首领目标距离日志、enterBossField 交互探针、StoryManager 播放状态探针并在剧情播放时等待 |
 
 
 

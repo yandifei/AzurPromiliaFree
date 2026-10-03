@@ -905,6 +905,11 @@ struct Context {
     bool visitBoss{};
     bool visitAoi{};       // this visit only moved the AOI window, not the player
     bool aoiTargetLogged{};
+    bool bossTargetLogged{};
+    bool storyPlaying{};
+    std::string lastStoryState;
+    Clock::time_point storyProbeAt{};
+    Clock::time_point bossFieldProbeAt{};
     bool bossRefined{};
     Clock::time_point bossRefineAt{};
     Stage visitStage{Stage::Lone};
@@ -2542,12 +2547,16 @@ bool StartCurrent(Context& c, const Settings& s, const CabbirdUnityPlayerSnapsho
     c.bossRefined = false;
     c.visitAoi = false;
     c.aoiTargetLogged = false;
+    c.bossTargetLogged = false;
+    c.storyPlaying = false;
+    c.lastStoryState.clear();
+    c.storyProbeAt = {};
+    c.bossFieldProbeAt = {};
     while (c.cursor < c.route.size()) {
-        // AOI center scan is also allowed on boss/elite/weekly visits. This is
-        // an experiment: it moves only the loading window, never the player, so
-        // the server-side presence is untouched. The route visit still carries
-        // boss=true; TickTravel records whether the path was AOI-only.
-        if (s.aoiScan != 0) {
+        // 0.20.0 showed that AOI-only can load a boss entity but its strikes do
+        // not kill it. Boss visits must teleport the player so the server sees
+        // the presence; AOI center scan remains for non-boss visits only.
+        if (s.aoiScan != 0 && !c.route[c.cursor].boss) {
             c.aoiPending = true;
             c.phase = Phase::Travel;
             return true;
@@ -2615,6 +2624,11 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
     c.aoiTargetValid = false;
     c.visitAoi = false;
     c.aoiTargetLogged = false;
+    c.bossTargetLogged = false;
+    c.storyPlaying = false;
+    c.lastStoryState.clear();
+    c.storyProbeAt = {};
+    c.bossFieldProbeAt = {};
     ReleaseHold(c);
     SettleStruck(c, runtime, now);
     const auto visitKills = c.kills.load(std::memory_order_relaxed) - c.visitKillsStart;
@@ -3073,6 +3087,185 @@ void TryBossInteractAt(Context& c, Runtime& r, double x, double z) {
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             std::string("boss interact exception: ") + error.what());
     } catch (...) {}
+}
+
+bool BossRouteCategory(const Context& c) {
+    if (c.route.empty() || c.cursor >= c.route.size()) return false;
+    const int pet = c.route[c.cursor].petId;
+    return pet > 0 && c.bossTable.Of(pet) == Category::Boss;
+}
+
+struct StorySnapshot {
+    bool valid{};
+    bool playing{};
+    int storyId{};
+};
+
+StorySnapshot ReadStorySnapshot(Runtime& r) {
+    StorySnapshot snapshot;
+    try {
+        const Method* getMgr = r.TryMethod(kWorldClass, "get_StoryMgr", "@ref", {}, true);
+        if (getMgr == nullptr) return snapshot;
+        Object* mgr = r.Invoke(getMgr);
+        if (mgr == nullptr) return snapshot;
+        auto* cls = r.Api().v1.il2cpp_object_get_class(mgr);
+        const Method* playing = r.TryMethod(cls, "get_IsPlaying", "System.Boolean");
+        const Method* storyId = r.TryMethod(cls, "get_storyId", "System.Int32");
+        snapshot.valid = true;
+        if (playing != nullptr) {
+            auto* boxed = r.Invoke(playing, mgr);
+            snapshot.playing = boxed != nullptr && r.Value<bool>(boxed);
+        }
+        if (storyId != nullptr) {
+            auto* boxed = r.Invoke(storyId, mgr);
+            snapshot.storyId = boxed ? r.Value<std::int32_t>(boxed) : 0;
+        }
+    } catch (...) {
+        snapshot.valid = false;
+    }
+    return snapshot;
+}
+
+void RefreshStoryState(Context& c, Runtime& r, Clock::time_point now) {
+    if (now < c.storyProbeAt) return;
+    c.storyProbeAt = now + std::chrono::milliseconds(500);
+    const auto snapshot = ReadStorySnapshot(r);
+    c.storyPlaying = snapshot.valid && snapshot.playing;
+    const std::string text = snapshot.valid
+        ? "boss story playing=" + std::to_string(snapshot.playing ? 1 : 0) +
+              " id=" + std::to_string(snapshot.storyId)
+        : "boss story unavailable";
+    if (text == c.lastStoryState) return;
+    c.lastStoryState = text;
+    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, text);
+}
+
+// Boss category entry probe. WorldInteractObject.GetInteractType() and
+// GetWorldPosition() are dumped in docs/IL2CPP导出/probe_InteractType.txt and
+// probe_WorldInteractObject.txt. Only an explicit enterBossField interact is
+// triggered; WorldBossChestAction and HitCollection are deliberately excluded.
+bool TryBossFieldInteractAt(Context& c, Runtime& r, double x, double z, bool trigger) {
+    try {
+        const Method* getMgr = r.TryMethod(kWorldClass, "get_InteractMgr", "@ref", {}, true);
+        Object* mgr = getMgr ? r.Invoke(getMgr) : nullptr;
+        if (mgr == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "boss field: manager null");
+            return false;
+        }
+        const auto& v = r.Api().v1;
+        auto* mgrClass = v.il2cpp_object_get_class(mgr);
+        auto* field = v.il2cpp_class_get_field_from_name(mgrClass, "m_PendingReleaseInteracts");
+        if (field == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "boss field: list field missing");
+            return false;
+        }
+        auto* listClass = r.Api().il2cpp_class_from_type(v.il2cpp_field_get_type(field));
+        Object* list = r.New(listClass);
+        const Method* all = r.TryMethod(mgrClass, "GetAllWorldInteracts", "System.Void",
+            {"System.Collections.Generic.List<Azur.Gameplay.World.WorldInteract.WorldInteractObject>&"});
+        if (all == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "boss field: GetAllWorldInteracts missing");
+            return false;
+        }
+        r.Invoke(all, mgr, {&list});
+        const auto items = r.Items(list);
+        int wantedType = -1;
+        try {
+            wantedType = r.Enum("Azur.Gameplay.World.WorldInteract.InteractType", "enterBossField");
+        } catch (...) {}
+        Object* best = nullptr;
+        double bestDistance = 1e18;
+        std::string bestAction = "none";
+        int bestType = -1;
+        double nearestAny = 1e18;
+        std::string nearestAction = "none";
+        int nearestType = -1;
+        for (auto* item : items) {
+            auto* objectClass = v.il2cpp_object_get_class(item);
+            Vector3 point{};
+            bool hasPoint = false;
+            if (const Method* getPos = r.TryMethod(objectClass, "GetWorldPosition",
+                    "UnityEngine.Vector3")) {
+                auto* boxed = r.Invoke(getPos, item);
+                if (boxed != nullptr) {
+                    point = r.Value<Vector3>(boxed, "UnityEngine.Vector3");
+                    hasPoint = true;
+                }
+            }
+            if (!hasPoint) {
+                if (const Method* getData = r.TryMethod(objectClass, "GetData", "@ref")) {
+                    Object* data = r.Invoke(getData, item);
+                    if (data != nullptr) {
+                        point = r.Read<Vector3>(data, "hostPosition", "UnityEngine.Vector3");
+                        hasPoint = true;
+                    }
+                }
+            }
+            if (!hasPoint) continue;
+            int type = -1;
+            if (const Method* getType = r.TryMethod(objectClass, "GetInteractType",
+                    "Azur.Gameplay.World.WorldInteract.InteractType")) {
+                auto* boxed = r.Invoke(getType, item);
+                if (boxed != nullptr)
+                    type = r.Value<std::int32_t>(boxed,
+                        "Azur.Gameplay.World.WorldInteract.InteractType");
+            }
+            std::string actionName = "none";
+            if (const Method* getAction = r.TryMethod(objectClass, "GetAction", "@ref")) {
+                Object* action = r.Invoke(getAction, item);
+                if (action != nullptr) {
+                    if (const char* name =
+                            r.Api().il2cpp_class_get_name(v.il2cpp_object_get_class(action)))
+                        actionName = name;
+                }
+            }
+            const double dx = point.x - x;
+            const double dz = point.z - z;
+            const double distance = std::sqrt(dx * dx + dz * dz);
+            if (distance < nearestAny) {
+                nearestAny = distance;
+                nearestAction = actionName;
+                nearestType = type;
+            }
+            const bool isField = actionName.find("EnterBossField") != std::string::npos ||
+                (wantedType >= 0 && type == wantedType);
+            if (isField && distance < bestDistance) {
+                bestDistance = distance;
+                best = item;
+                bestAction = actionName;
+                bestType = type;
+            }
+        }
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "boss field probe pos=" + std::to_string(x) + "," + std::to_string(z) +
+                " count=" + std::to_string(items.size()) +
+                " nearest=" + (nearestAny >= 1e17 ? "none" : std::to_string(nearestAny)) +
+                " nearestAction=" + nearestAction +
+                " nearestType=" + std::to_string(nearestType) +
+                " field=" + (best == nullptr ? "none" :
+                    std::to_string(bestDistance) + " " + bestAction + " t" +
+                        std::to_string(bestType)));
+        if (!trigger || best == nullptr || bestDistance > 60.0) return false;
+        auto* objectClass = v.il2cpp_object_get_class(best);
+        const Method* invoke = r.TryMethod(objectClass, "TriggerInteract", "System.Void",
+            {"Azur.Gameplay.World.WorldInteract.PlayerInteractStatus"});
+        if (invoke == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "boss field: TriggerInteract missing");
+            return false;
+        }
+        int status = r.Enum("Azur.Gameplay.World.WorldInteract.PlayerInteractStatus", "Default");
+        r.Invoke(invoke, best, {&status});
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "boss field interact triggered dist=" + std::to_string(bestDistance) +
+                " action=" + bestAction + " type=" + std::to_string(bestType));
+        return true;
+    } catch (const std::exception& error) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            std::string("boss field exception: ") + error.what());
+        return false;
+    } catch (...) {
+        return false;
+    }
 }
 
 void StartScene(Context& c, Runtime& runtime, const Settings& s,
@@ -3682,6 +3875,13 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
                 " proto=" + std::to_string(c.diagProto.load()));
     }
     if (now < c.settleAt) return;
+    if (BossRouteCategory(c)) {
+        RefreshStoryState(c, runtime, now);
+        if (c.storyPlaying) {
+            c.settleDeadline = now + std::chrono::seconds(30);
+            return;
+        }
+    }
     HoldPresence(c, runtime, now);
     if (now >= c.advanceAt && c.advanceNow.exchange(false)) {
         Access advanceAccess(runtime, c.bossTable);
@@ -3721,12 +3921,68 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
     for (const auto& info : infos) if (TargetWanted(c, access, info, s)) ++targets;
     c.lastEntities = static_cast<int>(infos.size());
     c.lastTargets = targets;
+    const double routeX = c.route.empty() ? player.position[0] : c.route[c.cursor].x;
+    const double routeY = c.route.empty() ? player.position[1] : c.route[c.cursor].y;
+    const double routeZ = c.route.empty() ? player.position[2] : c.route[c.cursor].z;
+    const bool bossCategory = c.visitBoss && BossRouteCategory(c);
+    if (c.visitBoss && targets > 0 && !c.bossTargetLogged) {
+        const EntityInfo* nearest = nullptr;
+        double nearestDistance = 1e18;
+        for (const auto& info : infos) {
+            if (!TargetWanted(c, access, info, s)) continue;
+            const double dx = info.x - routeX;
+            const double dy = info.y - routeY;
+            const double dz = info.z - routeZ;
+            const double distance = dx * dx + dy * dy + dz * dz;
+            if (distance < nearestDistance) {
+                nearestDistance = distance;
+                nearest = &info;
+            }
+        }
+        if (nearest != nullptr) {
+            c.bossTargetLogged = true;
+            const double px = nearest->x - player.position[0];
+            const double py = nearest->y - player.position[1];
+            const double pz = nearest->z - player.position[2];
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "boss target found routePet=" +
+                    std::to_string(c.route.empty() ? 0 : c.route[c.cursor].petId) +
+                    " pet=" + std::to_string(nearest->petId) +
+                    " routeDist=" + std::to_string(std::sqrt(nearestDistance)) +
+                    " playerDist=" +
+                    std::to_string(std::sqrt(px * px + py * py + pz * pz)) +
+                    " pos=" + std::to_string(nearest->x) + "," +
+                    std::to_string(nearest->y) + "," + std::to_string(nearest->z));
+        }
+    }
+    if (bossCategory && !c.interactTried && now >= c.bossFieldProbeAt) {
+        c.bossFieldProbeAt = now + std::chrono::seconds(1);
+        if (TryBossFieldInteractAt(c, runtime, routeX, routeZ, true)) {
+            c.interactTried = true;
+            return;
+        }
+        const EntityInfo* nearest = nullptr;
+        double nearestDistance = 1e18;
+        for (const auto& info : infos) {
+            if (!TargetWanted(c, access, info, s)) continue;
+            const double dx = info.x - routeX;
+            const double dz = info.z - routeZ;
+            const double distance = dx * dx + dz * dz;
+            if (distance < nearestDistance) {
+                nearestDistance = distance;
+                nearest = &info;
+            }
+        }
+        if (nearest != nullptr && nearestDistance > 2.0 * 2.0) {
+            if (TryBossFieldInteractAt(c, runtime, nearest->x, nearest->z, true)) {
+                c.interactTried = true;
+                return;
+            }
+        }
+    }
     if (c.visitBoss && !c.bossRefined && targets > 0) {
         const EntityInfo* nearest = nullptr;
         double nearestDistance = 1e18;
-        const double routeX = c.route.empty() ? player.position[0] : c.route[c.cursor].x;
-        const double routeY = c.route.empty() ? player.position[1] : c.route[c.cursor].y;
-        const double routeZ = c.route.empty() ? player.position[2] : c.route[c.cursor].z;
         for (const auto& info : infos) {
             if (!TargetWanted(c, access, info, s)) continue;
             const double dx = info.x - routeX;
@@ -3761,7 +4017,7 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
             }
         }
     }
-    if (c.visitBoss && targets > 0 && !c.interactTried && !c.route.empty()) {
+    if (c.visitBoss && !bossCategory && targets > 0 && !c.interactTried && !c.route.empty()) {
         c.interactTried = true;
         TryBossInteractAt(c, runtime, c.route[c.cursor].x, c.route[c.cursor].z);
     }
@@ -3922,6 +4178,13 @@ void SettleStruck(Context& c, Runtime& runtime, Clock::time_point now) {
 void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const Settings& s,
               const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
     HoldPresence(c, runtime, now);
+    if (BossRouteCategory(c)) {
+        RefreshStoryState(c, runtime, now);
+        if (c.storyPlaying) {
+            c.settleDeadline = now + std::chrono::seconds(30);
+            return;
+        }
+    }
     if (now >= c.advanceAt && c.advanceNow.exchange(false)) {
         NextVisit(c, runtime, s, player, now);
         return;
@@ -4586,10 +4849,9 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         if (c.running.load(std::memory_order_acquire) && !c.aoiScaleApplied) {
             const bool bossOnly = settings.ordinary == 0 &&
                 (settings.elite != 0 || settings.boss != 0 || settings.weekly != 0);
-            // Boss-only teleport runs keep scale 1 (0.19.26 observed faster
-            // loading). The AOI-only experiment keeps the user's scale so a
-            // distant boss entity can be observed around the moved window.
-            const float scale = (bossOnly && settings.aoiScan == 0) ? 1.f : settings.aoiScale;
+            // Boss-only runs always teleport the player; keep scale 1 as in
+            // 0.19.26. AOI center scan is only for non-boss routes.
+            const float scale = bossOnly ? 1.f : settings.aoiScale;
             if (scale != 1.f) ApplyAoiScale(c, runtime, scale);
         }
         if (c.running.load(std::memory_order_acquire)) TickAoiBenchmark(c, runtime, settings, now);
@@ -5084,15 +5346,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         StringView("yandifei"), StringView("0.19.36"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
-
-
-
-
-
-
-
-
 
 
 
