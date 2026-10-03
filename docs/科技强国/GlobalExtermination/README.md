@@ -2,7 +2,7 @@
 
 > 灭杀小首领模块：已完成（0.19.36，用户实测确认）
 >
-> 灭杀首领模块：开发中（0.23.4；前置屏蔽首领剧情并直接触发结束回调，等待实测）
+> 灭杀首领模块：已实测通过（0.23.4 前置屏蔽首领剧情；0.23.5 更新三只首领最终点位）
 
 > 刷了7天蝴蝶，每天睡6小时起来就刷，至今都没有抓到过一只特殊的蝴蝶，蛋也没孵出过，既然你不给我只能选择此等末路。
 
@@ -12,7 +12,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：yandifei
-- 当前版本：0.23.4
+- 当前版本：0.23.5
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -133,8 +133,16 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 | 0.21.0 | AOI 不传送首领实测失败并归档；首领改回真实传送，新增首领目标距离日志、enterBossField 交互探针、StoryManager 播放状态探针并在剧情播放时等待 |
 | 0.22.0 | 真实传送首领实测击杀 2 个并记录位置；按 BossKibo 规则补充目录外首领（巨刺凶鸟）/每日 spawner/AffixBoss；允许 petId=0 的首领分类；剧情播放时调用 PageStory/StoryManager 跳过 CG |
 | 0.23.0 | 0.22.0 实测 3 只首领击杀（含巨刺凶鸟）；修正 CG 跳过：不再把 StoryManager.SkipStory 的 true 当作成功，改为每 0.5 秒重试 PageStory 路径；更新角斗蜥与巨刺凶鸟初始传送点 |
-| 0.23.4 | 探针确认首领 CG 是 TimelineStory（type=3，isSkip=1，isRepeat=1，isAuto=1）；新增 StoryManager.PlayStory hook：首领目标出现后武装，拦截剧情不再播放，下一帧用原 end callback + 默认 StoryRealEndCallbackParam 让遭遇流程继续；失败则回退原函数与 PageStory 跳过 |
+| 0.23.4 | 探针确认首领 CG 是 TimelineStory（type=3，isSkip=1，isRepeat=1，isAuto=1）；新增 StoryManager.PlayStory hook：首领目标出现后武装，拦截剧情不再播放，下一帧用原 end callback + 默认 StoryRealEndCallbackParam 让遭遇流程继续；失败则回退原函数与 PageStory 跳过；**实测三只首领无 CG、均可击杀、战斗次数正常扣减** |
+| 0.23.5 | 把巨刺凶鸟、角斗蜥、铁鬃霸主的第一段瞬移点位更新为 0.23.4 实测的最后 refine 位置；完整 CG 屏蔽研究写入 [首领战斗CG屏蔽](docs/首领战斗CG屏蔽.md) |
 
+## 相关文档
+
+- [首领战斗CG屏蔽：研究、实现与实测](docs/首领战斗CG屏蔽.md)
+- [首领传送机制](docs/首领传送机制.md)
+- [灭杀首领模块开发](docs/灭杀首领模块开发.md)
+- [探针与数据结构](docs/探针与数据结构.md)
+- [开发记录](docs/开发记录.md)
 
 
 
