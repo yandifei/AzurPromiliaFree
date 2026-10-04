@@ -923,6 +923,8 @@ struct Context {
 
     bool done[2]{};
     Clock::time_point passStarted{};
+    Clock::time_point roundStarted{};
+    int loopStartScene{};
     bool passKilled{};
     Clock::time_point waitUntil{};
     bool visitBoss{};
@@ -1582,6 +1584,23 @@ void Log(Context& c, std::uint32_t level, const std::string& message) {
         if (view.size() > 256) view = view.substr(0, 256);
         c.core->log(c.core->user, level, StringView(view));
     }
+}
+bool ClearPreviousLog(Context& c) {
+    try {
+        auto directory = c.directory;
+        for (int depth = 0; depth < 4 && !directory.empty(); ++depth) {
+            const auto path = directory / "logs" / "cabbird-runtime.jsonl";
+            std::error_code error;
+            if (std::filesystem::exists(path, error)) {
+                std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+                return stream.good();
+            }
+            const auto parent = directory.parent_path();
+            if (parent == directory) break;
+            directory = parent;
+        }
+    } catch (...) {}
+    return false;
 }
 void ReportError(Context& c, const std::string& error) {
     if (error == c.lastError) return;
@@ -2246,6 +2265,9 @@ bool Enabled(const Settings& s, Category category) {
         case Category::Weekly: return s.weekly != 0;
         default: return false;
     }
+}
+double RoundCycleSeconds(const Settings& s) {
+    return s.ordinary != 0 ? static_cast<double>(s.respawnWait) : 50.0;
 }
 bool Wanted(Access& access, const EntityInfo& info, const Settings& s) {
     (void)access;
@@ -2946,6 +2968,30 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
     RouteExhausted(c, runtime, s, player, now);
 }
 
+void BeginNextRound(Context& c, const Settings& s, Clock::time_point now) {
+    for (auto& done : c.done) done = false;
+    c.sweepPositions.clear();
+    c.roundStarted = now;
+    c.waitUntil = {};
+    c.verifying = false;
+    c.route.clear();
+    c.cursor = 0;
+    c.groupsDone = 0;
+    c.passKilled = false;
+    c.deathCounted.clear();
+    const auto selected = SelectedScenes(s);
+    int target = c.loopStartScene;
+    if (std::find(selected.begin(), selected.end(), target) == selected.end())
+        target = selected.empty() ? 0 : selected.front();
+    c.loopStartScene = target;
+    if (target != 0 && target != c.currentScene) {
+        BeginSwitch(c, target, now);
+    } else {
+        c.phase = Phase::Scan;
+        c.nextScan = now;
+    }
+}
+
 void FinishScene(Context& c, const Settings& s, Clock::time_point now) {
     const int index = SceneIndex(c.routeScene);
     if (index >= 0) c.done[index] = true;
@@ -2963,18 +3009,27 @@ void FinishScene(Context& c, const Settings& s, Clock::time_point now) {
             return;
         }
     }
-    c.phase = Phase::Wait;
-    if (c.passKilled) {
-        const double jitter = static_cast<double>(std::random_device{}() % 10000) / 1000.0;
-        c.waitUntil = now + std::chrono::milliseconds(
-            static_cast<int>((static_cast<double>(s.respawnWait) + jitter) * 1000.0));
-    } else {
-        c.waitUntil = now + std::chrono::milliseconds(
-            static_cast<int>(std::max(60.f, s.rescanInterval) * 1000.f));
+    if (s.map100 != 0 && s.map101 != 0 && s.ordinary == 0 &&
+        (s.elite != 0 || s.boss != 0 || s.weekly != 0)) {
+        c.running.store(false, std::memory_order_release);
+        c.phase = Phase::Idle;
+        c.waitUntil = {};
+        c.current = "全部首领击杀，挑战次数耗尽";
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, c.current);
+        return;
     }
-    if (c.waitUntil < now + std::chrono::seconds(5)) c.waitUntil = now + std::chrono::seconds(5);
-    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-        c.text.Text("log.pass_done", "Both maps cleared, waiting for respawn"));
+    if (c.roundStarted == Clock::time_point{}) c.roundStarted = now;
+    const auto cycleEnd = c.roundStarted +
+        std::chrono::milliseconds(static_cast<int>(RoundCycleSeconds(s) * 1000.0));
+    if (now < cycleEnd) {
+        c.phase = Phase::Wait;
+        c.waitUntil = cycleEnd;
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            c.text.Text("log.pass_done", "Both maps cleared, waiting for respawn"));
+        return;
+    }
+    BeginNextRound(c, s, now);
+    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "cycle elapsed; starting next round");
 }
 
 bool SceneHasTargets(const Context& c, int scene, const Settings& s) {
@@ -3085,6 +3140,37 @@ std::vector<Visit> BuildBossRoute(Context& c, int scene, const Settings& s,
         "boss route scene " + std::to_string(scene) + " visits=" +
             std::to_string(route.size()));
     return route;
+}
+
+int ReadEnemyBossId(Runtime& r, int enemyConfig) {
+    if (enemyConfig <= 0) return 0;
+    try {
+        auto* tableClass = r.Class("Azur.Gameplay.Table.TDEnemyTable");
+        if (tableClass == nullptr) return 0;
+        const Method* one = r.TryMethod(tableClass, "GetData",
+            "Azur.Gameplay.Table.TDEnemy", {"System.Int32"});
+        const Method* two = r.TryMethod(tableClass, "GetData",
+            "Azur.Gameplay.Table.TDEnemy", {"System.Int32", "System.Int32"});
+        Object* row = nullptr;
+        if (one != nullptr) {
+            int idArg = enemyConfig;
+            row = r.Invoke(one, nullptr, {&idArg});
+        }
+        if (row == nullptr && two != nullptr) {
+            int idArg = enemyConfig;
+            int extra = 0;
+            row = r.Invoke(two, nullptr, {&idArg, &extra});
+        }
+        if (row == nullptr) return 0;
+        auto* rowClass = r.Api().v1.il2cpp_object_get_class(row);
+        if (auto* field = r.TryField(rowClass, "bossId", "System.Int32"))
+            return r.Read<std::int32_t>(row, field);
+        if (auto* getter = r.TryMethod(rowClass, "get_bossId", "System.Int32")) {
+            auto* boxed = r.Invoke(getter, row);
+            if (boxed != nullptr) return r.Value<std::int32_t>(boxed);
+        }
+    } catch (...) {}
+    return 0;
 }
 
 void LogBossRefreshDictionary(Context& c, Runtime& r, const WorldView& view, int scene) {
@@ -3367,14 +3453,17 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
                 const auto byConfig = probe(static_cast<std::uint32_t>(enemyConfig));
                 const auto bySpawner = probe(static_cast<std::uint32_t>(spawnerId));
                 const auto byDynamic = probe(static_cast<std::uint32_t>(dynamicRefreshPosId));
+                const int enemyBossId = ReadEnemyBossId(r, enemyConfig);
+                const auto byEnemy = probe(static_cast<std::uint32_t>(enemyBossId));
                 anyRefresh = byObject.present || byPet.present || byConfig.present ||
-                    bySpawner.present || byDynamic.present;
+                    bySpawner.present || byDynamic.present || byEnemy.present;
                 allRefreshZero = anyRefresh;
                 if ((byObject.present && byObject.count != 0) ||
                     (byPet.present && byPet.count != 0) ||
                     (byConfig.present && byConfig.count != 0) ||
                     (bySpawner.present && bySpawner.count != 0) ||
-                    (byDynamic.present && byDynamic.count != 0))
+                    (byDynamic.present && byDynamic.count != 0) ||
+                    (byEnemy.present && byEnemy.count != 0))
                     allRefreshZero = false;
                 static int countSample{};
                 if (countSample < 8) {
@@ -3385,6 +3474,7 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
                             " dyn=" + std::to_string(dynamicRefreshPosId) +
                             " pet=" + std::to_string(bossId) +
                             " config=" + std::to_string(enemyConfig) +
+                            " enemyBossId=" + std::to_string(enemyBossId) +
                             " tryObject=" + (byObject.present ? "1:" : "0:") +
                             std::to_string(byObject.count) +
                             " tryPet=" + (byPet.present ? "1:" : "0:") +
@@ -3394,7 +3484,9 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
                             " trySpawner=" + (bySpawner.present ? "1:" : "0:") +
                             std::to_string(bySpawner.count) +
                             " tryDyn=" + (byDynamic.present ? "1:" : "0:") +
-                            std::to_string(byDynamic.count));
+                            std::to_string(byDynamic.count) +
+                            " tryEnemy=" + (byEnemy.present ? "1:" : "0:") +
+                            std::to_string(byEnemy.count));
                 }
             } catch (...) {
                 anyRefresh = false;
@@ -4077,6 +4169,10 @@ void TickScan(Context& c, Runtime& runtime, const Settings& s,
         c.phase = Phase::Idle;
         return;
     }
+    if (c.loopStartScene == 0) {
+        c.loopStartScene = SelectedScene(s, scene) ? scene : selected.front();
+    }
+    if (c.roundStarted == Clock::time_point{}) c.roundStarted = now;
     if (!SelectedScene(s, scene)) {
         if (c.done[0] && c.done[1]) {
             ReportError(c, "controlling hero is not on a sweep map");
@@ -5639,12 +5735,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             case Phase::Switch: TickSwitch(c, runtime, now); return Ok();
             case Phase::Wait:
                 if (now >= c.waitUntil) {
-                    for (auto& done : c.done) done = false;
-                    c.sweepPositions.clear();
-                    c.passStarted = now;
-                    c.passKilled = false;
-                    c.deathCounted.clear();
-                    c.phase = Phase::Scan;
+                    BeginNextRound(c, settings, now);
                 }
                 return Ok();
             default: break;
@@ -5773,14 +5864,23 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 c.benchDone = false;
                 c.benchBest = 1;
                 c.benchBestEntities = 0;
+                const auto selected = SelectedScenes(settings);
+                int startScene = c.currentScene;
+                if (std::find(selected.begin(), selected.end(), startScene) == selected.end())
+                    startScene = selected.empty() ? 0 : selected.front();
+                c.loopStartScene = startScene;
+                c.roundStarted = Clock::now();
                 c.phase = Phase::Scan;
                 c.nextScan = Clock::now();
+                ClearPreviousLog(c);
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                     c.text.Text("log.started", "Global Extermination started"));
             } else {
                 c.phase = Phase::Idle;
                 c.travel.active = false;
                 c.switching.active = false;
+                c.waitUntil = Clock::time_point{};
+                c.roundStarted = Clock::time_point{};
                 ReleaseHold(c);
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                     c.text.Text("log.stopped", "Global Extermination stopped"));
@@ -6090,6 +6190,8 @@ CabbirdStatusV1 CABBIRD_CALL Stop(void* raw, std::uint32_t) noexcept {
     try {
         c.running.store(false, std::memory_order_release);
         c.phase = Phase::Idle;
+        c.waitUntil = Clock::time_point{};
+        c.roundStarted = Clock::time_point{};
         ReleaseHold(c);
         auto result = c.config.Stop() ? Ok() : Status(CABBIRD_STATUS_V1_FAILED);
         if (c.window.id != 0) {

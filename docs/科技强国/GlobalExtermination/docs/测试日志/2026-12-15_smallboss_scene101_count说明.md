@@ -70,3 +70,30 @@ key 确认真正的 bossId 后再补上。
 两张图同时生效；只有 live 数据本身不可用时才保留静态回退。
 
 原始日志：[2026-12-15_smallboss_scene101_count_events.jsonl](2026-12-15_smallboss_scene101_count_events.jsonl)。
+
+## 0.24.4 实测结果
+
+0.24.4 跑出日志后确认：五路候选仍然全部未命中。
+
+```text
+boss refresh dict scene=100 keys=27
+boss refresh key=429497049610 high=100 low=320010
+boss refresh key=429497129662 high=100 low=400062
+boss refresh key=433792016917 high=101 low=320021
+boss count sample object=200456 ... tryObject=0:0 tryPet=0:0 tryConfig=0:0
+  trySpawner=0:0 tryDyn=0:0
+live boss route scene 101 visits=8
+```
+
+服务器实际使用的 key 是：
+
+```text
+high = scene（100 / 101）
+low  = 320xxx（小首领）/ 400xxx（日常或每周）
+```
+
+这些 low 值不是 objectId、petId、expandId、spawnerId、dynamicRefreshPosId。按文档中
+一直未确认的映射，下一步应取 `TDEnemy.bossId`。0.24.5 已把该值作为第六路候选加入
+`TryGetBossRefreshCount`，并记录 `enemyBossId` / `tryEnemy`。
+
+原始日志：[2026-12-15_smallboss_count_0.24.4_events.jsonl](2026-12-15_smallboss_count_0.24.4_events.jsonl)。
