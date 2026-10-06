@@ -16,7 +16,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：yandifei
-- 当前版本：0.26.0
+- 当前版本：0.26.1
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -34,7 +34,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 | 自动切图 | 通过 `ProxyManager.RequestTransfer` 切到选中地图；失败 120 秒后重试 |
 | 刷新循环 | 首领类统一 60 秒；普通开启使用界面“刷新等待秒”（610 秒）；以本轮第一只击杀到最后一只击杀的跨度判断，跨度达到周期就立即下一轮，否则等到第一只击杀 + 周期 |
 | 精确击杀数 | hook 游戏自己的死亡通知 `EntityManager.OnEntityDead`，只统计本插件打过的实体，一实体一次 |
-| AOI 动态点位 | 不再固定 45 点/120 米：读取当前倍率下 ImportantMonster/OtherMonster/FlyMonster 的 AOI create range，取可用最小值按覆盖半径选点；倍率越高，覆盖半径越大，点位越少 |
+| AOI 动态点位 | 不再固定 45 点/120 米：读取 ImportantMonster/OtherMonster/FlyMonster 的 base create range（实测 56），乘以当前 AOIRangeScale 得到实际覆盖半径后再选点；8 倍约 448、16 倍约 896，倍率越高点位越少 |
 | AOI 加载倍率 | 整数输入 1–18（默认 6）；配合 AOI 中心扫描动态点位 |
 | 实验：AOI 中心扫描 | 不传送玩家，移动 AOI 加载窗口到每个点后灭杀（实验功能） |
 | 实验：快照创建实体 | 读取整图对象快照并尝试 `CreateEnemeyEntity` 实例化远处实体（采样验证，brief item 已能创建） |
@@ -159,6 +159,7 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 | 0.25.1 | 次数判断改为只信任 enemyPack→enemy→bossId 权威路径；停止统计补充 AffixBoss 额外 daily 首领；地图开始时清空上一张图的清扫坐标；普通阶段启动时立即应用 AOI 倍率 |
 | 0.25.2 | 恢复 AOI 中心扫描模式下跳过 verify 的行为，避免普通阶段额外 44–85 个补漏传送点导致速度大幅下降；新增 TDEnemyPackTable 解析 fallback 并扩展 count mapping probe 到 9007/9025/9013/9012 |
 | 0.26.0 | AOI 点位改为按实际 AOI create range 动态覆盖规划，移除固定 45 点/120 米上限；倍率上限改为 18；普通阶段快照点/verify 只保留普通与野外同名小首领目标，AOI 模式恢复补漏检查 |
+| 0.26.1 | 修正 AOI 范围未乘 AOIRangeScale 的 bug：0.26.0 的 8/16 倍都按 base=56 计算导致 284 个点；现在覆盖半径=base*scale（8 倍 448、16 倍 896），点位随倍率显著变化 |
 
 首领模块结案：2026-12-15，用户宣布正式完结。最终版本 0.23.8。
 
@@ -174,6 +175,7 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 - [2026-12-15 0.24.9 次数与停止说明](docs/测试日志/2026-12-15_0.24.9_次数与停止说明.md)
 - [2026-12-15 0.25.0 四阶段与恢复说明](docs/测试日志/2026-12-15_0.25.0_四阶段与恢复说明.md)
 - [2026-12-16 0.26.0 动态 AOI 规划说明](docs/测试日志/2026-12-16_0.26.0_动态AOI规划说明.md)
+- [2026-12-16 0.26.1 AOI 实际范围说明](docs/测试日志/2026-12-16_0.26.1_AOI实际范围说明.md)
 - [2026-12-15 两图小首领全量测试](docs/测试日志/2026-12-15_smallboss_full说明.md)
 - [2026-12-15 第二次两图小首领全量测试](docs/测试日志/2026-12-15_smallboss_second说明.md)
 - [2026-12-15 环影猴 0.24.1 测试](docs/测试日志/2026-12-15_smallboss_0.24.1_环影猴说明.md)
@@ -184,8 +186,6 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 - [灭杀首领模块开发](docs/灭杀首领模块开发.md)
 - [探针与数据结构](docs/探针与数据结构.md)
 - [开发记录](docs/开发记录.md)
-
-
 
 
 
