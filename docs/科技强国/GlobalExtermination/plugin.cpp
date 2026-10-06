@@ -890,6 +890,7 @@ struct Context {
     bool aoiVisitGroupsValid{};
     int visitTargetPeak{};
     int aoiEmptyCenters{};
+    int killNoProgressRounds{};
     Vector3 aoiTarget{};
     bool aoiTargetValid{};
     Clock::time_point aoiRefreshAt{};
@@ -3048,6 +3049,7 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
     c.aoiTargetValid = false;
     c.visitAoi = false;
     c.visitTargetPeak = 0;
+    c.killNoProgressRounds = 0;
     c.aoiVisitGroups = 0;
     c.aoiVisitUnits = 0;
     c.aoiVisitMatched = 0;
@@ -6255,15 +6257,10 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
         }
         return;
     }
-    // Rotate over the loaded targets by hit count. Sorting only by distance kept
-    // re-hitting the nearest few targets; when five of them would not die they
-    // occupied every round and the rest of a 100+ target AOI was never struck.
-    std::sort(targets.begin(), targets.end(), [](const Target& a, const Target& b) {
-        if (a.hits != b.hits) return a.hits < b.hits;
-        return a.distance < b.distance;
-    });
-    const std::size_t chunk = static_cast<std::size_t>(8 + std::random_device{}() % 5);
-    if (targets.size() > chunk) targets.resize(chunk);
+    // There is no target-count or nearest-Distance selection here: every legal
+    // target currently in the AOI is submitted to the game's damage pipeline in
+    // this round. The previous 4-7/8-12 chunk limit silently left most targets
+    // untouched when an AOI loaded 100+ entities.
     std::vector<std::int32_t> ids;
     ids.reserve(targets.size());
     for (const auto& target : targets) {
@@ -6280,17 +6277,27 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
         const std::uint32_t low = std::min<std::uint32_t>(8, hits);
         hits = low + std::random_device{}() % (hits - low + 1);
     }
+    const auto killsBeforeStrike = c.kills.load(std::memory_order_relaxed);
     const auto result = c.aura.Strike(api, ids, hits);
     if (!result.error.empty()) ReportError(c, result.error);
     SettleStruck(c, runtime, now);
     ++c.killRounds;
-    const int maxRounds = c.visitBoss ? 160 :
-        std::max(40, std::min(400, c.visitTargetPeak / 2 + 20));
-    if (c.killRounds >= maxRounds) {
+    const auto killsAfterStrike = c.kills.load(std::memory_order_relaxed);
+    if (killsAfterStrike == killsBeforeStrike) ++c.killNoProgressRounds;
+    else c.killNoProgressRounds = 0;
+    if (c.killNoProgressRounds >= 20) {
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-            "kill round cap scene=" + std::to_string(c.routeScene) +
+            "kill stalled with zero progress scene=" + std::to_string(c.routeScene) +
                 " rounds=" + std::to_string(c.killRounds) +
                 " peakTargets=" + std::to_string(c.visitTargetPeak) +
+                " remainingTargets=" + std::to_string(c.lastTargets));
+        NextVisit(c, runtime, s, player, now);
+        return;
+    }
+    if (c.visitBoss && c.killRounds >= 160) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "boss kill round cap scene=" + std::to_string(c.routeScene) +
+                " rounds=" + std::to_string(c.killRounds) +
                 " remainingTargets=" + std::to_string(c.lastTargets));
         if (c.visitBoss && c.kills.load(std::memory_order_relaxed) == c.visitKillsStart) {
             Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
@@ -7670,6 +7677,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.29.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.30.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
