@@ -1826,7 +1826,14 @@ int ReadAoiCoverage(Context& c, Runtime& r) {
     // AOI actual range is being measured by the automatic AOI range probe.
     // Until that probe returns the real scale-1 and scale-8 window, keep the
     // known create-range value instead of guessing a window base.
-    const int coverage = static_cast<int>(std::lround(baseCoverage * scale));
+    const int localCoverage = static_cast<int>(std::lround(baseCoverage * scale));
+    // 16x/18x probe: local range reached 1008m but the farthest created
+    // ordinary enemies stayed at 829m at both 16x and 18x. This is the server
+    // AOI ceiling; beyond it local expansion adds no range. Plan with the
+    // effective radius so the route does not assume unreachable 896-1008m
+    // coverage.
+    constexpr int kServerAoiCap = 829;
+    const int coverage = std::min(localCoverage, kServerAoiCap);
     c.aoiCoverageRadius = coverage;
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
         "AOI create ranges important=" + std::to_string(c.aoiImportantRange) +
@@ -1834,6 +1841,8 @@ int ReadAoiCoverage(Context& c, Runtime& r) {
             " fly=" + std::to_string(c.aoiFlyRange) +
             " base=" + std::to_string(baseCoverage) +
             " scale=" + std::to_string(scale) +
+            " localCoverage=" + std::to_string(localCoverage) +
+            " serverCap=" + std::to_string(kServerAoiCap) +
             " coverage=" + std::to_string(c.aoiCoverageRadius) +
             " debugVisible=" + std::to_string(visibleImportant) + "/" +
                 std::to_string(visibleOther) + "/" + std::to_string(visibleFly) +
@@ -6151,7 +6160,7 @@ void TickAoiRangeProbe(Context& c, Runtime& runtime, Clock::time_point now) {
     if (c.aoiRangeProbePhase == 1)
         AoiRangeTrace(c, runtime, 1.f);
     else if (c.aoiRangeProbePhase == 2)
-        AoiRangeTrace(c, runtime, 16.f);
+        AoiRangeTrace(c, runtime, 18.f);
     if (c.aoiRangeProbePhase == 1 || c.aoiRangeProbePhase == 2) {
         const double dx = playerPosition.x - c.aoiRangeProbeCenter[0];
         const double dz = playerPosition.z - c.aoiRangeProbeCenter[2];
@@ -6159,13 +6168,13 @@ void TickAoiRangeProbe(Context& c, Runtime& runtime, Clock::time_point now) {
             c.aoiRangeProbeCenter[0] = playerPosition.x;
             c.aoiRangeProbeCenter[1] = playerPosition.y;
             c.aoiRangeProbeCenter[2] = playerPosition.z;
-            SetAoiScaleRaw(runtime, c.aoiRangeProbePhase == 1 ? 1.f : 16.f);
+            SetAoiScaleRaw(runtime, c.aoiRangeProbePhase == 1 ? 1.f : 18.f);
             MoveAoi(c, runtime, playerPosition.x, playerPosition.y, playerPosition.z);
             if (now >= c.aoiRangeProbeMoveLogAt) {
                 c.aoiRangeProbeMoveLogAt = now + std::chrono::seconds(5);
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                     "AOI range probe player moved; keeping phase timer scale=" +
-                        std::to_string(c.aoiRangeProbePhase == 1 ? 1.f : 16.f));
+                        std::to_string(c.aoiRangeProbePhase == 1 ? 1.f : 18.f));
             }
         }
     }
@@ -6224,18 +6233,18 @@ void TickAoiRangeProbe(Context& c, Runtime& runtime, Clock::time_point now) {
     if (now < c.aoiRangeProbeAt) return;
     if (c.aoiRangeProbePhase == 1) {
         AoiRangeSummary(c, runtime, playerPosition, 1.f);
-        SetAoiScaleRaw(runtime, 16.f);
+        SetAoiScaleRaw(runtime, 18.f);
         MoveAoi(c, runtime, c.aoiRangeProbeCenter[0], c.aoiRangeProbeCenter[1],
             c.aoiRangeProbeCenter[2]);
         c.aoiRangeProbePhase = 2;
         c.aoiRangeProbeAt = now + std::chrono::seconds(20);
         c.aoiRangeProbePhaseStart = now;
         c.aoiRangeProbeTraceAt = now;
-        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "AOI range probe switch to scale=16");
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "AOI range probe switch to scale=18");
         return;
     }
     if (c.aoiRangeProbePhase == 2) {
-        AoiRangeSummary(c, runtime, playerPosition, 16.f);
+        AoiRangeSummary(c, runtime, playerPosition, 18.f);
         SetAoiScaleRaw(runtime, c.aoiRangeProbeOriginalScale);
         MoveAoi(c, runtime, playerPosition.x, playerPosition.y, playerPosition.z);
         ReleaseHold(c);
@@ -8131,6 +8140,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.35.4"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.35.6"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
