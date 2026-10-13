@@ -1,0 +1,103 @@
+{
+  "source_sha256": "786284aeb79f764f98e790b9fbc08547dc63b5582656cfa7ee4547ee9a9bcfc9",
+  "source_size": 4744175,
+  "subbundles": 666,
+  "decoded_blocks": 748,
+  "declared_plain_block_bytes": 21262917,
+  "exported_nodes": 765,
+  "exported_node_bytes": 21262917,
+  "serialized_files": 666,
+  "resource_sidecars": 99,
+  "serialized_versions": {
+    "22": 666
+  },
+  "objects_checked": 8616,
+  "objects_strictly_read": 8616,
+  "object_types": {
+    "MonoBehaviour": 1993,
+    "GameObject": 1910,
+    "Transform": 1000,
+    "RectTransform": 910,
+    "AssetBundle": 666,
+    "CanvasRenderer": 545,
+    "ParticleSystem": 339,
+    "ParticleSystemRenderer": 339,
+    "MeshFilter": 149,
+    "MeshRenderer": 135,
+    "CanvasGroup": 106,
+    "Texture2D": 100,
+    "Sprite": 98,
+    "AnimationClip": 66,
+    "Animation": 51,
+    "LODGroup": 38,
+    "SortingGroup": 37,
+    "Mesh": 25,
+    "Animator": 19,
+    "Light": 18,
+    "Material": 17,
+    "Canvas": 14,
+    "BoxCollider": 7,
+    "Rigidbody": 6,
+    "AnimatorController": 4,
+    "TextAsset": 4,
+    "WindZone": 3,
+    "TextMesh": 3,
+    "PhysicMaterial": 2,
+    "ReflectionProbe": 2,
+    "AudioListener": 2,
+    "Camera": 2,
+    "RenderTexture": 2,
+    "MeshCollider": 1,
+    "LineRenderer": 1,
+    "SpriteRenderer": 1,
+    "Shader": 1
+  },
+  "type_tree_error_count": 0,
+  "camera_field_components": 51,
+  "camera_parent_links": 51,
+  "camera_field_segments": 51,
+  "stream_references": {
+    "in_bounds": 117
+  },
+  "independent_pilot_raw_objects": 6,
+  "reader_build_commit": "76234e9f6f5a839504f41f9612719529fe2309a5",
+  "reader_profile": "AzurPromiliaCBT2",
+  "plain_lz4_rejections": 748,
+  "reader_build_zip_sha256": "8168a84cc127be381ff86ddfefd9e42eda8201210d9f96427dc20256583b7113",
+  "node_manifest_sha256": "5ce8a6b90d51502aa21632bed5973c948db797b76389299146e88bf7de6c75c2",
+  "camera_fields_file_sha256": "ef4f8652953aed0158f7ac8bc3200e1ad1fee64a46e686adac7919f80c2ecfce",
+  "camera_examples": {
+    "pre_cinemachineVirtualPhotographSceneCamera": {
+      "void_distance": 0.6000000238418579,
+      "hide_distance": 0.30000001192092896,
+      "void_start_angle": 0.0,
+      "void_max_angle": -30.0,
+      "void_start_angle_mount": -10.0,
+      "void_max_angle_mount": -50.0
+    },
+    "pre_photoCamera": {
+      "void_distance": 0.75,
+      "hide_distance": 0.30000001192092896,
+      "void_start_angle": -25.0,
+      "void_max_angle": -50.0,
+      "void_start_angle_mount": -10.0,
+      "void_max_angle_mount": -50.0
+    },
+    "pre_worldFaceVirtualCamera": {
+      "void_distance": 0.6000000238418579,
+      "hide_distance": 0.30000001192092896,
+      "void_start_angle": 0.0,
+      "void_max_angle": -60.0,
+      "void_start_angle_mount": -10.0,
+      "void_max_angle_mount": -50.0
+    },
+    "pre_worldVirtualCamera": {
+      "void_distance": 0.8500000238418579,
+      "hide_distance": 0.30000001192092896,
+      "void_start_angle": -38.0,
+      "void_max_angle": -58.0,
+      "void_start_angle_mount": -58.0,
+      "void_max_angle_mount": -70.0
+    }
+  }
+}
