@@ -1,10 +1,10 @@
 # 《蓝色星原：旅谣》Windows 文件分布与用户数据
 
-**安装在 A 盘，运行数据同时写入 C 盘的个人目录。** 本机 `A:\AzurPromilia` 有 **43,149 个文件，97.37 GiB**。安装根之外，当前 Windows 用户目录中能按产品名或 SDK 进程名归属的文件有 **3,313 个，2.64 GiB**。其中 **2.35 GiB** 是 `%TEMP%\manjuu\AzurPromilia\ShaderProgramCodeCache` 的着色器缓存，采样当天仍有文件写入。旧 QtWebEngine 与 C001 渠道目录中的文件最后写入于 **2026-04-10**。11 月 28 日运行时复核确认了现版 SDK 的缓存位置和这两处目录在观察窗口内的状态，详见下文。
+**11 月 27 日的文件快照显示，客户端安装在 A 盘，用户数据和缓存也写入 C 盘。** 当天 `A:\AzurPromilia` 有 **43,149 个文件，97.37 GiB**。安装根之外，当前 Windows 用户目录中能按产品名或 SDK 进程名归属的文件有 **3,313 个，2.64 GiB**。其中 **2.35 GiB** 是 `%TEMP%\manjuu\AzurPromilia\ShaderProgramCodeCache` 的着色器缓存，采样当天仍有文件写入。两个较早目录（QtWebEngine 和 C001）中的文件最后写入于 **2026-04-10**。11 月 28 日 07:05 启动器冷启动时，可归属的文件事件对两处旧目录均为零。12:05 游戏冷启动后，SDK 明确选择了 C000 缓存根。此时文件跟踪已经结束，无法确认游戏主进程是否短暂读取过旧目录。
 
-采样于 **2026-11-27 23:52（UTC+8）**，启动器版本为 `1.0.1.1`，游戏包版本为 `1.0.0.30`。以下容量为文件逻辑长度，1 GiB = 1,073,741,824 字节。CSV 按路径列出用途、文件数、精确字节数和最近写入时间，各行范围互不重叠，可按“统计组”汇总。 [游戏文件存放清单（CSV）](游戏文件存放清单.csv)
+文件分布采样于 **2026-11-27 深夜（UTC+8，用户缓存统计至 23:52）**，启动器版本为 `1.0.1.1`，游戏包版本为 `1.0.0.30`。以下容量为文件逻辑长度，1 GiB = 1,073,741,824 字节。CSV 按路径列出用途、文件数、精确字节数和最近写入时间，各行范围互不重叠，可按“统计组”汇总。 [游戏文件存放清单（CSV）](游戏文件存放清单.csv)
 
-## A 盘安装目录
+## 11 月 27 日的 A 盘安装目录
 
 | `A:\AzurPromilia` 的一级内容 | 文件数 | 逻辑大小 | 用途 |
 | --- | ---: | ---: | --- |
@@ -28,11 +28,13 @@
 | `CrashSightLog\` | 6 | 12.27 MiB | 六个 CrashSight 诊断日志 |
 | `mj_sdk\` | 1 | 1,984 B | SDK 配套资源，主体原生插件在上面的 `AzurPromilia_Data\Plugins\mj_sdk\` |
 
-`AzurPromilia_Data` 整树有 42,915 个文件，另含 `Resources`、`il2cpp_data`、`boot.config`、`app.info` 等。整棵安装目录收录 42,390 个 `.r` 文件，合计 102,182,242,300 字节。资源包与其版本清单应作为同一套客户端数据管理。
+`AzurPromilia_Data` 整树有 42,915 个文件，另含 `Resources`、`il2cpp_data`、`boot.config`、`app.info` 等。11 月 27 日按物理路径统计，安装目录内共有 **42,390 个 `.r`，102,182,242,300 字节**，已包含在上述 43,149 个安装文件中。
+
+11 月 30 日按相同的物理文件粒度复验，两个资源目录共 **42,395 个 `.r`，102,182,342,367 字节**。内置清单仍为 `2868078`，热更清单已变为 `3292500`。两次快照的 `.r` 总数相差 5 个，逻辑长度相差 100,067 字节。跨日总数无法识别具体新增、删除或被替换的文件。解包报告中的子包数、节点数和展开字节数按各层单独计量。 [11 月 30 日国服资源解包覆盖率与复验结论](国服资源解包覆盖率与复验结论.md)
 
 **启动器设置在安装根也有一份。** `A:\AzurPromilia\AppData\data\setting.json` 包含 `closeToTray` 设置。相邻的 `cache.json` 含背景、Logo、视频的名称及地址字段。`MediaCache` 与 `Cache` 分别有约 15.87 MiB 和 12.31 MiB，另外还有 `logs`、`Local Storage`、`Session Storage`、`Network`。整个 `AppData` 同时承载设置和缓存。本机的 `%APPDATA%` 则展开为用户目录下的 `AppData\Roaming`，详见下表。
 
-## 当前用户目录
+## 11 月 27 日的当前用户目录
 
 | 位置 | 文件数 / 逻辑大小 | 内容、归属和时点 |
 | --- | ---: | --- |
@@ -40,7 +42,7 @@
 | `%USERPROFILE%\AppData\LocalLow\manjuu\AzurPromilia` | 843 / **156.27 MiB** | Unity 用户目录。游戏安装包的 `AzurPromilia_Data\app.info` 中两行分别为 `manjuu` 和 `AzurPromilia`，与路径完全对应 |
 | `%APPDATA%\AzurPromilia` | 619 / **102.26 MiB** | `Game_35_C000_SC000` 内有 `agreement.json`、`history.dat`、`pcsdk.ini` 和 `cef_cache`。仅 `cef_cache` 就有 615 个文件、107,222,907 B。`Launcher_35_C000_SC000\data.json` 为单独的启动器数据 |
 | `%LOCALAPPDATA%\CrashDumps\manjuu_sdk_browser.exe.*.dmp` | 5 / **35.33 MiB** | SDK 浏览器崩溃转储。另有 Windows 错误报告明确记录了现装 SDK 浏览器的路径 |
-| `%LOCALAPPDATA%\AzurPromilia\QtWebEngine\Default` | 20 / **690,506 B** | 含 `GPUCache`、`Session Storage`、`user_prefs.json` 和 `Visited Links`。文件写入集中在 4 月 3 至 10 日，属于较早的产品数据，现版是否仍读取它尚未验证 |
+| `%LOCALAPPDATA%\AzurPromilia\QtWebEngine\Default` | 20 / **690,506 B** | 含 `GPUCache`、`Session Storage`、`user_prefs.json` 和 `Visited Links`。文件写入集中在 4 月 3 至 10 日。11 月 28 日对该目录的运行时观察见下文 |
 | `%TEMP%\AzurPromilia\35_C000\installer-sentry-native` | **0 个文件** | 临时安装器目录仍存在，采样时为空 |
 | **上述产品及进程名匹配项** | **3,313 / 2,830,128,740 B** | 只汇总上述六行，快捷方式、官网浏览记录和厂商级候选另计 |
 
@@ -59,7 +61,7 @@
 
 ### 11 月 28 日运行时复核
 
-**本机 SDK 浏览器最近六次启动指定的缓存根均为 `%APPDATA%\AzurPromilia\Game_35_C000_SC000`。** 现装 `AzurPromilia_Game\sdkbrowser.txt` 的六条 `browser process` 启动记录均通过 `--sdk-cache-path` 传入该路径。11 月 24 日、26 日、27 日各两条，最近一条为 11 月 27 日 14:16:18，与本次 SDK 浏览器进程创建时间吻合。两个 4 月旧目录均未被这六条启动参数选为缓存根。
+**11 月 28 日凌晨复核时，SDK 浏览器日志中的六条既有启动记录指定的缓存根均为 `%APPDATA%\AzurPromilia\Game_35_C000_SC000`。** 现装 `AzurPromilia_Game\sdkbrowser.txt` 的六条 `browser process` 启动记录均通过 `--sdk-cache-path` 传入该路径。11 月 24 日、26 日、27 日各两条，最近一条为 11 月 27 日 14:16:18，与凌晨观察窗口中仍在运行的 SDK 浏览器进程创建时间吻合。两个 4 月旧目录均未被这六条启动参数选为缓存根。
 
 11 月 28 日（UTC+8），对下列六处启用递归目录变更通知。两个观察窗口开始和结束时，游戏、启动器、SDK 浏览器及 CEF 子进程均在，进程标识和创建时间一致。进程在第一个窗口开始前已经启动，两个窗口之间有观测空档。
 
@@ -72,11 +74,11 @@
 
 Windows Restart Manager 在 00:02 和 05:42 分别检查旧 Qt 的全部 20 个文件及旧 C001 的全部 2 个文件，两次都返回 0 个使用进程。同期对照中，当前 C000 的 `cef_cache` 取 32 个文件，均按组查到 4 个 SDK 浏览器和 CEF 进程。启动器 `A:\AzurPromilia\AppData` 取 11 个文件，两次组查询均命中 2 个启动器进程。该接口报告查询瞬间占用所登记文件的进程。 [Microsoft Restart Manager 文档](https://learn.microsoft.com/en-us/windows/win32/api/restartmanager/nf-restartmanager-rmgetlist)
 
-旧 Qt 和旧 C001 可以确认是 4 月留下、在两个窗口内未观察到写入的历史数据。现版 SDK 的活动缓存有启动参数、运行时占用和目录变化三项证据。旧目录是否曾被现版短暂打开读取或用于迁移，仍未核实。本机禁用了 NTFS 最后访问时间更新，上述两次目录监测使用普通用户权限，启动内核文件 I/O 跟踪时收到拒绝访问。核实某次冷启动的读取行为，需要在启动前开始有权限的文件 I/O 采集。本次结果不足以证明删除对所有游戏流程均无影响。
+旧 Qt 和旧 C001 可以确认是 4 月留下、在两个窗口内未观察到写入的历史数据。现版 SDK 的活动缓存有启动参数、运行时占用和目录变化三项证据。凌晨的两个窗口无法判定短暂读取。本机当时禁用了 NTFS 最后访问时间更新，普通用户权限下启动内核文件 I/O 跟踪的尝试收到拒绝访问。随后 07:02 开始的文件跟踪覆盖了启动器冷启动，结果见下表。
 
-### 11 月 28 日启动器冷启动与 SDK 初始化
+### 11 月 28 日 07:05 启动器冷启动
 
-07:01:42（UTC+8）确认启动器、游戏和 SDK 浏览器均已退出。07:02:21–07:07:22 使用 Windows 内核文件事件提供程序 `Microsoft-Windows-Kernel-File` 采集，启动器于 07:05:12 通过已安装的游戏快捷方式启动。解析时按完整目录边界匹配路径，并将读写请求与文件对象或文件键关联。
+07:01:42（UTC+8）确认启动器、游戏和 SDK 浏览器均已退出。07:02:21–07:07:22 使用 Windows 内核文件事件提供程序 `Microsoft-Windows-Kernel-File` 采集，启动器于 07:05:12 通过已安装的游戏快捷方式启动。快捷方式的目标是 `A:\AzurPromilia\1.0.1.1\launcher.exe`，参数为 `source=2`，工作目录为同级版本目录。解析时按完整目录边界匹配路径，并将读写请求与文件对象或文件键关联。
 
 | 启动器及其子进程的目标目录 | 打开或创建请求 | 读取请求 | 写入请求 |
 | --- | ---: | ---: | ---: |
@@ -87,7 +89,11 @@ Windows Restart Manager 在 00:02 和 05:42 分别检查旧 Qt 的全部 20 个�
 
 这次记录包含 1,238,555 条所选提供程序的事件，Windows 报告丢失事件数为 0。首尾两次对独立测试文件的打开和读取均被识别。上述计数取自本次启动器进程组，属于 I/O 请求次数。全机有部分读写请求无法关联到所列目录，因此零值表示在可归属的事件中没有命中。
 
-12:05:48 才创建新的游戏主进程，已超出上述文件跟踪窗口。SDK 浏览器于 12:06:03 创建，新增启动日志在 12:06:04 记录了对应父进程和 `--sdk-cache-path` 参数，缓存根仍为 `%APPDATA%\AzurPromilia\Game_35_C000_SC000`。12:06:05 的 SDK 初始化记录再次出现同一渠道名。覆盖此时段的系统既有记录能确认 Unity 映像加载，但没有普通缓存文件读写事件。此次启动器结果与游戏主进程的启动参数各有独立证据。
+### 11 月 28 日 12:05 游戏冷启动
+
+12:05:48.909，启动器创建了新的 `AzurPromilia.exe`。12:06:03.633，游戏进程创建了 `manjuu_sdk_browser.exe`。07:01 的 `sdkbrowser.txt` 基线为 51,319 字节、739 行。基线末尾之后，12:06:04.822 的新增记录把 `--parent-pid` 指向此次游戏进程，并把 `--sdk-cache-path` 指向 `%APPDATA%\AzurPromilia\Game_35_C000_SC000`。12:06:05.810 的 `QCefManager::Init` 记录再次出现同一渠道名。
+
+上午的文件跟踪已于 07:07:22 结束。系统既有 ETL 在 12:05:45–12:06:20 保留了 2,707 条映像事件，其中 217 条事件头属于游戏主进程，能辨认出 `UnityPlayer.dll` 和 `GameAssembly.dll`。该提供程序记录映像加载与卸载，普通缓存文件的打开和读写不在其覆盖范围内。因此可以确认此次游戏冷启动选中了 C000，旧 Qt 与旧 C001 在这个阶段的访问情况仍无法判定。 [Microsoft 映像事件说明](https://learn.microsoft.com/en-us/windows/win32/etw/image)
 
 ## 系统目录及历史痕迹
 
@@ -100,7 +106,7 @@ Windows Restart Manager 在 00:02 和 05:42 分别检查旧 Qt 的全部 20 个�
 | Chrome 当前用户配置的 `IndexedDB\https_azurpromilia.manjuu.com_0.indexeddb.leveldb` | 9 个文件、7,947 B。域名表明这是访问游戏官网留下的网站存储，单列为浏览器数据 |
 | 旧 `A:\AzurPromilia bilibili` | 该目录已不存在。当前用户在 A 盘回收站中有一条 110 B 的删除索引，记载了 4 月 3 日在旧路径下删除的文本文件，配对文件内容未找到。这与上次注册表调查中的旧渠道路径相互印证 |
 
-Windows 会继续使用已登记的 ACE 服务及驱动路径。组件归属、签名和注册表位置见同目录的调查。 [Windows 注册表与反作弊调查](Windows%20注册表与反作弊调查.md)
+11 月 27 日核对了 ACE 服务和驱动登记路径、对应文件签名，以及系统副本与游戏目录的哈希。 [Windows 注册表与反作弊调查](Windows%20注册表与反作弊调查.md)
 
 ## 按用途整理与查找
 
@@ -110,7 +116,7 @@ Windows 会继续使用已登记的 ACE 服务及驱动路径。组件归属、�
 | 个人设置与 SDK 状态 | 重点看安装根的 `AppData\data`、Roaming 的 `Game_…` / `Launcher_…` 和 Unity 的 `LocalLow`。部分显示及游戏状态还在 `HKCU\Software\manjuu\AzurPromilia`。整理备份时保留来源路径，浏览器会话和私聊候选数据按个人资料处理 |
 | 磁盘占用与缓存 | 安装体积主要来自两棵资源目录，个人目录占用主要来自 `ShaderProgramCodeCache`。按具体子目录统计，才能区分资源包、启动器缓存与同级设置文件。本次未做删除后的重建测试 |
 | 启动、运行或崩溃诊断 | 启动器查安装根 `AppData\logs`。游戏运行查 `PersistentDataPath\Log` 和 LocalLow 的 `Player*.log`。崩溃查 `CrashSightLog`、`CrashDumps` 及 Windows 的 `Report.wer`，可按各自时间戳对照同一事件 |
-| 较早安装的痕迹 | 可用 4 月写入时间、`C001_SC010` 渠道分支和旧 B 站路径识别历史项。厂商共享目录与系统 ACE 单列管理 |
+| 较早安装的痕迹 | 可用 4 月写入时间和 `C001_SC010` 分支识别较早的 SDK 数据。旧 B 站安装路径另有注册表和回收站索引佐证，现有证据无法将其与 C001 对应。厂商共享目录与系统 ACE 单列管理 |
 
 ## 核查范围与局限
 
