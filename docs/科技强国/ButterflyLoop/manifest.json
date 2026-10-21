@@ -1,11 +1,11 @@
 {
   "schemaVersion": 2,
   "id": "research.butterfly-loop",
-  "name": "Butterfly Loop",
-  "description": "Walks every butterfly spawn point on the map, clears ordinary Kibo there and never kills special Kibo.",
-  "author": "AzurPromiliaFree",
+  "name": "Butterfly/Bat Extermination Plan",
+  "description": "Teleports to every butterfly and bat fixed spawn point on the map, clears ordinary Kibo there and never kills special Kibo.",
+  "author": "yandifei",
   "license": "AGPL-3.0-only",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "entry": "plugin.dll",
   "api": {
     "major": 1,

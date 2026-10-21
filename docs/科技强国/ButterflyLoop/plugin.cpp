@@ -1,4 +1,4 @@
-// Butterfly Loop - walks every butterfly spawn point on the map, teleports the
+// Butterfly/Bat Extermination Plan - walks every butterfly/bat fixed spawn point, teleports the
 // player there, clears the ordinary Kibo standing around that point through the
 // game's own damage pipeline, and never kills special Kibo.
 //
@@ -48,8 +48,8 @@ using namespace cabbird::plugins;
 using Clock = std::chrono::steady_clock;
 using Json = nlohmann::json;
 
-// 小浮蝶 / 浮蝶 / 幻蝶: the butterfly evolution line (TDPet id 500043..500045).
-constexpr std::array<std::int32_t, 3> kButterflyPets{500043, 500044, 500045};
+// 小浮蝶 / 浮蝶 / 幻蝶 and 小夜蝠 / 夜蝠 / 影蝠: the butterfly and bat lines.
+constexpr std::array<std::int32_t, 6> kTargetPets{500043, 500044, 500045, 500573, 500574, 500575};
 
 constexpr auto kManager = "Lens.Gameplay.Modules.BigWorld.EntityManager";
 constexpr auto kHandle = "Lens.Gameplay.Modules.BigWorld.EntityHandle";
@@ -59,7 +59,7 @@ constexpr auto kEntityType = "Lens.Gameplay.Modules.BigWorld.EEntityType";
 constexpr auto kCampType = "Lens.Gameplay.Modules.BigWorld.ECampType";
 constexpr auto kAliveState = "Lens.Gameplay.Modules.BigWorld.EEntityAliveState";
 constexpr auto kSpecialType = "Lens.Gameplay.Modules.BigWorld.EMonsterSpecialType";
-constexpr auto kButterflyAsset = "assets/data/kibo_points.tsv";
+constexpr auto kRouteAsset = "assets/data/kibo_points.tsv";
 
 struct Settings {
     int allKibo{1};
@@ -208,8 +208,8 @@ struct Point {
     double x{}, y{}, z{};
 };
 
-bool IsButterfly(std::int32_t petId) {
-    return std::find(kButterflyPets.begin(), kButterflyPets.end(), petId) != kButterflyPets.end();
+bool IsTargetSpecies(std::int32_t petId) {
+    return std::find(kTargetPets.begin(), kTargetPets.end(), petId) != kTargetPets.end();
 }
 
 // assets/data/kibo_points.tsv: scene, kind, x, y, z, petId, family, elements, zh, ja, line.
@@ -238,7 +238,8 @@ std::vector<Point> LoadPoints(const std::filesystem::path& file) {
         const double z = std::strtod(cells[4].c_str(), nullptr);
         const int petId = static_cast<int>(std::strtol(cells[5].c_str(), nullptr, 10));
         if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) continue;
-        if (!IsButterfly(petId)) continue;
+        if (cells[1] != "f") continue;
+        if (!IsTargetSpecies(petId)) continue;
         points.push_back(Point{scene, petId, x, y, z});
     }
     // The same spawn group can list several butterfly members on one spot, and a
@@ -507,7 +508,7 @@ bool Wanted(Access& access, const EntityInfo& info, const Settings& s,
     if (info.petId <= 0) return false;
     if (protectedPets.count(info.petId) != 0) return false;
     if (info.variant) return false;
-    if (!IsButterfly(info.petId)) {
+    if (!IsTargetSpecies(info.petId)) {
         if (s.allKibo == 0) return false;
         if (!access.MonsterKind(info.entityType)) return false;
         if (!access.HostileCamp(info.camp)) return false;
@@ -517,7 +518,7 @@ bool Wanted(Access& access, const EntityInfo& info, const Settings& s,
 
 bool ButterflyPresent(Access& access) {
     for (const auto& info : access.Monsters()) {
-        if (info.petId > 0 && IsButterfly(info.petId) && !info.variant) return true;
+        if (info.petId > 0 && IsTargetSpecies(info.petId) && !info.variant) return true;
     }
     return false;
 }
@@ -675,7 +676,7 @@ void TickKill(Context& c, const CabbirdIl2CppApiV2& api, Runtime& runtime, const
     c.lastEntities = static_cast<int>(infos.size());
     int butterflies{};
     for (const auto& info : infos) {
-        if (info.petId > 0 && IsButterfly(info.petId) && !info.variant) {
+        if (info.petId > 0 && IsTargetSpecies(info.petId) && !info.variant) {
             butterflyAlive = true;
             ++butterflies;
         }
@@ -972,7 +973,7 @@ CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** out) noex
         directoryStatus = context->core->plugin_directory(context->core->user, directory.data(), &size);
         if (!Succeeded(directoryStatus)) return directoryStatus;
         while (!directory.empty() && directory.back() == '\0') directory.pop_back();
-        context->points = LoadPoints(std::filesystem::u8path(directory) / kButterflyAsset);
+        context->points = LoadPoints(std::filesystem::u8path(directory) / kRouteAsset);
         context->cooldown.assign(context->points.size(), Clock::time_point{});
         if (context->points.empty())
             Log(*context, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
@@ -989,7 +990,7 @@ CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** out) noex
 CabbirdStatusV1 CABBIRD_CALL Start(void* raw) noexcept {
     auto& c = *static_cast<Context*>(raw);
     try {
-        const auto title = c.text.Text("window.title", "Butterfly Loop");
+        const auto title = c.text.Text("window.title", "Butterfly/Bat Extermination Plan");
         CabbirdWindowSpecV1 spec{};
         spec.struct_size = sizeof(spec);
         spec.id = StringView("butterfly-loop");
@@ -1037,10 +1038,11 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
     if (descriptor == nullptr || descriptor->struct_size < sizeof(*descriptor))
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
-        StringView("research.butterfly-loop"), StringView("Butterfly Loop"),
-        StringView("AzurPromiliaFree"), StringView("0.0.1"), Load, Start, Stop, Unload, Update,
+        StringView("research.butterfly-loop"), StringView("Butterfly/Bat Extermination Plan"),
+        StringView("yandifei"), StringView("0.1.0"), Load, Start, Stop, Unload, Update,
         Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
