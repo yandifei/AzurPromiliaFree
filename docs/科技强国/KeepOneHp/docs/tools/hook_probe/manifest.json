@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 2,
+  "id": "yandifei.hook-probe",
+  "name": "Hook Probe",
+  "author": "yandifei",
+  "license": "AGPL-3.0-only",
+  "version": "0.0.1",
+  "description": "Records AddLockHpData and LockHpElement.Execute calls to reveal the real dumpling lock chain.",
+  "entry": "plugin.dll",
+  "api": { "major": 1, "minMinor": 0, "maxMinor": 0 },
+  "games": ["ap"],
+  "builds": ["ap-*"],
+  "loadPhase": "game-ready",
+  "services": [
+    { "id": "cabbird.core", "minVersion": 1 },
+    { "id": "cabbird.ui", "minVersion": 1 },
+    { "id": "cabbird.unity.metadata", "minVersion": 1 },
+    { "id": "cabbird.unity.il2cpp", "minVersion": 2 },
+    { "id": "cabbird.interop.hook", "minVersion": 1 }
+  ],
+  "capabilities": ["ui", "unity-metadata", "unity-il2cpp", "interop-hook"]
+}

@@ -52,6 +52,8 @@ struct State {
     bool list_elements{};
     std::string element_signature;
     Clock::time_point next_activate{};
+    std::int32_t normal_entity{};
+    std::string normal_signature;
     std::mutex mutex;
     std::string report;
     Clock::time_point next{};
@@ -87,8 +89,8 @@ Object* DataOf(Runtime& r, Object* h) {
     return d;
 }
 
-std::string Sample(Runtime& r, State& s) {
-    auto id = s.entity;
+std::string SampleEntity(Runtime& r, State& s, std::int32_t entity_id) {
+    auto id = entity_id;
     auto* h = r.Invoke(r.Method(kManager, "GetEntity", kHandle, {kInt}, true), nullptr, {&id});
     auto* d = DataOf(r, h);
     if (!d) return "entity gone";
@@ -100,7 +102,7 @@ std::string Sample(Runtime& r, State& s) {
         if (dic) rows = r.Value<std::int32_t>(r.Invoke(r.Method(ClassOf(r, dic), "get_Count", kInt), dic));
     } catch (...) {}
     bool elem = false;
-    if (s.unique) {
+    if (entity_id == s.entity && s.unique) {
         try {
             auto* ep = Property(r, d, "elementProperty", kElementProperty);
             auto key = s.unique;
@@ -124,6 +126,8 @@ std::string Sample(Runtime& r, State& s) {
     return buf;
 }
 
+std::string Sample(Runtime& r, State& s) { return SampleEntity(r, s, s.entity); }
+
 // Lists every element on the target. The "friend dumpling" effect reaches the
 // target as a BuffElement that injects child elements, so a bare LockHpElement
 // may not be the shape the server accepts. This dump is how we compare the two.
@@ -146,16 +150,23 @@ std::string Elements(Runtime& r, State& s) {
             std::int32_t cfg = -1, layers = -1, low = -1, high = -1, lockId = -1;
             float dur = -1.f;
             bool total = false;
+            std::int32_t remote = -1;
             try { cfg = Get<std::int32_t>(r, el, "elementConfigId", kInt); } catch (...) {}
             try { layers = Get<std::int32_t>(r, el, "numberLayers", kInt); } catch (...) {}
             try { dur = Get<float>(r, el, "duration", "System.Single"); } catch (...) {}
+            // isRemote tells whether the element arrived from the server (true) or was
+            // created locally (false); it is the discriminator for "server accepted".
+            try {
+                remote = r.Read<bool>(el, "isRemote", "System.Boolean") ? 1 : 0;
+            } catch (...) {}
             try { low = r.Read<std::int32_t>(el, "m_lowPercent", kInt); } catch (...) {}
             try { high = r.Read<std::int32_t>(el, "m_highPercent", kInt); } catch (...) {}
             try { total = r.Read<bool>(el, "m_lockTotalHp", "System.Boolean"); } catch (...) {}
             try { lockId = r.Read<std::int32_t>(el, "m_lockHpId", kInt); } catch (...) {}
             char line[320]{};
-            std::snprintf(line, sizeof(line), " | %s cfg=%d layer=%d dur=%.1f lock=%d/%d/%d id=%d",
-                name.c_str(), cfg, layers, dur, low, high, total ? 1 : 0, lockId);
+            std::snprintf(line, sizeof(line),
+                " | %s cfg=%d layer=%d dur=%.1f remote=%d lock=%d/%d/%d id=%d",
+                name.c_str(), cfg, layers, dur, remote, low, high, total ? 1 : 0, lockId);
             out += line;
         } catch (...) {}
     }
@@ -249,6 +260,16 @@ CabbirdStatusV1 CABBIRD_CALL Pass(void* raw, const CabbirdIl2CppApiV2* api) noex
                 }
             }
         }
+        // Optional second timeline: a nearby non-boss monster locked with the raw
+        // channel, which answers whether the raw lock still bites on ordinary Kibo.
+        if (s.normal_entity > 0) {
+            const auto line = SampleEntity(r, s, s.normal_entity);
+            if (line != s.normal_signature) {
+                s.normal_signature = line;
+                Log("[DUMPLING-NORMAL] " + line);
+                rep += " || NORMAL " + line;
+            }
+        }
         { std::scoped_lock g(s.mutex); s.report = rep; }
         if (s.entity > 0) Log("[DUMPLING] " + rep);
         return Success();
@@ -329,6 +350,32 @@ CabbirdStatusV1 CABBIRD_CALL Act(void* raw, const CabbirdIl2CppApiV2* api) noexc
             log += ActivateExisting(r, s, 500, false);
         } else if (a == 6) {
             log += ActivateExisting(r, s, 500, true);
+        } else if (a == 7) {
+            // Lock the nearest non-boss monster with the raw per-bar channel so the
+            // ordinary-Kibo behaviour can be measured independently of bosses.
+            auto* list = r.Invoke(r.Method(kManager, "GetAllMonsters", kMonsters, {}, true));
+            for (auto* hh : r.Items(list)) {
+                try {
+                    auto* dd = DataOf(r, hh);
+                    if (!dd) continue;
+                    std::int32_t mt = -1;
+                    try { mt = Get<std::int32_t>(r, dd, "monsterType", kMonsterType); } catch (...) {}
+                    if (mt == s.monster_boss) continue;
+                    const auto nid = Get<std::int32_t>(r, dd, "entityId", kInt);
+                    if (nid <= 0 || nid == s.entity) continue;
+                    auto* pp = Property(r, dd, "aliveProperty", kAliveProperty);
+                    if (!pp) continue;
+                    std::int32_t low = 1, high = 10000;
+                    bool total = false;
+                    const auto lockId = r.Value<std::int32_t>(r.Invoke(
+                        r.Method(ClassOf(r, pp), "AddLockHpData", kInt, {kInt, kInt, "System.Boolean"}),
+                        pp, {&low, &high, &total}));
+                    s.normal_entity = nid;
+                    s.normal_signature.clear();
+                    log += " normal id=" + std::to_string(nid) + " raw lock=" + std::to_string(lockId);
+                    break;
+                } catch (...) {}
+            }
         }
         log += " | " + Sample(r, s);
         Log("[DUMPLING] " + log);
@@ -390,6 +437,7 @@ void CABBIRD_CALL Draw(void*, const CabbirdUiServiceV1* ui) {
         if (ui->button(ui->user, StringView("List elements on target"), 0, 0)) g_action.store(4);
         if (ui->button(ui->user, StringView("Activate existing element 5% per-bar"), 0, 0)) g_action.store(5);
         if (ui->button(ui->user, StringView("Activate existing element 5% total"), 0, 0)) g_action.store(6);
+        if (ui->button(ui->user, StringView("Lock nearest normal monster (raw 1/10000)"), 0, 0)) g_action.store(7);
         ui->end_window(ui->user);
     } catch (...) {}
 }
