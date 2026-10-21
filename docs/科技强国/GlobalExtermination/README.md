@@ -16,7 +16,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：yandifei
-- 当前版本：0.37.1
+- 当前版本：0.38.0
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -26,7 +26,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 | --- | --- |
 | 地图多选 | 「新芽山谷」「弗利斯城邦」两个勾选，默认只选新芽山谷；只扫选中的图，清完按选择顺序切图 |
 | 路线单选 | 选项卡样式：「全图路线」每张图按 普通奇波 → 小首领 → 首领 → 每周首领 四个阶段执行；「蝴蝶/蝙蝠路线」只走小浮蝶/浮蝶/幻蝶/小夜蝠/夜蝠/影蝠的固定刷新点（`kind=f`），按主区域过滤到雾叶密林，到点后周围已加载的普通奇波全部灭杀 |
-| 普通阶段 | 每张图独立：以整图 FixedEnemies/RandomEnemies 全部通过过滤的对象作为候选位置，按 `min(GetCreateRange * AOIRangeScale, 829)` 做 farthest-first 覆盖（16 倍约 100/101=4/5 个）；每个 AOI 中心只移动 AOI 窗口、不传送玩家，先等待 15 秒让实体流式加载，再清点并击杀；最多 5 遍，按剩余候选组和本遍击杀进展决定是否继续 |
+| 普通阶段 | 每张图独立：以整图 FixedEnemies/RandomEnemies 全部通过过滤的对象作为候选位置，按 `min(GetCreateRange * AOIRangeScale, 829)` 做 farthest-first 覆盖（16 倍约 100/101=4/5 个）；每个 AOI 中心同时移动本地 AOI 窗口、改写服务端 StateUpdate 位置（玩家 Transform 不移动），先等待 15 秒让实体流式加载，再清点并击杀；最多 5 遍，按剩余候选组和本遍击杀进展决定是否继续 |
 | 全量灭除 | 进入 AOI 中心后枚举已加载实体，把所有合法实体交给 `native_aura::Strike`，没有击杀半径限制 |
 | 首领处理 | 首领刷新点单独精确传送，`StoryManager.PlayStory` 前置屏蔽首领/每周剧情，再对首领实体 refine/连击；boss/小首领/每周首领默认全关；Chief kills 只计进入挑战后击杀的挑战首领 |
 | 普通阶段 | 普通奇波阶段包含同名野外小首领，作为普通点聚簇清理；排除 b 点挑战首领，不计 Chief kills，即使小首领/首领/每周首领开关关闭也清理野外同名小首领；普通阶段结束恢复 AOI 倍率、AOI 区域和角色坐标 |
@@ -34,9 +34,9 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 | 自动切图 | 通过 `ProxyManager.RequestTransfer` 切到选中地图；失败 120 秒后重试 |
 | 刷新循环 | 首领类统一 60 秒；普通开启使用界面“刷新等待秒”（610 秒）；以本轮第一只击杀到最后一只击杀的跨度判断，跨度达到周期就立即下一轮，否则等到第一只击杀 + 周期 |
 | 精确击杀数 | hook 游戏自己的死亡通知 `EntityManager.OnEntityDead`，只统计本插件打过的实体，一实体一次 |
-| AOI 固定路线 | 1 倍实测 52m、8 倍 447m、16 倍 829m、18 倍仍为 829m；实测普通敌人最远加载距离平台约 829m；规划半径 min(56×倍率,829)，中心用 farthest-first；每个中心只移动 AOI 窗口并等待 15 秒 |
+| AOI 固定路线 | 1 倍实测 52m、8 倍 447m、16 倍 829m、18 倍仍为 829m；实测普通敌人最远加载距离平台约 829m；规划半径 min(56×倍率,829)，中心用 farthest-first；每个中心移动 AOI 窗口、接管服务端位置并等待 15 秒 |
 | AOI 加载倍率 | 整数输入 1–18（默认 6）；普通阶段配合 AOI 中心扫描不传送路线 |
-| AOI 中心扫描 | 每个 AOI 中心只移动本地 AOI 窗口，等待 15 秒让实体流式加载，再灭杀；玩家不传送；首领阶段仍真实传送 |
+| AOI 中心扫描 | 每个 AOI 中心移动本地 AOI 窗口，并用 StateUpdate 改写服务端玩家位置，等待 15 秒让实体流式加载，再灭杀；玩家 Transform 不移动；首领阶段仍真实传送 |
 | 实验：快照创建实体 | 读取整图对象快照并尝试 `CreateEnemeyEntity` 实例化远处实体（采样验证，brief item 已能创建） |
 | 配置持久化 | 全部设置走 `cabbird.config` + `ConfigSaveQueue`，schema v2 |
 
@@ -189,6 +189,7 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 | 0.36.0 | 路线中心从 farthest-first 改为 829m 半径贪心集合覆盖（固定点模拟约 2/4 个中心）；新增固定点覆盖审计；目标 2 遍清完，最少时间（0.37.1 已回退中心算法） |
 | 0.37.0 | 已撤回：0.36.0 实测首图仅 60，错误推断“服务端 AOI 跟随玩家”，改为普通中心真实传送；该改动与普通阶段不传送设计冲突 |
 | 0.37.1 | 恢复普通阶段 AOI 中心扫描不传送；中心算法回退为 farthest-first（16 倍约 4/5 个中心）；保留 16 倍、829 平台、15 秒加载等待、最多 5 遍；补充 `groupMgrAlive` 与玩家/中心距离诊断 |
+| 0.38.0 | 0.37.1 实测两图只杀 142，确认只移动本地 AOI 不够；复用 SpecialKiboMarkers 的 `MarkDirty + StateUpdateService.RequestUpdate`，普通 AOI 中心改写 StateUpdate 位置但不移动玩家 Transform；中心结束/停止时发回真实位置；诊断新增 `rewrites/targetValid/scanActive` |
 
 首领模块结案：2026-12-15，用户宣布正式完结。最终版本 0.23.8。
 
@@ -218,6 +219,7 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 - [2026-12-16 0.36.0 集合覆盖路线与最短时间](docs/测试日志/2026-12-16_0.36.0_集合覆盖路线与最短时间.md)
 - [2026-12-16 0.37.0 传送改动与撤回记录](docs/测试日志/2026-12-16_0.37.0_传送与首图60修正.md)
 - [2026-12-16 0.37.1 恢复不传送与回退集合覆盖](docs/测试日志/2026-12-16_0.37.1_恢复不传送与回退集合覆盖.md)
+- [2026-12-16 0.38.0 位置接管与普通 AOI](docs/测试日志/2026-12-16_0.38.0_位置接管与普通AOI.md)
 - [2026-12-15 两图小首领全量测试](docs/测试日志/2026-12-15_smallboss_full说明.md)
 - [2026-12-15 第二次两图小首领全量测试](docs/测试日志/2026-12-15_smallboss_second说明.md)
 - [2026-12-15 环影猴 0.24.1 测试](docs/测试日志/2026-12-15_smallboss_0.24.1_环影猴说明.md)
@@ -228,8 +230,6 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 - [灭杀首领模块开发](docs/灭杀首领模块开发.md)
 - [探针与数据结构](docs/探针与数据结构.md)
 - [开发记录](docs/开发记录.md)
-
-
 
 
 
