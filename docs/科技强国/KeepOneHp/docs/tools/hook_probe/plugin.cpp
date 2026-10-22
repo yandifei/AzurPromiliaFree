@@ -2,6 +2,7 @@
 // call so the real dumpling chain can be read off the game itself instead of
 // inferred. Detours only append to a lock-free ring; Update drains it to the log.
 #include "cabbird/sdk/cpp.hpp"
+#include "cabbird/plugin_support/native_runtime.hpp"
 #include "cabbird/sdk/services/core.h"
 #include "cabbird/sdk/services/interop.h"
 #include "cabbird/sdk/services/ui.h"
@@ -17,6 +18,9 @@ using namespace cabbird::sdk;
 constexpr std::string_view kModule = "GameAssembly.dll";
 constexpr std::string_view kAliveType = "Lens.Gameplay.Modules.BigWorld.AliveProperty";
 constexpr std::string_view kLockType = "Lens.Gameplay.Modules.BigWorld.LockHpElement";
+
+CabbirdStatusV1 Status(std::uint32_t c);
+CabbirdStatusV1 Success();
 
 struct Rec {
     std::uintptr_t self;
@@ -37,6 +41,63 @@ std::uintptr_t g_add_orig{}, g_exec_orig{};
 CabbirdGenerationHandleV1 g_add_handle{}, g_exec_handle{};
 std::atomic_bool g_running{};
 std::atomic_bool g_installed{};
+
+// self -> entityId resolution. The detour only knows the AliveProperty pointer;
+// walking the monster list and comparing data.aliveProperty addresses maps it to
+// the entity the lock was actually applied to.
+struct ResolveRequest {
+    std::uintptr_t self{};
+    std::string result;
+};
+
+CabbirdStatusV1 CABBIRD_CALL ResolveSelf(void* raw, const CabbirdIl2CppApiV2* api) noexcept {
+    auto& req = *static_cast<ResolveRequest*>(raw);
+    try {
+        if (!api || api->struct_size < sizeof(*api) || api->api_version != 2)
+            return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
+        cabbird::plugins::native::Cache cache;
+        cabbird::plugins::native::Runtime r(*api, &cache);
+        auto* list = r.Invoke(r.Method("Lens.Gameplay.Modules.BigWorld.EntityManager",
+            "GetAllMonsters",
+            "System.Collections.Generic.List<Lens.Gameplay.Modules.BigWorld.EntityHandle>",
+            {}, true));
+        for (auto* h : r.Items(list)) {
+            try {
+                if (!h || !r.Value<bool>(r.Invoke(r.Method(r.Api().v1.il2cpp_object_get_class(h),
+                        "IsValid", "System.Boolean"), h))) continue;
+                auto* e = r.Invoke(r.Method(r.Api().v1.il2cpp_object_get_class(h), "get_entity",
+                    "Lens.Gameplay.Modules.BigWorld.Entity"), h);
+                if (!e) continue;
+                auto* d = r.Ref(e, "data", "@ref");
+                if (!d) continue;
+                auto* pp = r.Invoke(r.Method(r.Api().v1.il2cpp_object_get_class(d),
+                    "get_aliveProperty", "Lens.Gameplay.Modules.BigWorld.AliveProperty"), d);
+                if (!pp) continue;
+                if (reinterpret_cast<std::uintptr_t>(pp) != req.self) continue;
+                const auto id = r.Value<std::int32_t>(r.Invoke(r.Method(
+                    r.Api().v1.il2cpp_object_get_class(d), "get_entityId", "System.Int32"), d));
+                const auto hp = r.Value<float>(r.Invoke(r.Method(
+                    r.Api().v1.il2cpp_object_get_class(pp), "get_hp", "System.Single"), pp));
+                const auto maxHp = r.Value<float>(r.Invoke(r.Method(
+                    r.Api().v1.il2cpp_object_get_class(pp), "get_maxHp", "System.Single"), pp));
+                const auto lockTotal = r.Value<std::int32_t>(r.Invoke(r.Method(
+                    r.Api().v1.il2cpp_object_get_class(pp), "get_lockTotalHpPercent", "System.Int32"), pp));
+                const auto lockBar = r.Value<std::int32_t>(r.Invoke(r.Method(
+                    r.Api().v1.il2cpp_object_get_class(pp), "get_lockHpPercent", "System.Int32"), pp));
+                req.result = "self=" + std::to_string(req.self) + " -> entity=" + std::to_string(id) +
+                    " hp=" + std::to_string(static_cast<int>(hp)) + "/" +
+                    std::to_string(static_cast<int>(maxHp)) +
+                    " lock=" + std::to_string(lockBar) + "/" + std::to_string(lockTotal);
+                return Success();
+            } catch (...) {}
+        }
+        req.result = "self=" + std::to_string(req.self) + " -> NOT in monster list (player/other)";
+        return Success();
+    } catch (...) {
+        req.result = "self=" + std::to_string(req.self) + " -> resolve failed";
+        return Status(CABBIRD_STATUS_V1_FAILED);
+    }
+}
 
 CabbirdStatusV1 Status(std::uint32_t c) { return {c, 0, {}}; }
 CabbirdStatusV1 Success() { return Status(CABBIRD_STATUS_V1_OK); }
@@ -146,6 +207,7 @@ void CABBIRD_CALL Update(void*, double) {
     auto r = g_read.load(std::memory_order_acquire);
     const auto w = g_write.load(std::memory_order_acquire);
     std::string out;
+    std::vector<std::uintptr_t> selfs;
     for (; r != w; ++r) {
         const auto& rec = g_ring[r % kRing];
         if (rec.kind == 1)
@@ -153,9 +215,18 @@ void CABBIRD_CALL Update(void*, double) {
                 " upper=" + std::to_string(rec.b) + " total=" + std::to_string(rec.c) + "\n";
         else
             out += "Execute self=" + std::to_string(rec.self) + "\n";
+        if (std::find(selfs.begin(), selfs.end(), rec.self) == selfs.end()) selfs.push_back(rec.self);
     }
     g_read.store(w, std::memory_order_release);
     if (!out.empty()) Log("[HOOK-PROBE]\n" + out);
+    // Map each distinct pointer to the entity it belongs to, so a lock can be
+    // attributed instead of guessed from the pointer value.
+    for (const auto self : selfs) {
+        ResolveRequest req{};
+        req.self = self;
+        static_cast<void>(g_il2cpp->with_runtime_v2(g_il2cpp->user, ResolveSelf, &req));
+        if (!req.result.empty()) Log("[HOOK-PROBE] " + req.result);
+    }
 }
 
 void CABBIRD_CALL Draw(void*, const CabbirdUiServiceV1* ui) {
