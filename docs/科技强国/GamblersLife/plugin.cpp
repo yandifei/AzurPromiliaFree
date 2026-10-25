@@ -1,0 +1,770 @@
+// Gambler's Life - clears ordinary Kibo in range and keeps shiny / variant
+// Kibo one strike away from death so they can be captured instead of lost.
+//
+// The damage path (EntityManager.GetAllMonsters + DamageElement + Entity.Execute)
+// is the same one CombatTools' kill aura uses; it is the game's own battle
+// pipeline, not an entity delete. The aura helpers are vendored from the
+// Cabbird plugin_support headers (upstream commit 16cf426) and only depend on
+// the public CabbirdSDK.
+
+#include "vendor/native_aura.hpp"
+
+#include "cabbird/sdk/config_save_queue.hpp"
+#include "cabbird/sdk/localization.hpp"
+#include "cabbird/sdk/services/core.h"
+#include "cabbird/sdk/services/game_lifecycle.h"
+#include "cabbird/sdk/services/il2cpp.h"
+#include "cabbird/sdk/services/json.h"
+#include "cabbird/sdk/services/platform.h"
+#include "cabbird/sdk/services/profile.h"
+#include "cabbird/sdk/services/ui.h"
+#include "cabbird/sdk/services/ui_resources.h"
+#include "cabbird/sdk/services/unity.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <mutex>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace {
+
+using namespace cabbird::sdk;
+using namespace cabbird::plugins;
+using Clock = std::chrono::steady_clock;
+using Json = nlohmann::json;
+
+constexpr auto kAuraContract = "research.gamblers-life.aura.v1";
+
+struct Settings {
+    int enabled{1}, captureNoCooldown{1}, keepRare{1}, includeBoss{}, avoidMimics{1}, aoiScan{1};
+    float interval{1.f};
+    float aoiRadius{800.f}, aoiStep{200.f};
+    // HP floor kept on protected targets, in percent of their maximum HP.
+    float keepPercent{1.f};
+    bool operator==(const Settings&) const = default;
+};
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings, enabled, captureNoCooldown, keepRare,
+    includeBoss, avoidMimics, aoiScan, interval, aoiRadius, aoiStep, keepPercent)
+
+Json Toggle() { return {{"type", "integer"}, {"minimum", 0}, {"maximum", 1}}; }
+Json Number(double minimum, double maximum) {
+    return {{"type", "number"}, {"minimum", minimum}, {"maximum", maximum}};
+}
+Json Integer(std::uint32_t minimum, std::uint32_t maximum) {
+    return {{"type", "integer"}, {"minimum", minimum}, {"maximum", maximum}};
+}
+Json Schema() {
+    Json properties = {
+        {"enabled", Toggle()},
+        {"captureNoCooldown", Toggle()},
+        {"keepRare", Toggle()},
+        {"includeBoss", Toggle()},
+        {"avoidMimics", Toggle()},
+        {"aoiScan", Toggle()},
+        {"interval", Number(0.2, 5)},
+        {"aoiRadius", Number(200, 3000)},
+        {"aoiStep", Number(100, 500)},
+        {"keepPercent", Number(0.1, 50)}};
+    Json required = Json::array();
+    for (const auto& item : properties.items()) required.push_back(item.key());
+    return {{"type", "object"},
+            {"properties", std::move(properties)},
+            {"required", std::move(required)},
+            {"additionalProperties", false}};
+}
+bool Valid(const Settings& s) {
+    return (s.enabled == 0 || s.enabled == 1) && (s.captureNoCooldown == 0 || s.captureNoCooldown == 1) &&
+        (s.keepRare == 0 || s.keepRare == 1) && (s.includeBoss == 0 || s.includeBoss == 1) &&
+        (s.avoidMimics == 0 || s.avoidMimics == 1) && (s.aoiScan == 0 || s.aoiScan == 1) &&
+        std::isfinite(s.interval) && s.interval >= 0.2f && s.interval <= 5 &&
+        std::isfinite(s.aoiRadius) && s.aoiRadius >= 200 && s.aoiRadius <= 3000 &&
+        std::isfinite(s.aoiStep) && s.aoiStep >= 100 && s.aoiStep <= 500 &&
+        std::isfinite(s.keepPercent) && s.keepPercent >= 0.1f && s.keepPercent <= 50.f;
+}
+
+CabbirdStatusV1 Status(std::uint32_t code) noexcept { return {code, 0, {}}; }
+
+// Durable settings live in cabbird.config through the SDK save queue (Worker).
+class ConfigStore final {
+public:
+    CabbirdStatusV1 Bind(const CabbirdHostApiV1* host, std::string_view id, const Json& schema) {
+        const auto config = Host(host).Query<CabbirdConfigServiceV1>(CABBIRD_CONFIG_SERVICE_V1_ID);
+        config_ = config.get();
+        if (config_ == nullptr || config_->register_schema == nullptr || config_->read == nullptr ||
+            config_->write_atomic == nullptr)
+            return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
+        id_ = id;
+        const auto text = schema.dump();
+        CabbirdGenerationHandleV1 handle{};
+        const auto status = config_->register_schema(config_->user, StringView(id_), kSchemaVersion,
+            {reinterpret_cast<const std::uint8_t*>(text.data()), text.size()}, &handle);
+        if (Succeeded(status)) queue_.Bind(host, config_, id_, kSchemaVersion);
+        return status;
+    }
+    std::optional<Json> Read() const {
+        if (config_ == nullptr) return {};
+        std::size_t size{};
+        std::uint32_t version{};
+        if (!Succeeded(config_->read(config_->user, StringView(id_), &version, {nullptr, 0}, &size)) ||
+            version != kSchemaVersion || size == 0 || size > 64 * 1024)
+            return {};
+        std::string document(size, '\0');
+        if (!Succeeded(config_->read(config_->user, StringView(id_), &version,
+                {reinterpret_cast<std::uint8_t*>(document.data()), document.size()}, &size)) ||
+            version != kSchemaVersion || size > document.size())
+            return {};
+        try { return Json::parse(document.begin(), document.begin() + static_cast<std::ptrdiff_t>(size)); }
+        catch (...) { return {}; }
+    }
+    bool Queue(const Json& value) { return queue_.Queue(value.dump()); }
+    bool Stop() noexcept { return queue_.Flush(); }
+
+private:
+    static constexpr std::uint32_t kSchemaVersion = 1;
+    const CabbirdConfigServiceV1* config_{};
+    std::string id_;
+    ConfigSaveQueue queue_;
+};
+
+struct AuraIds {
+    std::uint32_t element{}, formula{}, rarePetRarity{};
+    std::vector<std::uint32_t> protectedPets;
+};
+
+// profile/compatibility.profile.json, read through the host profile service.
+std::optional<AuraIds> LoadAuraIds(const CabbirdHostApiV1* host) {
+    const auto profile = Host(host).Query<CabbirdProfileServiceV1>(CABBIRD_PROFILE_SERVICE_V1_ID);
+    const auto json = Host(host).Query<CabbirdJsonServiceV1>(CABBIRD_JSON_SERVICE_V1_ID);
+    if (!profile || profile->load == nullptr || !json || json->object_find == nullptr ||
+        json->number_value == nullptr || json->release == nullptr)
+        return {};
+    CabbirdGenerationHandleV1 document{};
+    const auto status = profile->load(profile->user, StringView("compatibility.profile.json"), &document);
+    if (!Succeeded(status) || document.id == 0) return {};
+    struct ReleaseDocument {
+        const CabbirdJsonServiceV1* service;
+        CabbirdGenerationHandleV1 handle;
+        ~ReleaseDocument() { if (handle.id != 0) service->release(service->user, handle); }
+    } release{json.get(), document};
+    const auto find = [&](CabbirdGenerationHandleV1 parent, const char* key,
+                          CabbirdGenerationHandleV1* child) {
+        *child = {};
+        return Succeeded(json->object_find(json->user, parent, StringView(key), child)) &&
+            child->id != 0;
+    };
+    CabbirdGenerationHandleV1 layout{};
+    if (!find(document, "layout", &layout)) return {};
+    struct ReleaseLayout {
+        const CabbirdJsonServiceV1* service;
+        CabbirdGenerationHandleV1 handle;
+        ~ReleaseLayout() { if (handle.id != 0) service->release(service->user, handle); }
+    } releaseLayout{json.get(), layout};
+    AuraIds ids;
+    const auto number = [&](const char* key, std::uint32_t* value, bool allowZero = false) {
+        CabbirdGenerationHandleV1 child{};
+        if (!find(layout, key, &child)) return false;
+        struct ReleaseChild {
+            const CabbirdJsonServiceV1* service;
+            CabbirdGenerationHandleV1 handle;
+            ~ReleaseChild() { if (handle.id != 0) service->release(service->user, handle); }
+        } releaseChild{json.get(), child};
+        double parsed{};
+        if (!Succeeded(json->number_value(json->user, child, &parsed))) return false;
+        if (parsed < (allowZero ? 0.0 : 1.0) || parsed > 4294967295.0) return false;
+        *value = static_cast<std::uint32_t>(parsed);
+        return true;
+    };
+    if (!number("elementId", &ids.element) || !number("formulaId", &ids.formula)) return {};
+    number("rarePetRarity", &ids.rarePetRarity, true);
+    for (int index = 1; index <= 8; ++index) {
+        char key[24]{};
+        std::snprintf(key, sizeof(key), "protectedPet%d", index);
+        std::uint32_t pet{};
+        if (number(key, &pet, true) && pet > 0) ids.protectedPets.push_back(pet);
+    }
+    return ids;
+}
+
+using native::Object;
+using native::Runtime;
+
+Object* EntityData(Runtime& runtime, Object* handle) {
+    if (handle == nullptr) return nullptr;
+    auto* klass = runtime.Api().v1.il2cpp_object_get_class(handle);
+    if (klass == nullptr) return nullptr;
+    if (!runtime.Value<bool>(runtime.Invoke(runtime.Method(klass, "IsValid", "System.Boolean"), handle)))
+        return nullptr;
+    auto* entity = runtime.Invoke(
+        runtime.Method(klass, "get_entity", "Lens.Gameplay.Modules.BigWorld.Entity"), handle);
+    return entity ? runtime.Ref(entity, "data", "@ref") : nullptr;
+}
+
+// CombatTools reads the static MainPlayer handle; the method route alone can
+// silently resolve to nothing, which is why the cooldown looked dead.
+Object* MainPlayer(Runtime& runtime) {
+    auto* manager = runtime.Class("Lens.Gameplay.Modules.BigWorld.EntityManager");
+    constexpr auto kHandle = "Lens.Gameplay.Modules.BigWorld.EntityHandle";
+    if (auto* field = runtime.TryField(manager, "<MainPlayer>k__BackingField", kHandle, true))
+        return EntityData(runtime, runtime.Static<Object*>(field));
+    if (auto* field = runtime.TryField(manager, "MainPlayer", kHandle, true))
+        return EntityData(runtime, runtime.Static<Object*>(field));
+    return EntityData(runtime, runtime.Invoke(
+        runtime.Method(manager, "get_MainPlayer", kHandle, {}, true)));
+}
+
+// PlayerData is the local catch-cooldown owner; this is CombatTools' validated
+// field route, kept as data so the cooldown never blocks a capture.
+bool ClearCaptureCooldown(Runtime& runtime) {
+    auto* data = MainPlayer(runtime);
+    if (data == nullptr) return false;
+    const auto time = runtime.Read<float>(data, "<catchCdTime>k__BackingField", "System.Single");
+    const auto cooldown = runtime.Read<float>(data, "m_catchCoolDown", "System.Single");
+    runtime.Set(data, "CatchCDBreakUpdate", "System.Boolean", false);
+    if (time > 0.001f || cooldown > 0.001f) {
+        float elapsed = std::max(time, cooldown) + 100.0f;
+        runtime.Invoke(
+            runtime.Method(runtime.Api().v1.il2cpp_object_get_class(data), "UpdateCatchCoolDown",
+                "System.Void", {"System.Single"}),
+            data, {&elapsed});
+        runtime.Set(data, "<catchCdTime>k__BackingField", "System.Single", 0.0f);
+    }
+    return true;
+}
+
+struct Vec3f {
+    float x{}, y{}, z{};
+};
+
+bool PlayerPosition(Runtime& runtime, float out[3]) {
+    auto* data = MainPlayer(runtime);
+    if (data == nullptr) return false;
+    auto* box = runtime.Invoke(runtime.Method(runtime.Api().v1.il2cpp_object_get_class(data),
+        "GetPosition", "UnityEngine.Vector3"), data);
+    if (box == nullptr) return false;
+    out[0] = runtime.Read<float>(box, "x", "System.Single");
+    out[1] = runtime.Read<float>(box, "y", "System.Single");
+    out[2] = runtime.Read<float>(box, "z", "System.Single");
+    return std::isfinite(out[0]) && std::isfinite(out[1]) && std::isfinite(out[2]);
+}
+
+// Moves the world streaming centre without moving the player (CameraTools uses
+// the same call while its free camera flies).
+bool MoveAoi(Runtime& runtime, float x, float y, float z) {
+    auto* world = runtime.Invoke(runtime.Method("Lens.Gameplay.Modules.Azur.AzurWorld", "get_AOI",
+        "Lens.Gameplay.Modules.Azur.WorldAOIMgr", {}, true));
+    if (world == nullptr) return false;
+    auto* klass = runtime.Api().v1.il2cpp_object_get_class(world);
+    if (klass == nullptr) return false;
+    Vec3f position{x, y, z};
+    runtime.Invoke(runtime.Method(klass, "UpdateAOI", "System.Void", {"UnityEngine.Vector3"}),
+        world, {&position});
+    return true;
+}
+
+struct Marker {
+    std::int32_t id{};
+    std::string name;
+    double position[3]{};
+    float distance{};
+    bool species{};
+};
+
+struct Context {
+    explicit Context(const CabbirdHostApiV1* host) : text(host) {}
+    Localizer text;
+    ConfigStore config;
+    const CabbirdCoreServiceV1* core{};
+    const CabbirdUiServiceV1* ui{};
+    const CabbirdWindowServiceV1* windows{};
+    const CabbirdIl2CppServiceV2* il2cpp{};
+    const CabbirdGameLifecycleServiceV1* lifecycle{};
+    const CabbirdUnityEntitiesServiceV1* entities{};
+    const CabbirdUnityPlayerTeleportServiceV1* teleport{};
+    CabbirdGenerationHandleV1 window{}, cleanup{};
+    std::mutex lock;
+    Settings settings;
+    std::atomic_bool running{};
+    std::atomic<std::uint64_t> kills{}, weakened{}, rareFound{}, rareLost{};
+    native::Cache cache;
+    native_aura::Aura aura;
+    bool rareLocks{};
+    std::mutex specialLock;
+    std::set<std::string> specials;
+    std::mutex markerLock;
+    std::vector<Marker> markers;
+    bool sweepActive{};
+    std::vector<Vec3f> sweepPoints;
+    std::size_t sweepIndex{};
+    std::atomic<std::uint32_t> sweepDone{}, sweepTotal{};
+    std::string auraError;
+    Clock::time_point nextScan{}, nextCapture{}, nextAoi{};
+    std::string lastError;
+};
+
+void Log(Context& c, std::uint32_t level, const std::string& message) {
+    if (c.core != nullptr && c.core->log != nullptr)
+        c.core->log(c.core->user, level, StringView(message));
+}
+
+void ReportError(Context& c, const std::string& error) {
+    if (error == c.lastError) return;
+    c.lastError = error;
+    if (!error.empty()) {
+        const std::string_view args[]{error};
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
+            c.text.Format("log.error", "Gambler's Life failed: {0}", args));
+    }
+}
+
+CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noexcept {
+    auto& c = *static_cast<Context*>(raw);
+    try {
+        if (api == nullptr || api->struct_size < sizeof(*api) || api->api_version != 2)
+            return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
+        Settings settings;
+        { std::scoped_lock guard(c.lock); settings = c.settings; }
+        if (!c.running.load(std::memory_order_acquire)) return Ok();
+        Runtime runtime(*api, &c.cache);
+        const auto now = Clock::now();
+        if (settings.captureNoCooldown != 0 && now >= c.nextCapture) {
+            c.nextCapture = now + std::chrono::milliseconds(100);
+            try { if (!ClearCaptureCooldown(runtime)) ReportError(c, "capture cooldown: player data is unavailable"); }
+            catch (const std::exception& e) { ReportError(c, e.what()); }
+            catch (...) { ReportError(c, "capture cooldown update failed"); }
+        }
+        if (!c.auraError.empty()) return Ok();
+        if (settings.enabled == 0) {
+            if (c.sweepActive) {
+                float position[3];
+                if (PlayerPosition(runtime, position))
+                    try { MoveAoi(runtime, position[0], position[1], position[2]); } catch (...) {}
+                c.sweepActive = false;
+                c.sweepPoints.clear();
+            }
+            std::scoped_lock guard(c.markerLock);
+            c.markers.clear();
+            return Ok();
+        }
+        if (now < c.nextScan) return Ok();
+        // Experimental: stream the map in by moving the AOI centre while the
+        // player stands still, then let the whole-map kill pass clear it.
+        if (settings.aoiScan != 0) {
+            if (!c.sweepActive) {
+                float position[3];
+                if (PlayerPosition(runtime, position)) {
+                    const float radius = std::clamp(settings.aoiRadius, 200.f, 3000.f);
+                    const float step = std::clamp(settings.aoiStep, 100.f, 500.f);
+                    const int extent = static_cast<int>(radius / step);
+                    c.sweepPoints.clear();
+                    for (int dz = -extent; dz <= extent && c.sweepPoints.size() < 400; ++dz)
+                        for (int dx = -extent; dx <= extent && c.sweepPoints.size() < 400; ++dx)
+                            c.sweepPoints.push_back({position[0] + dx * step, position[1],
+                                position[2] + dz * step});
+                    // Nearest first: never jump the AOI across the map in one step.
+                    std::stable_sort(c.sweepPoints.begin(), c.sweepPoints.end(),
+                        [&](const Vec3f& a, const Vec3f& b) {
+                            const double ax = a.x - position[0], az = a.z - position[2];
+                            const double bx = b.x - position[0], bz = b.z - position[2];
+                            return ax * ax + az * az < bx * bx + bz * bz;
+                        });
+                    c.sweepIndex = 0;
+                    c.sweepActive = !c.sweepPoints.empty();
+                    c.sweepDone.store(0);
+                    c.sweepTotal.store(static_cast<std::uint32_t>(c.sweepPoints.size()));
+                    c.nextAoi = now;
+                }
+            }
+            if (c.sweepActive && now >= c.nextAoi) {
+                c.nextAoi = now + std::chrono::milliseconds(2000);
+                if (c.sweepIndex < c.sweepPoints.size()) {
+                    const auto point = c.sweepPoints[c.sweepIndex++];
+                    try { MoveAoi(runtime, point.x, point.y, point.z); }
+                    catch (const std::exception& e) { ReportError(c, e.what()); }
+                    c.sweepDone.store(static_cast<std::uint32_t>(c.sweepIndex));
+                } else {
+                    float position[3];
+                    if (PlayerPosition(runtime, position))
+                        try { MoveAoi(runtime, position[0], position[1], position[2]); } catch (...) {}
+                    c.sweepActive = false;
+                    c.sweepPoints.clear();
+                }
+            }
+        } else if (c.sweepActive) {
+            float position[3];
+            if (PlayerPosition(runtime, position))
+                try { MoveAoi(runtime, position[0], position[1], position[2]); } catch (...) {}
+            c.sweepActive = false;
+            c.sweepPoints.clear();
+        }
+        c.nextScan = now + std::chrono::milliseconds(
+            static_cast<int>(std::lround(std::clamp(settings.interval, 0.2f, 5.f) * 1000.f)));
+        native_aura::Options options;
+        options.radius = 200.f;
+        options.targets = 4096; // no per-pass target cap
+        options.maxHits = 256;  // per-target safety cap; the loop runs until dead
+        const auto keepHpPercent = std::clamp(
+            static_cast<std::int32_t>(std::lround(settings.keepPercent * 100.f)), 1, 10000);
+        options.avoidMimics = settings.avoidMimics != 0;
+        options.scanAll = true; // this plugin is whole-map by design
+        options.includeBoss = settings.includeBoss != 0;
+        // The kill pass must not drop the HP locks the rare pass holds.
+        options.holdLocks = true;
+        if (settings.keepRare == 0 && c.rareLocks) {
+            c.aura.Stop(*api);
+            c.rareLocks = false;
+        }
+        auto killed = c.aura.Pass(*api, options);
+        std::uint64_t killedCount = killed.kills;
+        c.kills.fetch_add(killed.kills, std::memory_order_relaxed);
+        if (!killed.error.empty()) ReportError(c, killed.error);
+        std::uint64_t weakenedCount{};
+        std::vector<Marker> markers;
+        if (settings.keepRare != 0) {
+            options.maxHits = 256;
+            options.includeShiny = true;
+            options.includeColorful = true;
+            options.keepHp = true;
+            options.rareOnly = true;
+            options.keepPercent = keepHpPercent;
+            options.speciesKeepPercent = keepHpPercent;
+            auto rare = c.aura.Pass(*api, options);
+            weakenedCount = rare.weakened;
+            c.weakened.fetch_add(rare.weakened, std::memory_order_relaxed);
+            c.rareFound.fetch_add(rare.rareFound, std::memory_order_relaxed);
+            c.rareLost.fetch_add(rare.rareLost, std::memory_order_relaxed);
+            if (!rare.error.empty()) ReportError(c, rare.error);
+            for (const auto& name : rare.protectedNames) {
+                if (name.empty()) continue;
+                bool added = false;
+                { std::scoped_lock guard(c.specialLock); added = c.specials.insert(name).second; }
+                if (!added) continue;
+                const std::string_view args[]{name};
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    c.text.Format("log.special", "Protected special Kibo (not killed): {0}", args));
+            }
+            for (const auto& sighting : rare.sightings) {
+                Marker marker;
+                marker.id = sighting.id;
+                marker.name = sighting.name;
+                marker.position[0] = sighting.x;
+                marker.position[1] = sighting.y;
+                marker.position[2] = sighting.z;
+                marker.distance = sighting.distance;
+                marker.species = sighting.species;
+                markers.push_back(std::move(marker));
+            }
+            if (rare.weakened != 0 || rare.rareFound != 0) c.rareLocks = true;
+        }
+        {
+            std::stable_sort(markers.begin(), markers.end(),
+                [](const Marker& a, const Marker& b) { return a.distance < b.distance; });
+            if (markers.size() > 16) markers.resize(16);
+            std::scoped_lock guard(c.markerLock);
+            c.markers = std::move(markers);
+        }
+        if (killedCount != 0 || weakenedCount != 0) {
+            const std::string_view args[]{std::to_string(killedCount), std::to_string(weakenedCount)};
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                c.text.Format("log.pass", "Gambler's Life: killed {0}, weakened {1}", args));
+        }
+        return Ok();
+    } catch (const std::exception& e) {
+        ReportError(c, e.what());
+        return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
+    } catch (...) {
+        ReportError(c, "game scan failed");
+        return Status(CABBIRD_STATUS_V1_FAILED);
+    }
+}
+
+CabbirdStatusV1 CABBIRD_CALL CleanupTick(void* raw, const CabbirdIl2CppApiV2* api) noexcept {
+    auto& c = *static_cast<Context*>(raw);
+    try {
+        if (api != nullptr) {
+            try { c.aura.Stop(*api); }
+            catch (const std::exception& e) { ReportError(c, e.what()); }
+            catch (...) { ReportError(c, "aura cleanup failed"); }
+            if (c.sweepActive) {
+                try {
+                    Runtime runtime(*api, &c.cache);
+                    float position[3];
+                    if (PlayerPosition(runtime, position))
+                        MoveAoi(runtime, position[0], position[1], position[2]);
+                } catch (...) {}
+                c.sweepActive = false;
+                c.sweepPoints.clear();
+            }
+        }
+        return Ok();
+    } catch (...) { return Status(CABBIRD_STATUS_V1_FAILED); }
+}
+
+CabbirdStatusV1 CABBIRD_CALL Cleanup(void* raw) noexcept {
+    auto& c = *static_cast<Context*>(raw);
+    try {
+        if (c.il2cpp != nullptr && c.il2cpp->with_runtime_v2 != nullptr) {
+            const auto status = c.il2cpp->with_runtime_v2(c.il2cpp->user, CleanupTick, &c);
+            if (!Succeeded(status)) return status;
+        }
+        return Ok();
+    } catch (...) { return Status(CABBIRD_STATUS_V1_FAILED); }
+}
+
+void CABBIRD_CALL Update(void* raw, double) noexcept {
+    auto& c = *static_cast<Context*>(raw);
+    try {
+        if (c.il2cpp == nullptr || c.il2cpp->with_runtime_v2 == nullptr) return;
+        static_cast<void>(c.il2cpp->with_runtime_v2(c.il2cpp->user, Tick, &c));
+    } catch (...) {}
+}
+
+void TeleportTo(Context& c, const Marker& marker) {
+    if (c.teleport == nullptr || c.teleport->teleport == nullptr) return;
+    CabbirdUnityPlayerWriteRequestV1 request{sizeof(request)};
+    request.position[0] = marker.position[0];
+    request.position[1] = marker.position[1];
+    request.position[2] = marker.position[2];
+    const auto status = c.teleport->teleport(c.teleport->user, &request);
+    if (!Succeeded(status)) ReportError(c, "teleport request rejected");
+}
+
+// Box + name + distance for every protected target the last pass saw.
+void DrawMarkers(Context& c, const CabbirdUiServiceV1* ui) {
+    if (ui == nullptr || c.entities == nullptr || c.entities->camera == nullptr ||
+        ui->draw_entity_box3d == nullptr || ui->draw_entity_label == nullptr)
+        return;
+    std::vector<Marker> markers;
+    { std::scoped_lock guard(c.markerLock); markers = c.markers; }
+    if (markers.empty()) return;
+    CabbirdEspCameraV1 camera{sizeof(camera)};
+    if (!Succeeded(c.entities->camera(c.entities->user, &camera))) return;
+    for (const auto& marker : markers) {
+        CabbirdEspEntityBoundsV1 bounds{sizeof(bounds)};
+        bounds.center[0] = marker.position[0];
+        bounds.center[1] = marker.position[1] + 0.9;
+        bounds.center[2] = marker.position[2];
+        bounds.extent[0] = 0.6;
+        bounds.extent[1] = 0.9;
+        bounds.extent[2] = 0.6;
+        CabbirdEspBoxStyleV1 style{sizeof(style)};
+        style.color_rgba = marker.species ? CABBIRD_RGBA_V1(255, 140, 0, 255)
+                                          : CABBIRD_RGBA_V1(0, 220, 255, 255);
+        style.thickness = 1.5f;
+        static_cast<void>(ui->draw_entity_box3d(ui->user, &camera, &bounds, &style));
+        const std::string label = (marker.name.empty() ? std::string("Kibo") : marker.name) + " " +
+            std::to_string(static_cast<int>(std::lround(marker.distance))) + "m";
+        static_cast<void>(ui->draw_entity_label(ui->user, &camera, &bounds, StringView(label),
+            style.color_rgba));
+    }
+}
+
+void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
+    auto& c = *static_cast<Context*>(raw);
+    try {
+        if (ui == nullptr) return;
+        DrawMarkers(c, ui);
+        if (c.windows == nullptr || c.window.id == 0) return;
+        std::int32_t visible{};
+        if (!Succeeded(c.windows->begin(c.windows->user, c.window, 0, &visible))) return;
+        struct End { Context& c; ~End() { static_cast<void>(c.windows->end(c.windows->user, c.window)); } } end{c};
+        if (!visible) return;
+        Settings settings;
+        { std::scoped_lock guard(c.lock); settings = c.settings; }
+        const Settings before = settings;
+        const auto checkbox = [&](const char* key, const char* english, int& value) {
+            c.ui->checkbox(c.ui->user, StringView(c.text.Text(key, english)), &value);
+        };
+        checkbox("settings.enabled", "Enable", settings.enabled);
+        c.ui->slider_float(c.ui->user, StringView(c.text.Text("settings.interval", "Interval (s)")),
+            &settings.interval, 0.2f, 5.f);
+        double keepPercent = settings.keepPercent;
+        c.ui->input_double(c.ui->user, StringView(c.text.Text("settings.keep_percent", "Keep HP (%)")),
+            &keepPercent, 0.1, 1.0);
+        settings.keepPercent = static_cast<float>(std::clamp(keepPercent, 0.1, 50.0));
+        c.ui->separator(c.ui->user);
+        checkbox("settings.capture_cd", "No capture cooldown", settings.captureNoCooldown);
+        checkbox("settings.keep_rare", "Keep shiny/variant one strike from death", settings.keepRare);
+        checkbox("settings.aoi_scan", "Load whole map while standing still (experimental)",
+            settings.aoiScan);
+        if (settings.aoiScan != 0) {
+            c.ui->slider_float(c.ui->user, StringView(c.text.Text("settings.aoi_radius",
+                "Map load radius (m)")), &settings.aoiRadius, 200.f, 3000.f);
+            c.ui->slider_float(c.ui->user, StringView(c.text.Text("settings.aoi_step",
+                "Map load step (m)")), &settings.aoiStep, 100.f, 500.f);
+            const auto done = c.sweepDone.load();
+            const auto total = c.sweepTotal.load();
+            if (total == 0) {
+                c.ui->text(c.ui->user,
+                    StringView(c.text.Text("stats.sweep_idle", "Whole-map load: idle")));
+            } else {
+                const std::string_view progress[]{std::to_string(done), std::to_string(total)};
+                c.ui->text(c.ui->user,
+                    StringView(c.text.Format("stats.sweep", "Map load {0}/{1}", progress)));
+            }
+        }
+        checkbox("settings.include_boss", "Include bosses", settings.includeBoss);
+        checkbox("settings.avoid_mimics", "Skip mimics", settings.avoidMimics);
+        c.ui->separator(c.ui->user);
+        const std::string_view stats[]{std::to_string(c.kills.load(std::memory_order_relaxed)),
+            std::to_string(c.weakened.load(std::memory_order_relaxed)),
+            std::to_string(c.rareFound.load(std::memory_order_relaxed))};
+        c.ui->text(c.ui->user,
+            StringView(c.text.Format("stats.summary", "Kills {0} | Weakened {1} | Rares {2}", stats)));
+        std::string protectedList;
+        {
+            std::scoped_lock guard(c.specialLock);
+            std::size_t index{};
+            for (const auto& name : c.specials) {
+                if (index++ != 0) protectedList += ", ";
+                protectedList += name;
+                if (index == 8) { protectedList += ", ..."; break; }
+            }
+        }
+        if (!protectedList.empty()) {
+            const std::string_view names[]{protectedList};
+            c.ui->text(c.ui->user,
+                StringView(c.text.Format("stats.specials", "Protected: {0}", names)));
+        }
+        if (c.teleport != nullptr && c.teleport->teleport != nullptr) {
+            std::vector<Marker> markers;
+            { std::scoped_lock guard(c.markerLock); markers = c.markers; }
+            std::size_t shown{};
+            for (const auto& marker : markers) {
+                if (shown++ >= 8) break;
+                const std::string name = marker.name.empty()
+                    ? c.text.Text("markers.unnamed", "Kibo") : marker.name;
+                const std::string_view args[]{name,
+                    std::to_string(static_cast<int>(std::lround(marker.distance)))};
+                std::string label = c.text.Format("markers.teleport", "Teleport to {0} ({1} m)", args);
+                label += "###tp" + std::to_string(marker.id);
+                if (c.ui->button(c.ui->user, StringView(label), 0, 0) != 0)
+                    TeleportTo(c, marker);
+            }
+        }
+        if (!c.auraError.empty()) c.ui->text(c.ui->user, StringView(c.text.Text("stats.unavailable",
+            "Aura configuration is unavailable; check the log")));
+        if (before == settings) return;
+        { std::scoped_lock guard(c.lock); c.settings = settings; }
+        if (!c.config.Queue(Json(settings)))
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
+                c.text.Text("log.save", "Gambler's Life settings could not be saved"));
+    } catch (...) {}
+}
+
+CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** out) noexcept {
+    if (host == nullptr || out == nullptr) return Status(CABBIRD_STATUS_V1_INVALID_ARGUMENT);
+    *out = nullptr;
+    try {
+        auto context = std::make_unique<Context>(host);
+        context->core = Host(host).Query<CabbirdCoreServiceV1>(CABBIRD_CORE_SERVICE_V1_ID).get();
+        context->ui = Host(host).Query<CabbirdUiServiceV1>(CABBIRD_UI_SERVICE_V1_ID).get();
+        context->windows = Host(host).Query<CabbirdWindowServiceV1>(CABBIRD_WINDOW_SERVICE_V1_ID).get();
+        context->il2cpp = Host(host).Query<CabbirdIl2CppServiceV2>(CABBIRD_IL2CPP_SERVICE_V2_ID, 2).get();
+        context->lifecycle = Host(host).Query<CabbirdGameLifecycleServiceV1>(
+            CABBIRD_GAME_LIFECYCLE_SERVICE_V1_ID).get();
+        context->entities = Host(host).Query<CabbirdUnityEntitiesServiceV1>(
+            CABBIRD_UNITY_ENTITIES_SERVICE_V1_ID).get();
+        context->teleport = Host(host).Query<CabbirdUnityPlayerTeleportServiceV1>(
+            CABBIRD_UNITY_PLAYER_TELEPORT_SERVICE_V1_ID).get();
+        if (context->core == nullptr || context->core->log == nullptr ||
+            context->ui == nullptr || context->ui->checkbox == nullptr ||
+            context->ui->slider_float == nullptr || context->ui->input_uint32 == nullptr ||
+            context->ui->separator == nullptr || context->ui->text == nullptr ||
+            context->windows == nullptr || context->windows->register_window == nullptr ||
+            context->windows->release_window == nullptr || context->windows->begin == nullptr ||
+            context->windows->end == nullptr || context->il2cpp == nullptr ||
+            context->il2cpp->with_runtime_v2 == nullptr || context->lifecycle == nullptr ||
+            context->lifecycle->register_stop_cleanup == nullptr ||
+            context->lifecycle->unregister_stop_cleanup == nullptr)
+            return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
+        const auto status = context->config.Bind(host, "gamblers-life-settings", Schema());
+        if (!Succeeded(status)) return status;
+        if (auto saved = context->config.Read()) {
+            try {
+                const auto loaded = saved->get<Settings>();
+                if (Valid(loaded)) context->settings = loaded;
+            } catch (...) {}
+        }
+        if (const auto ids = LoadAuraIds(host)) {
+            try {
+                context->aura.Configure({ids->element, ids->formula, 0, 0, ids->rarePetRarity});
+                context->aura.ProtectPets(ids->protectedPets);
+            } catch (const std::exception& e) {
+                context->auraError = e.what();
+            }
+        } else {
+            context->auraError = "profile/compatibility.profile.json is unavailable";
+        }
+        const auto cleanup = context->lifecycle->register_stop_cleanup(
+            context->lifecycle->user, Cleanup, context.get(), &context->cleanup);
+        if (!Succeeded(cleanup)) return cleanup;
+        if (!context->auraError.empty()) ReportError(*context, context->auraError);
+        *out = context.release();
+        return Ok();
+    } catch (...) { return Status(CABBIRD_STATUS_V1_FAILED); }
+}
+
+CabbirdStatusV1 CABBIRD_CALL Start(void* raw) noexcept {
+    auto& c = *static_cast<Context*>(raw);
+    try {
+        const auto title = c.text.Text("window.title", "Gambler's Life");
+        CabbirdWindowSpecV1 spec{};
+        spec.struct_size = sizeof(spec);
+        spec.id = StringView("gamblers-life");
+        spec.title = StringView(title);
+        spec.initial_width = 440;
+        spec.initial_height = 540;
+        spec.minimum_width = 100;
+        spec.minimum_height = 100;
+        spec.maximum_width = 8192;
+        spec.maximum_height = 8192;
+        spec.default_open = 1;
+        const auto status = c.windows->register_window(c.windows->user, &spec, &c.window);
+        if (Succeeded(status)) c.running.store(true, std::memory_order_release);
+        return status;
+    } catch (...) { return Status(CABBIRD_STATUS_V1_FAILED); }
+}
+
+CabbirdStatusV1 CABBIRD_CALL Stop(void* raw, std::uint32_t) noexcept {
+    auto& c = *static_cast<Context*>(raw);
+    try {
+        c.running.store(false, std::memory_order_release);
+        auto result = c.config.Stop() ? Ok() : Status(CABBIRD_STATUS_V1_FAILED);
+        if (c.window.id != 0) {
+            const auto status = c.windows->release_window(c.windows->user, c.window);
+            if (Succeeded(status) || status.code == CABBIRD_STATUS_V1_NOT_FOUND) c.window = {};
+            else result = status;
+        }
+        if (c.cleanup.id != 0) {
+            const auto status = c.lifecycle->unregister_stop_cleanup(c.lifecycle->user, c.cleanup);
+            if (Succeeded(status) || status.code == CABBIRD_STATUS_V1_NOT_FOUND) c.cleanup = {};
+            else result = status;
+        }
+        return result;
+    } catch (...) { return Status(CABBIRD_STATUS_V1_FAILED); }
+}
+
+void CABBIRD_CALL Unload(void* raw) noexcept {
+    try { delete static_cast<Context*>(raw); } catch (...) {}
+}
+
+} // namespace
+
+CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPluginDescriptorV1* descriptor) {
+    if (descriptor == nullptr || descriptor->struct_size < sizeof(*descriptor))
+        return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
+    *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
+        StringView("research.gamblers-life"), StringView("Gambler's Life"),
+        StringView("AzurPromiliaFree"), StringView("1.5.0"), Load, Start, Stop, Unload, Update, Draw};
+    return {CABBIRD_STATUS_V1_OK, 0, {}};
+}
