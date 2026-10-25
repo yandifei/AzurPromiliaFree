@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -47,13 +48,14 @@ constexpr auto kAuraContract = "research.gamblers-life.aura.v1";
 
 struct Settings {
     int enabled{1}, captureNoCooldown{1}, keepRare{1}, includeBoss{}, avoidMimics{1}, mapScan{1};
+    int apiProbe{};
     float interval{1.f};
     // HP floor kept on protected targets, in percent of their maximum HP.
     float keepPercent{1.f};
     bool operator==(const Settings&) const = default;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings, enabled, captureNoCooldown, keepRare,
-    includeBoss, avoidMimics, mapScan, interval, keepPercent)
+    includeBoss, avoidMimics, mapScan, apiProbe, interval, keepPercent)
 
 Json Toggle() { return {{"type", "integer"}, {"minimum", 0}, {"maximum", 1}}; }
 Json Number(double minimum, double maximum) {
@@ -70,6 +72,7 @@ Json Schema() {
         {"includeBoss", Toggle()},
         {"avoidMimics", Toggle()},
         {"mapScan", Toggle()},
+        {"apiProbe", Toggle()},
         {"interval", Number(0.2, 5)},
         {"keepPercent", Number(0.1, 50)}};
     Json required = Json::array();
@@ -83,6 +86,7 @@ bool Valid(const Settings& s) {
     return (s.enabled == 0 || s.enabled == 1) && (s.captureNoCooldown == 0 || s.captureNoCooldown == 1) &&
         (s.keepRare == 0 || s.keepRare == 1) && (s.includeBoss == 0 || s.includeBoss == 1) &&
         (s.avoidMimics == 0 || s.avoidMimics == 1) && (s.mapScan == 0 || s.mapScan == 1) &&
+        (s.apiProbe == 0 || s.apiProbe == 1) &&
         std::isfinite(s.interval) && s.interval >= 0.2f && s.interval <= 5 &&
         std::isfinite(s.keepPercent) && s.keepPercent >= 0.1f && s.keepPercent <= 50.f;
 }
@@ -387,6 +391,52 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
     return true;
 }
 
+bool ProbeKeyword(const char* name) {
+    static constexpr const char* kWords[] = {
+        "reborn", "respawn", "refresh", "create", "spawn", "sync", "reset", "active",
+        "complete", "group", "monster", "request", "update", "mark", "dirty", "clear",
+        "reload", "worldobject", "server"};
+    std::string lower(name);
+    for (auto& ch : lower) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    for (const auto* word : kWords)
+        if (lower.find(word) != std::string::npos) return true;
+    return false;
+}
+
+// Read-only reconnaissance: the method names that look like spawn/refresh APIs.
+std::vector<std::string> ProbeApis(Runtime& runtime) {
+    const auto& api = runtime.Api();
+    const char* classes[] = {
+        "Lens.Gameplay.Modules.BigWorld.EntityManager",
+        "Azur.Gameplay.World.Service.Map.MapService",
+        "Azur.Gameplay.World.Service.Map.ServerMap",
+        "Azur.Gameplay.World.Service.Map.LocalMap",
+        "Azur.Gameplay.World.WorldMapMgr",
+        "Lens.Gameplay.UI.MapStore",
+        "Lens.Gameplay.Modules.Azur.AzurWorld"};
+    std::vector<std::string> lines;
+    for (const auto* full : classes) {
+        std::string line = std::string("probe ") + full + ":";
+        try {
+            auto* klass = runtime.Class(full);
+            void* iterator{};
+            int shown{};
+            while (const auto* method = api.v1.il2cpp_class_get_methods(klass, &iterator)) {
+                const char* name = api.v1.il2cpp_method_get_name(method);
+                if (name == nullptr || !ProbeKeyword(name)) continue;
+                line += " ";
+                line += name;
+                line += "/";
+                line += std::to_string(api.v1.il2cpp_method_get_param_count(method));
+                if (++shown >= 40) break;
+            }
+        } catch (...) { line += " unavailable"; }
+        if (line.size() > 1800) line.resize(1800);
+        lines.push_back(std::move(line));
+    }
+    return lines;
+}
+
 struct Marker {
     std::int32_t id{};
     std::string name;
@@ -420,6 +470,7 @@ struct Context {
     std::vector<Marker> markers;
     std::vector<MapSpecial> mapSpecials;
     std::string auraError;
+    bool probed{};
     Clock::time_point nextScan{}, nextCapture{}, nextCaptureLog{};
     std::string lastError;
 };
@@ -491,6 +542,13 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         } else {
             std::scoped_lock guard(c.markerLock);
             c.mapSpecials.clear();
+        }
+        if (settings.apiProbe != 0 && !c.probed) {
+            c.probed = true;
+            try {
+                for (const auto& line : ProbeApis(runtime))
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, line);
+            } catch (...) {}
         }
         c.nextScan = now + std::chrono::milliseconds(
             static_cast<int>(std::lround(std::clamp(settings.interval, 0.2f, 5.f) * 1000.f)));
@@ -715,6 +773,7 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         checkbox("settings.capture_cd", "No capture cooldown", settings.captureNoCooldown);
         checkbox("settings.keep_rare", "Keep shiny/variant alive", settings.keepRare);
         checkbox("settings.map_scan", "Beyond-view map scan (MapStore)", settings.mapScan);
+        checkbox("settings.api_probe", "Experimental: dump map APIs (diagnostic)", settings.apiProbe);
         checkbox("settings.include_boss", "Include bosses", settings.includeBoss);
         checkbox("settings.avoid_mimics", "Skip mimics", settings.avoidMimics);
         c.ui->separator(c.ui->user);
@@ -891,6 +950,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.6.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.7.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
