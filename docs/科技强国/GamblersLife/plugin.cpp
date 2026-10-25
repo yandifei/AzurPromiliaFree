@@ -46,15 +46,14 @@ using Json = nlohmann::json;
 constexpr auto kAuraContract = "research.gamblers-life.aura.v1";
 
 struct Settings {
-    int enabled{1}, captureNoCooldown{1}, keepRare{1}, includeBoss{}, avoidMimics{1}, aoiScan{1};
+    int enabled{1}, captureNoCooldown{1}, keepRare{1}, includeBoss{}, avoidMimics{1}, mapScan{1};
     float interval{1.f};
-    float aoiRadius{800.f}, aoiStep{200.f};
     // HP floor kept on protected targets, in percent of their maximum HP.
     float keepPercent{1.f};
     bool operator==(const Settings&) const = default;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings, enabled, captureNoCooldown, keepRare,
-    includeBoss, avoidMimics, aoiScan, interval, aoiRadius, aoiStep, keepPercent)
+    includeBoss, avoidMimics, mapScan, interval, keepPercent)
 
 Json Toggle() { return {{"type", "integer"}, {"minimum", 0}, {"maximum", 1}}; }
 Json Number(double minimum, double maximum) {
@@ -70,10 +69,8 @@ Json Schema() {
         {"keepRare", Toggle()},
         {"includeBoss", Toggle()},
         {"avoidMimics", Toggle()},
-        {"aoiScan", Toggle()},
+        {"mapScan", Toggle()},
         {"interval", Number(0.2, 5)},
-        {"aoiRadius", Number(200, 3000)},
-        {"aoiStep", Number(100, 500)},
         {"keepPercent", Number(0.1, 50)}};
     Json required = Json::array();
     for (const auto& item : properties.items()) required.push_back(item.key());
@@ -85,10 +82,8 @@ Json Schema() {
 bool Valid(const Settings& s) {
     return (s.enabled == 0 || s.enabled == 1) && (s.captureNoCooldown == 0 || s.captureNoCooldown == 1) &&
         (s.keepRare == 0 || s.keepRare == 1) && (s.includeBoss == 0 || s.includeBoss == 1) &&
-        (s.avoidMimics == 0 || s.avoidMimics == 1) && (s.aoiScan == 0 || s.aoiScan == 1) &&
+        (s.avoidMimics == 0 || s.avoidMimics == 1) && (s.mapScan == 0 || s.mapScan == 1) &&
         std::isfinite(s.interval) && s.interval >= 0.2f && s.interval <= 5 &&
-        std::isfinite(s.aoiRadius) && s.aoiRadius >= 200 && s.aoiRadius <= 3000 &&
-        std::isfinite(s.aoiStep) && s.aoiStep >= 100 && s.aoiStep <= 500 &&
         std::isfinite(s.keepPercent) && s.keepPercent >= 0.1f && s.keepPercent <= 50.f;
 }
 
@@ -224,11 +219,14 @@ Object* MainPlayer(Runtime& runtime) {
 
 // PlayerData is the local catch-cooldown owner; this is CombatTools' validated
 // field route, kept as data so the cooldown never blocks a capture.
-bool ClearCaptureCooldown(Runtime& runtime) {
+bool ClearCaptureCooldown(Runtime& runtime, float* observedTime = nullptr,
+                          float* observedCooldown = nullptr) {
     auto* data = MainPlayer(runtime);
     if (data == nullptr) return false;
     const auto time = runtime.Read<float>(data, "<catchCdTime>k__BackingField", "System.Single");
     const auto cooldown = runtime.Read<float>(data, "m_catchCoolDown", "System.Single");
+    if (observedTime != nullptr) *observedTime = time;
+    if (observedCooldown != nullptr) *observedCooldown = cooldown;
     runtime.Set(data, "CatchCDBreakUpdate", "System.Boolean", false);
     if (time > 0.001f || cooldown > 0.001f) {
         float elapsed = std::max(time, cooldown) + 100.0f;
@@ -237,6 +235,7 @@ bool ClearCaptureCooldown(Runtime& runtime) {
                 "System.Void", {"System.Single"}),
             data, {&elapsed});
         runtime.Set(data, "<catchCdTime>k__BackingField", "System.Single", 0.0f);
+        runtime.Set(data, "m_catchCoolDown", "System.Single", 0.0f);
     }
     return true;
 }
@@ -257,17 +256,120 @@ bool PlayerPosition(Runtime& runtime, float out[3]) {
     return std::isfinite(out[0]) && std::isfinite(out[1]) && std::isfinite(out[2]);
 }
 
-// Moves the world streaming centre without moving the player (CameraTools uses
-// the same call while its free camera flies).
-bool MoveAoi(Runtime& runtime, float x, float y, float z) {
-    auto* world = runtime.Invoke(runtime.Method("Lens.Gameplay.Modules.Azur.AzurWorld", "get_AOI",
-        "Lens.Gameplay.Modules.Azur.WorldAOIMgr", {}, true));
-    if (world == nullptr) return false;
-    auto* klass = runtime.Api().v1.il2cpp_object_get_class(world);
-    if (klass == nullptr) return false;
-    Vec3f position{x, y, z};
-    runtime.Invoke(runtime.Method(klass, "UpdateAOI", "System.Void", {"UnityEngine.Vector3"}),
-        world, {&position});
+struct MapSpecial {
+    std::int32_t petId{}, specialType{};
+    double position[3]{};
+    float distance{};
+    std::string label;
+};
+
+// Species names are game data (TDPet ids), not UI copy.
+std::string SpecialLabel(std::int32_t petId, std::int32_t specialType) {
+    const char* species = nullptr;
+    if (petId == 500220) species = "星云伊欧";
+    else if (petId == 500313) species = "绒心布里尼";
+    static constexpr const char* kTypes[] = {"普通", "异色", "闪光", "闪光异色", "星彩", "闪光星彩"};
+    std::string label = species != nullptr ? std::string(species)
+                                           : "petId=" + std::to_string(petId);
+    if (specialType >= 1 && specialType <= 5) {
+        label += "·";
+        label += kTypes[specialType];
+    }
+    return label;
+}
+
+// The game's own map UI keeps every special pet of the current map in
+// MapStore.m_specialPets, even when the entity is not loaded. WorldMapMgr
+// resolves the object id to a world position, so this is the beyond-view
+// source without moving the player.
+bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string& error) {
+    out.clear();
+    const auto& api = runtime.Api();
+    auto* worldClass = runtime.Class("Lens.Gameplay.Modules.Azur.AzurWorld");
+    auto* world = runtime.Invoke(runtime.Method(worldClass, "get_Instance",
+        "Lens.Gameplay.Modules.Azur.AzurWorld", {}, true));
+    if (world == nullptr) { error = "AzurWorld instance unavailable"; return false; }
+    const auto* getMapMgr = runtime.TryMethod(worldClass, "get_MapMgr", "@ref");
+    auto* manager = getMapMgr ? runtime.Invoke(getMapMgr, world) : nullptr;
+    if (manager == nullptr) { error = "MapManager unavailable"; return false; }
+    auto* managerClass = api.v1.il2cpp_object_get_class(manager);
+    Object* store = nullptr;
+    if (const auto* get = runtime.TryMethod(managerClass, "GetMapStore", "@ref"))
+        store = runtime.Invoke(get, manager);
+    if (store == nullptr)
+        if (const auto* get = runtime.TryMethod(managerClass, "get_mapStore", "@ref"))
+            store = runtime.Invoke(get, manager);
+    if (store == nullptr) { error = "MapStore unavailable"; return false; }
+    auto* storeClass = api.v1.il2cpp_object_get_class(store);
+    Object* list = nullptr;
+    if (runtime.TryField(storeClass, "m_specialPets", "@ref"))
+        list = runtime.Ref(store, "m_specialPets", "@ref");
+    if (list == nullptr && runtime.TryField(storeClass, "m_specialPets_sunc", "@ref"))
+        list = runtime.Ref(store, "m_specialPets_sunc", "@ref");
+    if (list == nullptr) { error = "MapStore.m_specialPets is null"; return false; }
+    auto* listClass = api.v1.il2cpp_object_get_class(list);
+    const auto count = runtime.Value<std::int32_t>(
+        runtime.Invoke(runtime.Method(listClass, "get_Count", "System.Int32"), list));
+    if (count < 0 || count > 4096) { error = "special pet list size invalid"; return false; }
+    const auto* item = runtime.TryMethod(listClass, "get_Item", "@ref", {"System.Int32"});
+    if (item == nullptr) { error = "special pet list get_Item unavailable"; return false; }
+    const auto* getWorldMap = runtime.TryMethod(worldClass, "get_WorldMapMgr",
+        "Azur.Gameplay.World.WorldMapMgr", {}, true);
+    auto* mapMgr = getWorldMap ? runtime.Invoke(getWorldMap) : nullptr;
+    const auto* createPos = mapMgr ? runtime.TryMethod(
+        api.v1.il2cpp_object_get_class(mapMgr), "GetWorldMapCreatePos", "System.Boolean",
+        {"System.Int32", "UnityEngine.Vector3&"}) : nullptr;
+    float origin[3]{};
+    const bool hasOrigin = PlayerPosition(runtime, origin);
+    std::set<std::int32_t> seen;
+    for (std::int32_t index = 0; index < count; ++index) {
+        try {
+            auto* entry = runtime.Invoke(item, list, {&index});
+            if (entry == nullptr) continue;
+            auto* entryClass = api.v1.il2cpp_object_get_class(entry);
+            const auto read = [&](const char* name, std::int32_t& value) {
+                const auto* getter = runtime.TryMethod(entryClass, name, "@value");
+                if (getter == nullptr) return false;
+                const auto type = runtime.TypeName(api.v1.il2cpp_method_get_return_type(getter));
+                if (type == "System.UInt32") {
+                    value = static_cast<std::int32_t>(runtime.Value<std::uint32_t>(
+                        runtime.Invoke(getter, entry)));
+                    return true;
+                }
+                value = runtime.Value<std::int32_t>(runtime.Invoke(getter, entry));
+                return true;
+            };
+            std::int32_t objectId{}, specialType{}, petId{};
+            if (!read("get_objId", objectId)) continue;
+            if (!read("get_specialType", specialType)) continue;
+            read("get_petId", petId);
+            if (specialType <= 0 || !seen.insert(objectId).second) continue;
+            MapSpecial special;
+            special.petId = petId;
+            special.specialType = specialType;
+            special.label = SpecialLabel(petId, specialType);
+            if (createPos != nullptr) {
+                Vec3f position{};
+                std::int32_t id = objectId;
+                if (!runtime.Value<bool>(runtime.Invoke(createPos, mapMgr, {&id, &position})))
+                    continue;
+                special.position[0] = position.x;
+                special.position[1] = position.y;
+                special.position[2] = position.z;
+                if (hasOrigin) {
+                    const double dx = position.x - origin[0];
+                    const double dy = position.y - origin[1];
+                    const double dz = position.z - origin[2];
+                    special.distance = static_cast<float>(std::sqrt(dx * dx + dy * dy + dz * dz));
+                }
+            }
+            out.push_back(std::move(special));
+        } catch (...) {}
+    }
+    std::stable_sort(out.begin(), out.end(), [](const MapSpecial& a, const MapSpecial& b) {
+        return a.distance < b.distance;
+    });
+    if (out.size() > 256) out.resize(256);
     return true;
 }
 
@@ -302,12 +404,10 @@ struct Context {
     std::set<std::string> specials;
     std::mutex markerLock;
     std::vector<Marker> markers;
-    bool sweepActive{};
-    std::vector<Vec3f> sweepPoints;
-    std::size_t sweepIndex{};
-    std::atomic<std::uint32_t> sweepDone{}, sweepTotal{};
+    std::vector<MapSpecial> mapSpecials;
     std::string auraError;
-    Clock::time_point nextScan{}, nextCapture{}, nextAoi{};
+    bool captureLogged{};
+    Clock::time_point nextScan{}, nextCapture{};
     std::string lastError;
 };
 
@@ -338,73 +438,44 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         const auto now = Clock::now();
         if (settings.captureNoCooldown != 0 && now >= c.nextCapture) {
             c.nextCapture = now + std::chrono::milliseconds(100);
-            try { if (!ClearCaptureCooldown(runtime)) ReportError(c, "capture cooldown: player data is unavailable"); }
+            float cooldownTime{}, cooldownValue{};
+            try {
+                if (!ClearCaptureCooldown(runtime, &cooldownTime, &cooldownValue)) {
+                    ReportError(c, "capture cooldown: player data is unavailable");
+                } else if (!c.captureLogged) {
+                    c.captureLogged = true;
+                    const std::string_view args[]{std::to_string(cooldownTime),
+                        std::to_string(cooldownValue)};
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        c.text.Format("log.capture", "Capture cooldown: time={0} remaining={1}", args));
+                }
+            }
             catch (const std::exception& e) { ReportError(c, e.what()); }
             catch (...) { ReportError(c, "capture cooldown update failed"); }
         }
         if (!c.auraError.empty()) return Ok();
         if (settings.enabled == 0) {
-            if (c.sweepActive) {
-                float position[3];
-                if (PlayerPosition(runtime, position))
-                    try { MoveAoi(runtime, position[0], position[1], position[2]); } catch (...) {}
-                c.sweepActive = false;
-                c.sweepPoints.clear();
-            }
             std::scoped_lock guard(c.markerLock);
             c.markers.clear();
+            c.mapSpecials.clear();
             return Ok();
         }
         if (now < c.nextScan) return Ok();
-        // Experimental: stream the map in by moving the AOI centre while the
-        // player stands still, then let the whole-map kill pass clear it.
-        if (settings.aoiScan != 0) {
-            if (!c.sweepActive) {
-                float position[3];
-                if (PlayerPosition(runtime, position)) {
-                    const float radius = std::clamp(settings.aoiRadius, 200.f, 3000.f);
-                    const float step = std::clamp(settings.aoiStep, 100.f, 500.f);
-                    const int extent = static_cast<int>(radius / step);
-                    c.sweepPoints.clear();
-                    for (int dz = -extent; dz <= extent && c.sweepPoints.size() < 400; ++dz)
-                        for (int dx = -extent; dx <= extent && c.sweepPoints.size() < 400; ++dx)
-                            c.sweepPoints.push_back({position[0] + dx * step, position[1],
-                                position[2] + dz * step});
-                    // Nearest first: never jump the AOI across the map in one step.
-                    std::stable_sort(c.sweepPoints.begin(), c.sweepPoints.end(),
-                        [&](const Vec3f& a, const Vec3f& b) {
-                            const double ax = a.x - position[0], az = a.z - position[2];
-                            const double bx = b.x - position[0], bz = b.z - position[2];
-                            return ax * ax + az * az < bx * bx + bz * bz;
-                        });
-                    c.sweepIndex = 0;
-                    c.sweepActive = !c.sweepPoints.empty();
-                    c.sweepDone.store(0);
-                    c.sweepTotal.store(static_cast<std::uint32_t>(c.sweepPoints.size()));
-                    c.nextAoi = now;
+        if (settings.mapScan != 0) {
+            std::vector<MapSpecial> specials;
+            std::string error;
+            try {
+                if (ScanMapSpecials(runtime, specials, error)) {
+                    std::scoped_lock guard(c.markerLock);
+                    c.mapSpecials = std::move(specials);
+                } else if (!error.empty()) {
+                    ReportError(c, error);
                 }
-            }
-            if (c.sweepActive && now >= c.nextAoi) {
-                c.nextAoi = now + std::chrono::milliseconds(2000);
-                if (c.sweepIndex < c.sweepPoints.size()) {
-                    const auto point = c.sweepPoints[c.sweepIndex++];
-                    try { MoveAoi(runtime, point.x, point.y, point.z); }
-                    catch (const std::exception& e) { ReportError(c, e.what()); }
-                    c.sweepDone.store(static_cast<std::uint32_t>(c.sweepIndex));
-                } else {
-                    float position[3];
-                    if (PlayerPosition(runtime, position))
-                        try { MoveAoi(runtime, position[0], position[1], position[2]); } catch (...) {}
-                    c.sweepActive = false;
-                    c.sweepPoints.clear();
-                }
-            }
-        } else if (c.sweepActive) {
-            float position[3];
-            if (PlayerPosition(runtime, position))
-                try { MoveAoi(runtime, position[0], position[1], position[2]); } catch (...) {}
-            c.sweepActive = false;
-            c.sweepPoints.clear();
+            } catch (const std::exception& e) { ReportError(c, e.what()); }
+            catch (...) { ReportError(c, "map special scan failed"); }
+        } else {
+            std::scoped_lock guard(c.markerLock);
+            c.mapSpecials.clear();
         }
         c.nextScan = now + std::chrono::milliseconds(
             static_cast<int>(std::lround(std::clamp(settings.interval, 0.2f, 5.f) * 1000.f)));
@@ -494,16 +565,6 @@ CabbirdStatusV1 CABBIRD_CALL CleanupTick(void* raw, const CabbirdIl2CppApiV2* ap
             try { c.aura.Stop(*api); }
             catch (const std::exception& e) { ReportError(c, e.what()); }
             catch (...) { ReportError(c, "aura cleanup failed"); }
-            if (c.sweepActive) {
-                try {
-                    Runtime runtime(*api, &c.cache);
-                    float position[3];
-                    if (PlayerPosition(runtime, position))
-                        MoveAoi(runtime, position[0], position[1], position[2]);
-                } catch (...) {}
-                c.sweepActive = false;
-                c.sweepPoints.clear();
-            }
         }
         return Ok();
     } catch (...) { return Status(CABBIRD_STATUS_V1_FAILED); }
@@ -568,11 +629,44 @@ void DrawMarkers(Context& c, const CabbirdUiServiceV1* ui) {
     }
 }
 
+std::string DistanceText(float meters) {
+    if (!(meters > 0.f)) return "--";
+    char buffer[32]{};
+    if (meters < 1000.f) std::snprintf(buffer, sizeof(buffer), "%.0fm", meters);
+    else std::snprintf(buffer, sizeof(buffer), "%.1fkm", meters / 1000.f);
+    return buffer;
+}
+
+// On-screen icons for the MapStore list: visible even when the pet is far away
+// or not loaded at all.
+void DrawSpecialsOverlay(Context& c, const CabbirdUiServiceV1* ui) {
+    if (ui->overlay_text == nullptr || ui->overlay_rect_filled == nullptr ||
+        ui->overlay_viewport_size == nullptr)
+        return;
+    std::vector<MapSpecial> specials;
+    { std::scoped_lock guard(c.markerLock); specials = c.mapSpecials; }
+    if (specials.empty()) return;
+    float width{}, height{};
+    ui->overlay_viewport_size(ui->user, &width, &height);
+    if (!(width > 0.f) || !(height > 0.f)) return;
+    const auto color = CABBIRD_RGBA_V1(255, 160, 60, 255);
+    float y = 28.f;
+    int shown{};
+    for (const auto& special : specials) {
+        if (shown++ >= 6) break;
+        ui->overlay_rect_filled(ui->user, 24.f, y, 6.f, 6.f, color, 1.f);
+        const std::string text = special.label + "  " + DistanceText(special.distance);
+        ui->overlay_text(ui->user, 36.f, y - 4.f, StringView(text), color, 0.f);
+        y += 18.f;
+    }
+}
+
 void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
     auto& c = *static_cast<Context*>(raw);
     try {
         if (ui == nullptr) return;
         DrawMarkers(c, ui);
+        DrawSpecialsOverlay(c, ui);
         if (c.windows == nullptr || c.window.id == 0) return;
         std::int32_t visible{};
         if (!Succeeded(c.windows->begin(c.windows->user, c.window, 0, &visible))) return;
@@ -593,25 +687,8 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         settings.keepPercent = static_cast<float>(std::clamp(keepPercent, 0.1, 50.0));
         c.ui->separator(c.ui->user);
         checkbox("settings.capture_cd", "No capture cooldown", settings.captureNoCooldown);
-        checkbox("settings.keep_rare", "Keep shiny/variant one strike from death", settings.keepRare);
-        checkbox("settings.aoi_scan", "Load whole map while standing still (experimental)",
-            settings.aoiScan);
-        if (settings.aoiScan != 0) {
-            c.ui->slider_float(c.ui->user, StringView(c.text.Text("settings.aoi_radius",
-                "Map load radius (m)")), &settings.aoiRadius, 200.f, 3000.f);
-            c.ui->slider_float(c.ui->user, StringView(c.text.Text("settings.aoi_step",
-                "Map load step (m)")), &settings.aoiStep, 100.f, 500.f);
-            const auto done = c.sweepDone.load();
-            const auto total = c.sweepTotal.load();
-            if (total == 0) {
-                c.ui->text(c.ui->user,
-                    StringView(c.text.Text("stats.sweep_idle", "Whole-map load: idle")));
-            } else {
-                const std::string_view progress[]{std::to_string(done), std::to_string(total)};
-                c.ui->text(c.ui->user,
-                    StringView(c.text.Format("stats.sweep", "Map load {0}/{1}", progress)));
-            }
-        }
+        checkbox("settings.keep_rare", "Keep shiny/variant alive", settings.keepRare);
+        checkbox("settings.map_scan", "Beyond-view map scan (MapStore)", settings.mapScan);
         checkbox("settings.include_boss", "Include bosses", settings.includeBoss);
         checkbox("settings.avoid_mimics", "Skip mimics", settings.avoidMimics);
         c.ui->separator(c.ui->user);
@@ -647,6 +724,29 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                     std::to_string(static_cast<int>(std::lround(marker.distance)))};
                 std::string label = c.text.Format("markers.teleport", "Teleport to {0} ({1} m)", args);
                 label += "###tp" + std::to_string(marker.id);
+                if (c.ui->button(c.ui->user, StringView(label), 0, 0) != 0)
+                    TeleportTo(c, marker);
+            }
+        }
+        if (c.teleport != nullptr && c.teleport->teleport != nullptr) {
+            std::vector<MapSpecial> specials;
+            { std::scoped_lock guard(c.markerLock); specials = c.mapSpecials; }
+            std::size_t shown{};
+            for (const auto& special : specials) {
+                if (shown++ >= 8) break;
+                if (std::fabs(special.position[0]) + std::fabs(special.position[1]) +
+                    std::fabs(special.position[2]) < 0.001)
+                    continue;
+                const std::string_view args[]{special.label, DistanceText(special.distance)};
+                std::string label = c.text.Format("markers.teleport_special",
+                    "Teleport: {0} ({1})", args);
+                label += "###ms" + std::to_string(shown);
+                Marker marker;
+                marker.name = special.label;
+                marker.position[0] = special.position[0];
+                marker.position[1] = special.position[1];
+                marker.position[2] = special.position[2];
+                marker.distance = special.distance;
                 if (c.ui->button(c.ui->user, StringView(label), 0, 0) != 0)
                     TeleportTo(c, marker);
             }
@@ -765,6 +865,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.5.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.6.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
