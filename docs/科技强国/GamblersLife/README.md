@@ -13,7 +13,7 @@ Cabbird 独立插件 1.6.0，插件 ID `research.gamblers-life`。
 3. 闪光 / 异色 / 星彩用游戏自带的 HP 锁压到设定百分比（默认 1%），不会被打死。
 4. 特殊物种（星云伊欧、绒心布里尼这类按 `TDPet.petrare` 或 Profile 显式 ID 判定的稀有奇波）**不杀**，同样压到设定百分比。
 5. 已加载的保护目标画方框 + 名字 + 距离；窗口里每个目标都有“传送到 …”按钮。
-6. “超视距奇波”开启时，每秒读一次游戏地图 UI 的 `MapStore.m_specialPets`：里面是服务器已知的整张地图特殊奇波（`get_specialType` 区分异色/闪光/星彩等），再用 `WorldMapMgr.GetWorldMapCreatePos` 换成世界坐标。屏幕上会显示图标 + 名字 + 距离，**不需要加载实体，也不移动角色**。
+6. “超视距奇波”开启时，每秒读一次游戏地图 UI 的 `MapStore.m_specialPets`：里面既有特殊奇波（`get_specialType` 区分异色/闪光/星彩等），也有普通奇波条目。再用 `WorldMapMgr.GetWorldMapCreatePos` 换成世界坐标，在**世界里**画出小方框 + 名字 + 距离（类似特殊奇波标记的蓝色图标），不需要加载实体，也不移动角色。
 7. 持续清捕捉冷却（`UpdateCatchCoolDown` + `catchCdTime` + `m_catchCoolDown`），抓的时候不用等。
 8. 插件停用或退出时释放 HP 锁、清空标记。
 
@@ -21,7 +21,7 @@ Cabbird 独立插件 1.6.0，插件 ID `research.gamblers-life`。
 
 游戏只在角色附近生成/同步怪物：`GetAllMonsters` 只能看到已加载的实体，移动 AOI 加载中心（1.5 的实验方案）实测不会让服务器发来远处的怪，所以那条路已经删掉。现在能覆盖“未加载区域”的只有“超视距奇波”——数据来自游戏自己的地图列表，不是实体。
 
-- **能做的**：地图上所有服务器已知的闪光/异色/星彩/特殊物种，显示名字、距离、传送。
+- **能做的**：地图列表里的奇波（普通 + 闪光/异色/星彩/特殊物种）显示名字、距离、传送；特殊奇波带稀有度标签，普通条目显示为“奇波”。
 - **不能做的**：对未加载的普通奇波直接造成伤害。伤害必须作用在存在的实体上。
 
 ## 参数
@@ -42,8 +42,8 @@ Cabbird 独立插件 1.6.0，插件 ID `research.gamblers-life`。
 - 击杀走游戏自己的战斗管线：`SkillConfigManager.GetElement` 取伤害元素，`DamageElement.Parse` 构造，`Entity.Execute(IElement)` 执行。
 - 保护目标用游戏原生 HP 锁：`AddLockHpData(percent, 10000, total)`，`percent = 设置值 × 100`（1% → 100）。多血条锁总血量。
 - 特殊物种判定链：`configId → TDEnemy/TDEnemyPack → petId → TDPet.petrare >= rarePetRarity`（Profile 当前 8），另有 `protectedPet1..8` 显式 ID 兜底：`500220` 星云伊欧、`500313` 绒心布里尼。
-- 超视距：`AzurWorld.get_MapMgr() → MapManager.GetMapStore() → MapStore.m_specialPets`（回退 `m_specialPets_sunc`），每条 `Protocal.Cs.WorldSpecialMonster` 读 `get_objId` / `get_specialType` / `get_petId`，位置用 `WorldMapMgr.GetWorldMapCreatePos(objId, out Vector3)`。屏幕上用 `overlay_rect_filled` + `overlay_text` 画图标与距离。
-- 捕捉无冷却用 `EntityManager.<MainPlayer>k__BackingField` 静态句柄取玩家数据，写 `CatchCDBreakUpdate`、`catchCdTime`、`m_catchCoolDown`，并调用 `UpdateCatchCoolDown`。首次成功读取会把两个值写进日志，方便确认到底是哪一步没生效。
+- 超视距：`AzurWorld.get_MapMgr()`（静态）→ `MapManager.GetMapStore()` → `MapStore.m_specialPets`（回退 `m_specialPets_sunc`），每条 `Protocal.Cs.WorldSpecialMonster` 读 `get_objId` / `get_specialType` / `get_petId`，位置用 `WorldMapMgr.GetWorldMapCreatePos(objId, out Vector3)`。世界内用 `draw_entity_box3d` + `draw_entity_label` 画框与距离。
+- 捕捉无冷却用 `EntityManager.<MainPlayer>k__BackingField` 静态句柄取玩家数据，写 `CatchCDBreakUpdate`、`catchCdTime`、`m_catchCoolDown`，并调用 `UpdateCatchCoolDown`；每次真正清零都会把“清除前/清除后”写进日志（`捕捉冷却清除：… -> …`），便于判断是客户端还是服务端在拦截。
 - 伤害元素与公式 ID 来自 `profile/compatibility.profile.json`（`elementId 705283724`、`formulaId 104`）。
 
 ## 构建

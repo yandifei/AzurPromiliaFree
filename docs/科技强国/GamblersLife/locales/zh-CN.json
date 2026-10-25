@@ -19,7 +19,7 @@
     "markers.unnamed": "奇波",
     "stats.unavailable": "光环配置不可用，查看日志",
     "log.pass": "赌狗的命：击杀 {0}，压血 {1}",
-    "log.capture": "捕捉冷却：time={0} remaining={1}",
+    "log.capture_clear": "捕捉冷却清除：{0}/{1} -> {2}/{3}",
     "log.special": "特殊奇波（不杀）：{0}",
     "log.error": "赌狗的命：{0}",
     "log.save": "赌狗的命设置保存失败"
