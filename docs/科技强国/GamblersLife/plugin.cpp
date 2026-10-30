@@ -816,6 +816,21 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                             runtime.Invoke(request, map, {&objectId, nullptr});
                             requested = true;
                         }
+                        auto* typeClass = runtime.Class("Lens.Gameplay.Modules.Azur.EWorldObjectType");
+                        for (const auto* name : {"FixedEnemies", "RandomEnemies"}) {
+                            auto* field = runtime.TryField(typeClass, name,
+                                "Lens.Gameplay.Modules.Azur.EWorldObjectType", true);
+                            if (field == nullptr) continue;
+                            auto type = runtime.Static<std::int32_t>(field);
+                            if (const auto* ids = runtime.TryMethod(
+                                    runtime.Api().v1.il2cpp_object_get_class(map),
+                                    "RequestDynamicMapObjectIds", "System.Void",
+                                    {"System.Int32", "Lens.Gameplay.Modules.Azur.EWorldObjectType",
+                                     "System.Action<System.Collections.Generic.List<System.Int32>>"})) {
+                                runtime.Invoke(ids, map, {&mapId, &type, nullptr});
+                                requested = true;
+                            }
+                        }
                     } catch (...) {}
                     detail = "map=" + std::to_string(mapId) + " obj=" + std::to_string(objectId) +
                         (requested ? " req" : "");
@@ -841,30 +856,47 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                             c.text.Text("log.hud_stage", "HUD stage: MapStore is null"));
                     } else {
                         const auto before = SpecialEntryCount(runtime, store);
-                        float player[3]{};
-                        int count = 0;
-                        bool moved = false;
                         auto* list = runtime.Ref(store, "m_specialPets", "@ref");
                         if (list == nullptr) list = runtime.Ref(store, "m_specialPets_sunc", "@ref");
+                        int count = 0;
+                        int moved = 0;
                         if (list == nullptr) {
                             Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                                 c.text.Text("log.hud_stage", "HUD stage: m_specialPets is null"));
-                        } else if (PlayerPosition(runtime, player)) {
+                        } else {
                             auto* listClass = runtime.Api().v1.il2cpp_object_get_class(list);
                             count = runtime.Value<std::int32_t>(runtime.Invoke(
                                 runtime.Method(listClass, "get_Count", "System.Int32"), list));
-                            if (count > 0) {
-                                std::int32_t index{};
-                                auto* entry = runtime.Invoke(runtime.Method(listClass, "get_Item",
-                                    "@ref", {"System.Int32"}), list, {&index});
-                                if (entry != nullptr) {
-                                    Vec3f position{player[0], player[1] + 2.0f, player[2]};
-                                    runtime.Invoke(runtime.Method(
-                                        runtime.Api().v1.il2cpp_object_get_class(store),
-                                        "SetSpecialMonsterPos", "System.Void",
-                                        {"Protocal.Cs.WorldSpecialMonster", "UnityEngine.Vector3"}),
-                                        store, {entry, &position});
-                                    moved = true;
+                            const auto* item = runtime.TryMethod(listClass, "get_Item", "@ref",
+                                {"System.Int32"});
+                            const auto* createPos = runtime.TryMethod(
+                                runtime.Api().v1.il2cpp_object_get_class(mapMgr),
+                                "GetWorldMapCreatePos", "System.Boolean",
+                                {"System.Int32", "UnityEngine.Vector3&"});
+                            const auto* setPos = runtime.TryMethod(
+                                runtime.Api().v1.il2cpp_object_get_class(store),
+                                "SetSpecialMonsterPos", "System.Void",
+                                {"Protocal.Cs.WorldSpecialMonster", "UnityEngine.Vector3"});
+                            if (item != nullptr && createPos != nullptr && setPos != nullptr) {
+                                const int limit = count < 64 ? count : 64;
+                                for (int index = 0; index < limit; ++index) {
+                                    try {
+                                        auto* entry = runtime.Invoke(item, list, {&index});
+                                        if (entry == nullptr) continue;
+                                        const auto* getObj = runtime.TryMethod(
+                                            runtime.Api().v1.il2cpp_object_get_class(entry),
+                                            "get_objId", "@value");
+                                        if (getObj == nullptr) continue;
+                                        std::int32_t entryObject = runtime.Value<std::int32_t>(
+                                            runtime.Invoke(getObj, entry));
+                                        if (entryObject <= 0) continue;
+                                        Vec3f position{};
+                                        if (!runtime.Value<bool>(runtime.Invoke(createPos, mapMgr,
+                                                {&entryObject, &position})))
+                                            continue;
+                                        runtime.Invoke(setPos, store, {entry, &position});
+                                        ++moved;
+                                    } catch (...) {}
                                 }
                             }
                         }
@@ -878,7 +910,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                         const auto after = SpecialEntryCount(runtime, store);
                         const std::string_view args[]{std::to_string(before),
                             std::to_string(after), std::to_string(count),
-                            moved ? "1" : "0", visible ? "1" : "0"};
+                            std::to_string(moved), visible ? "1" : "0"};
                         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                             c.text.Format("log.hud_probe",
                                 "HUD probe: entries {0}->{1} count={2} moved={3} trigger={4}", args));
@@ -1289,6 +1321,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.2.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.3.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
