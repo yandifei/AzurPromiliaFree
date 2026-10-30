@@ -48,14 +48,14 @@ constexpr auto kAuraContract = "research.gamblers-life.aura.v1";
 
 struct Settings {
     int enabled{1}, captureNoCooldown{1}, keepRare{1}, includeBoss{}, avoidMimics{1}, mapScan{1};
-    int apiProbe{};
+    int apiProbe{}, refreshProbe{};
     float interval{1.f};
     // HP floor kept on protected targets, in percent of their maximum HP.
     float keepPercent{1.f};
     bool operator==(const Settings&) const = default;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings, enabled, captureNoCooldown, keepRare,
-    includeBoss, avoidMimics, mapScan, apiProbe, interval, keepPercent)
+    includeBoss, avoidMimics, mapScan, apiProbe, refreshProbe, interval, keepPercent)
 
 Json Toggle() { return {{"type", "integer"}, {"minimum", 0}, {"maximum", 1}}; }
 Json Number(double minimum, double maximum) {
@@ -73,6 +73,7 @@ Json Schema() {
         {"avoidMimics", Toggle()},
         {"mapScan", Toggle()},
         {"apiProbe", Toggle()},
+        {"refreshProbe", Toggle()},
         {"interval", Number(0.2, 5)},
         {"keepPercent", Number(0.1, 50)}};
     Json required = Json::array();
@@ -86,7 +87,7 @@ bool Valid(const Settings& s) {
     return (s.enabled == 0 || s.enabled == 1) && (s.captureNoCooldown == 0 || s.captureNoCooldown == 1) &&
         (s.keepRare == 0 || s.keepRare == 1) && (s.includeBoss == 0 || s.includeBoss == 1) &&
         (s.avoidMimics == 0 || s.avoidMimics == 1) && (s.mapScan == 0 || s.mapScan == 1) &&
-        (s.apiProbe == 0 || s.apiProbe == 1) &&
+        (s.apiProbe == 0 || s.apiProbe == 1) && (s.refreshProbe == 0 || s.refreshProbe == 1) &&
         std::isfinite(s.interval) && s.interval >= 0.2f && s.interval <= 5 &&
         std::isfinite(s.keepPercent) && s.keepPercent >= 0.1f && s.keepPercent <= 50.f;
 }
@@ -434,7 +435,66 @@ std::vector<std::string> ProbeApis(Runtime& runtime) {
         if (line.size() > 1800) line.resize(1800);
         lines.push_back(std::move(line));
     }
+    auto* worldClass = runtime.Class("Lens.Gameplay.Modules.Azur.AzurWorld");
+    auto* world = runtime.Invoke(runtime.Method(worldClass, "get_Instance",
+        "Lens.Gameplay.Modules.Azur.AzurWorld", {}, true));
+    for (const auto* getterName : {"get_SpecialMonsterHudManager", "get_EnemyGroupMgr",
+             "get_WorldUnitGroupManager"}) {
+        try {
+            const auto* getter = runtime.TryMethod(worldClass, getterName, "@ref");
+            auto* object = getter ? runtime.Invoke(getter, world) : nullptr;
+            if (object == nullptr) continue;
+            std::string line = std::string("probe ") + getterName + "(" +
+                runtime.TypeName(object) + "):";
+            void* iterator{};
+            int shown{};
+            while (const auto* method = api.v1.il2cpp_class_get_methods(
+                       api.v1.il2cpp_object_get_class(object), &iterator)) {
+                const char* name = api.v1.il2cpp_method_get_name(method);
+                if (name == nullptr) continue;
+                line += " ";
+                line += name;
+                line += "/";
+                line += std::to_string(api.v1.il2cpp_method_get_param_count(method));
+                if (++shown >= 60) break;
+            }
+            if (line.size() > 1800) line.resize(1800);
+            lines.push_back(std::move(line));
+        } catch (...) {}
+    }
+    try {
+        auto* entry = runtime.Class("Protocal.Cs.WorldSpecialMonster");
+        std::string line = "probe Protocal.Cs.WorldSpecialMonster:";
+        void* iterator{};
+        int shown{};
+        while (const auto* method = api.v1.il2cpp_class_get_methods(entry, &iterator)) {
+            const char* name = api.v1.il2cpp_method_get_name(method);
+            if (name == nullptr) continue;
+            const std::string text(name);
+            if (text.rfind("set_", 0) != 0 && text.rfind("get_", 0) != 0) continue;
+            line += " ";
+            line += name;
+            line += "/";
+            line += std::to_string(api.v1.il2cpp_method_get_param_count(method));
+            if (++shown >= 60) break;
+        }
+        if (line.size() > 1800) line.resize(1800);
+        lines.push_back(std::move(line));
+    } catch (...) {}
     return lines;
+}
+
+std::int32_t MonsterCount(Runtime& runtime) {
+    try {
+        auto* list = runtime.Invoke(runtime.Method("Lens.Gameplay.Modules.BigWorld.EntityManager",
+            "GetAllMonsters",
+            "System.Collections.Generic.List<Lens.Gameplay.Modules.BigWorld.EntityHandle>",
+            {}, true));
+        if (list == nullptr) return -1;
+        auto* klass = runtime.Api().v1.il2cpp_object_get_class(list);
+        return runtime.Value<std::int32_t>(
+            runtime.Invoke(runtime.Method(klass, "get_Count", "System.Int32"), list));
+    } catch (...) { return -1; }
 }
 
 struct Marker {
@@ -471,7 +531,7 @@ struct Context {
     std::vector<MapSpecial> mapSpecials;
     std::string auraError;
     bool probed{};
-    Clock::time_point nextScan{}, nextCapture{}, nextCaptureLog{};
+    Clock::time_point nextScan{}, nextCapture{}, nextCaptureLog{}, nextRefreshProbe{};
     std::string lastError;
 };
 
@@ -549,6 +609,40 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                 for (const auto& line : ProbeApis(runtime))
                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, line);
             } catch (...) {}
+        }
+        if (settings.refreshProbe != 0 && now >= c.nextRefreshProbe) {
+            c.nextRefreshProbe = now + std::chrono::seconds(10);
+            try {
+                const auto before = MonsterCount(runtime);
+                auto* worldClass = runtime.Class("Lens.Gameplay.Modules.Azur.AzurWorld");
+                if (const auto* getMap = runtime.TryMethod(worldClass, "get_WorldMapMgr",
+                        "Azur.Gameplay.World.WorldMapMgr", {}, true)) {
+                    if (auto* mapMgr = runtime.Invoke(getMap)) {
+                        runtime.Invoke(runtime.Method(
+                            runtime.Api().v1.il2cpp_object_get_class(mapMgr),
+                            "RefreshAllMapObjectState", "System.Void"), mapMgr);
+                    }
+                }
+                if (const auto* getScene = runtime.TryMethod(worldClass, "get_service",
+                        "Azur.Gameplay.World.Service.SceneService", {}, true)) {
+                    if (auto* scene = runtime.Invoke(getScene)) {
+                        if (auto* map = runtime.Ref(scene, "map",
+                                "Azur.Gameplay.World.Service.Map.MapService")) {
+                            if (auto* server = runtime.Ref(map, "server",
+                                    "Azur.Gameplay.World.Service.Map.ServerMap")) {
+                                runtime.Invoke(runtime.Method(
+                                    runtime.Api().v1.il2cpp_object_get_class(server),
+                                    "UpdateObjectRefreshTime", "System.Void"), server);
+                            }
+                        }
+                    }
+                }
+                const auto after = MonsterCount(runtime);
+                const std::string_view args[]{std::to_string(before), std::to_string(after)};
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    c.text.Format("log.refresh_probe", "Refresh probe: monsters {0} -> {1}", args));
+            } catch (const std::exception& e) { ReportError(c, e.what()); }
+            catch (...) { ReportError(c, "refresh probe failed"); }
         }
         c.nextScan = now + std::chrono::milliseconds(
             static_cast<int>(std::lround(std::clamp(settings.interval, 0.2f, 5.f) * 1000.f)));
@@ -774,6 +868,7 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         checkbox("settings.keep_rare", "Keep shiny/variant alive", settings.keepRare);
         checkbox("settings.map_scan", "Beyond-view map scan (MapStore)", settings.mapScan);
         checkbox("settings.api_probe", "Experimental: dump map APIs (diagnostic)", settings.apiProbe);
+        checkbox("settings.refresh_probe", "Experimental: force map object refresh", settings.refreshProbe);
         checkbox("settings.include_boss", "Include bosses", settings.includeBoss);
         checkbox("settings.avoid_mimics", "Skip mimics", settings.avoidMimics);
         c.ui->separator(c.ui->user);
@@ -950,6 +1045,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.7.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.8.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
