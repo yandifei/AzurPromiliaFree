@@ -218,8 +218,11 @@ Object* MainPlayer(Runtime& runtime) {
         return EntityData(runtime, runtime.Static<Object*>(field));
     if (auto* field = runtime.TryField(manager, "MainPlayer", kHandle, true))
         return EntityData(runtime, runtime.Static<Object*>(field));
-    return EntityData(runtime, runtime.Invoke(
-        runtime.Method(manager, "get_MainPlayer", kHandle, {}, true)));
+    for (const auto* name : {"get_ControllingEntity", "get_ControllingHeroEntity", "get_MainPlayer"}) {
+        if (const auto* method = runtime.TryMethod(manager, name, kHandle, {}, true))
+            if (auto* data = EntityData(runtime, runtime.Invoke(method))) return data;
+    }
+    return nullptr;
 }
 
 struct CooldownSnapshot {
@@ -302,7 +305,8 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
     auto* world = runtime.Invoke(runtime.Method(worldClass, "get_Instance",
         "Lens.Gameplay.Modules.Azur.AzurWorld", {}, true));
     if (world == nullptr) { error = "AzurWorld instance unavailable"; return false; }
-    const auto* getMapMgr = runtime.TryMethod(worldClass, "get_MapMgr", "@ref", {}, true);
+    const auto* getMapMgr = runtime.TryMethod(worldClass, "get_WorldMapMgr",
+        "Azur.Gameplay.World.WorldMapMgr", {}, true);
     auto* manager = getMapMgr ? runtime.Invoke(getMapMgr) : nullptr;
     if (manager == nullptr) { error = "MapManager unavailable"; return false; }
     auto* managerClass = api.v1.il2cpp_object_get_class(manager);
@@ -441,9 +445,16 @@ std::vector<std::string> ProbeApis(Runtime& runtime) {
     for (const auto* getterName : {"get_SpecialMonsterHudManager", "get_EnemyGroupMgr",
              "get_WorldUnitGroupManager"}) {
         try {
-            const auto* getter = runtime.TryMethod(worldClass, getterName, "@ref");
-            auto* object = getter ? runtime.Invoke(getter, world) : nullptr;
-            if (object == nullptr) continue;
+            Object* object = nullptr;
+            if (const auto* getter = runtime.TryMethod(worldClass, getterName, "@ref", {}, true))
+                object = runtime.Invoke(getter);
+            if (object == nullptr)
+                if (const auto* getter = runtime.TryMethod(worldClass, getterName, "@ref"))
+                    object = runtime.Invoke(getter, world);
+            if (object == nullptr) {
+                lines.push_back(std::string("probe ") + getterName + " unavailable");
+                continue;
+            }
             std::string line = std::string("probe ") + getterName + "(" +
                 runtime.TypeName(object) + "):";
             void* iterator{};
@@ -628,7 +639,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     if (auto* scene = runtime.Invoke(getScene)) {
                         if (auto* map = runtime.Ref(scene, "map",
                                 "Azur.Gameplay.World.Service.Map.MapService")) {
-                            if (auto* server = runtime.Ref(map, "server",
+                            if (auto* server = runtime.Ref(map, "m_Server",
                                     "Azur.Gameplay.World.Service.Map.ServerMap")) {
                                 runtime.Invoke(runtime.Method(
                                     runtime.Api().v1.il2cpp_object_get_class(server),
@@ -1045,6 +1056,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.8.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.9.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
