@@ -716,7 +716,9 @@ struct Context {
     std::string auraError;
     bool probed{};
     bool respawnRan{};
+    bool respawnLocked{};
     int lastSpecialCount{-1};
+    Clock::time_point nextMapScan{};
     Clock::time_point nextScan{}, nextCapture{}, nextCaptureLog{}, nextRefreshProbe{}, nextHudProbe{};
     std::string lastError;
 };
@@ -776,7 +778,8 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             return Ok();
         }
         if (now < c.nextScan) return Ok();
-        if (settings.mapScan != 0) {
+        if (settings.mapScan != 0 && now >= c.nextMapScan) {
+            c.nextMapScan = now + std::chrono::seconds(3);
             std::vector<MapSpecial> specials;
             std::string error;
             try {
@@ -808,7 +811,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             } catch (...) {}
         }
         if (settings.refreshProbe == 0) c.respawnRan = false;
-        if (settings.refreshProbe != 0 && !c.respawnRan) {
+        if (settings.refreshProbe != 0 && !c.respawnRan && !c.respawnLocked) {
             c.respawnRan = true;
             try {
                 const auto before = MonsterCount(runtime);
@@ -853,12 +856,17 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                         c.text.Format("log.respawn_probe",
                             "Respawn probe one-shot {0}: monsters {1} -> {2}", args));
+                    if (before >= 0 && after > before + 40) {
+                        c.respawnLocked = true;
+                        ReportError(c,
+                            "respawn probe: monster growth too high, experiment locked");
+                    }
                 }
             } catch (const std::exception& e) { ReportError(c, e.what()); }
             catch (...) { ReportError(c, "respawn probe failed"); }
         }
         if (settings.hudProbe != 0 && now >= c.nextHudProbe) {
-            c.nextHudProbe = now + std::chrono::seconds(15);
+            c.nextHudProbe = now + std::chrono::seconds(30);
             try {
                 auto* mapMgr = MapManager(runtime);
                 if (mapMgr == nullptr) {
@@ -943,6 +951,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         options.radius = 200.f;
         options.targets = 4096; // no per-pass target cap
         options.maxHits = 256;  // per-target safety cap; the loop runs until dead
+        options.hitBudget = 600; // per-pass safety cap on game-thread invocations
         const auto keepHpPercent = std::clamp(
             static_cast<std::int32_t>(std::lround(settings.keepPercent * 100.f)), 1, 10000);
         options.avoidMimics = settings.avoidMimics != 0;
@@ -962,6 +971,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         std::vector<Marker> markers;
         if (settings.keepRare != 0) {
             options.maxHits = 256;
+            options.hitBudget = 200;
             options.includeShiny = true;
             options.includeColorful = true;
             options.keepHp = true;
@@ -1344,6 +1354,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.6.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.8.4"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
