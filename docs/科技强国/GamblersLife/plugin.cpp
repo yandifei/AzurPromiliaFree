@@ -50,13 +50,16 @@ constexpr auto kAuraContract = "research.gamblers-life.aura.v1";
 struct Settings {
     int enabled{1}, captureNoCooldown{1}, keepRare{1}, includeBoss{}, avoidMimics{1}, mapScan{1};
     int apiProbe{}, refreshProbe{}, hudProbe{};
+    int hudRangeOn{1};
+    float hudRange{2000.f};
     float interval{1.f};
     // HP floor kept on protected targets, in percent of their maximum HP.
     float keepPercent{1.f};
     bool operator==(const Settings&) const = default;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings, enabled, captureNoCooldown, keepRare,
-    includeBoss, avoidMimics, mapScan, apiProbe, refreshProbe, hudProbe, interval, keepPercent)
+    includeBoss, avoidMimics, mapScan, apiProbe, refreshProbe, hudProbe, hudRangeOn, hudRange,
+    interval, keepPercent)
 
 Json Toggle() { return {{"type", "integer"}, {"minimum", 0}, {"maximum", 1}}; }
 Json Number(double minimum, double maximum) {
@@ -76,6 +79,8 @@ Json Schema() {
         {"apiProbe", Toggle()},
         {"refreshProbe", Toggle()},
         {"hudProbe", Toggle()},
+        {"hudRangeOn", Toggle()},
+        {"hudRange", Number(100, 5000)},
         {"interval", Number(0.2, 5)},
         {"keepPercent", Number(0.1, 50)}};
     Json required = Json::array();
@@ -90,7 +95,8 @@ bool Valid(const Settings& s) {
         (s.keepRare == 0 || s.keepRare == 1) && (s.includeBoss == 0 || s.includeBoss == 1) &&
         (s.avoidMimics == 0 || s.avoidMimics == 1) && (s.mapScan == 0 || s.mapScan == 1) &&
         (s.apiProbe == 0 || s.apiProbe == 1) && (s.refreshProbe == 0 || s.refreshProbe == 1) &&
-        (s.hudProbe == 0 || s.hudProbe == 1) &&
+        (s.hudProbe == 0 || s.hudProbe == 1) && (s.hudRangeOn == 0 || s.hudRangeOn == 1) &&
+        std::isfinite(s.hudRange) && s.hudRange >= 100 && s.hudRange <= 5000 &&
         std::isfinite(s.interval) && s.interval >= 0.2f && s.interval <= 5 &&
         std::isfinite(s.keepPercent) && s.keepPercent >= 0.1f && s.keepPercent <= 50.f;
 }
@@ -751,6 +757,9 @@ struct Context {
     bool respawnRan{};
     bool respawnLocked{};
     int lastSpecialCount{-1};
+    bool hudRangeApplied{};
+    float hudOuterOriginal{};
+    float hudHudOriginal{};
     Clock::time_point nextMapScan{};
     Clock::time_point nextScan{}, nextCapture{}, nextCaptureLog{}, nextRefreshProbe{}, nextHudProbe{};
     Clock::time_point nextStatsLog{};
@@ -770,6 +779,53 @@ void ReportError(Context& c, const std::string& error) {
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
             c.text.Format("log.error", "Gambler's Life failed: {0}", args));
     }
+}
+
+// Same technique the known working "Special Kibo Markers" plugin uses: the
+// native special-monster HUD culls by these squared distances, so raising them
+// makes the game render its own blue Kibo icons from far away. No fabrication.
+void ApplyHudRange(Runtime& runtime, Context& c) {
+    auto* hud = HudManager(runtime);
+    if (hud == nullptr) return;
+    auto* klass = runtime.Api().v1.il2cpp_object_get_class(hud);
+    const auto meters = std::clamp(c.settings.hudRange, 100.f, 5000.f);
+    const float squared = meters * meters;
+    bool any = false;
+    if (runtime.TryField(klass, "m_MainScreenOuterDistanceSqr", "System.Single")) {
+        c.hudOuterOriginal =
+            runtime.Read<float>(hud, "m_MainScreenOuterDistanceSqr", "System.Single");
+        runtime.Set<float>(hud, "m_MainScreenOuterDistanceSqr", "System.Single", squared);
+        any = true;
+    }
+    if (runtime.TryField(klass, "m_MainScreenHudDistanceSqr", "System.Single")) {
+        c.hudHudOriginal =
+            runtime.Read<float>(hud, "m_MainScreenHudDistanceSqr", "System.Single");
+        runtime.Set<float>(hud, "m_MainScreenHudDistanceSqr", "System.Single", squared);
+        any = true;
+    }
+    if (any) {
+        c.hudRangeApplied = true;
+        const std::string metersText = std::to_string(static_cast<int>(meters));
+        const std::string_view args[]{metersText};
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            c.text.Format("log.hud_range", "HUD range: {0} m", args));
+    }
+}
+
+void RestoreHudRange(Runtime& runtime, Context& c) {
+    if (!c.hudRangeApplied) return;
+    auto* hud = HudManager(runtime);
+    if (hud == nullptr) return;
+    auto* klass = runtime.Api().v1.il2cpp_object_get_class(hud);
+    try {
+        if (runtime.TryField(klass, "m_MainScreenOuterDistanceSqr", "System.Single"))
+            runtime.Set<float>(hud, "m_MainScreenOuterDistanceSqr", "System.Single",
+                c.hudOuterOriginal);
+        if (runtime.TryField(klass, "m_MainScreenHudDistanceSqr", "System.Single"))
+            runtime.Set<float>(hud, "m_MainScreenHudDistanceSqr", "System.Single",
+                c.hudHudOriginal);
+    } catch (...) {}
+    c.hudRangeApplied = false;
 }
 
 CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noexcept {
@@ -810,6 +866,11 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             c.markers.clear();
             c.mapSpecials.clear();
             return Ok();
+        }
+        if (settings.hudRangeOn != 0) {
+            if (!c.hudRangeApplied) ApplyHudRange(runtime, c);
+        } else if (c.hudRangeApplied) {
+            RestoreHudRange(runtime, c);
         }
         if (now < c.nextScan) return Ok();
         if (settings.mapScan != 0) {
@@ -1074,6 +1135,10 @@ CabbirdStatusV1 CABBIRD_CALL CleanupTick(void* raw, const CabbirdIl2CppApiV2* ap
     auto& c = *static_cast<Context*>(raw);
     try {
         if (api != nullptr) {
+            try {
+                Runtime runtime(*api, &c.cache);
+                RestoreHudRange(runtime, c);
+            } catch (...) {}
             try { c.aura.Stop(*api); }
             catch (const std::exception& e) { ReportError(c, e.what()); }
             catch (...) { ReportError(c, "aura cleanup failed"); }
@@ -1215,6 +1280,10 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         checkbox("settings.api_probe", "Experimental: dump map APIs (diagnostic)", settings.apiProbe);
         checkbox("settings.refresh_probe", "Experimental: force map object refresh", settings.refreshProbe);
         checkbox("settings.hud_probe", "Experimental: HUD marker test", settings.hudProbe);
+        checkbox("settings.hud_range_on", "Beyond view: native HUD range", settings.hudRangeOn);
+        c.ui->slider_float(c.ui->user,
+            StringView(c.text.Text("settings.hud_range", "HUD range (m)")),
+            &settings.hudRange, 100.f, 5000.f);
         checkbox("settings.include_boss", "Include bosses", settings.includeBoss);
         checkbox("settings.avoid_mimics", "Skip mimics", settings.avoidMimics);
         c.ui->separator(c.ui->user);
@@ -1394,6 +1463,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.8.6"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.9.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }

@@ -1,6 +1,6 @@
 # 赌狗的命（Gambler's Life）
 
-Cabbird 独立插件 1.8.6，插件 ID `research.gamblers-life`。
+Cabbird 独立插件 1.9.0，插件 ID `research.gamblers-life`。
 
 ## 版本校正
 
@@ -23,7 +23,7 @@ Cabbird 独立插件 1.8.6，插件 ID `research.gamblers-life`。
 | 2.4.0 | 1.8.1 | 修复 |
 | 2.5.0 | 1.8.2 | 修复 |
 | 2.6.0 | 1.8.3 | 修复 |
-| 当前 | 1.8.5 | 修复（恢复扫描/HUD 周期） |
+| 当前 | 1.9.0 | 功能（原生 HUD 距离扩展） |
 
 ## 版本规则
 
