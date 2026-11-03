@@ -700,8 +700,12 @@ bool ScanMapObjects(Runtime& runtime, std::vector<MapSpecial>& out, std::string&
     auto* world = AzurWorldInstance(runtime);
     auto* map = SceneMapService(runtime);
     auto* mapMgr = MapManager(runtime);
-    if (map == nullptr || mapMgr == nullptr) {
-        error = "map object scan unavailable";
+    if (map == nullptr) {
+        error = "map obj scan: MapService null";
+        return false;
+    }
+    if (mapMgr == nullptr) {
+        error = "map obj scan: WorldMapMgr null";
         return false;
     }
     std::int32_t mapId = WorldId(runtime, world);
@@ -755,7 +759,10 @@ bool ScanMapObjects(Runtime& runtime, std::vector<MapSpecial>& out, std::string&
             } catch (...) {}
         }
     }
-    if (out.empty()) { error = "no map objects"; return false; }
+    if (out.empty()) {
+        error = "map obj scan: no objects (mapId=" + std::to_string(mapId) + ")";
+        return false;
+    }
     return true;
 }
 
@@ -996,6 +1003,8 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     const std::string_view args[]{countText};
                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                         c.text.Format("log.object_scan", "Object scan: {0} groups", args));
+                } else if (!objectError.empty()) {
+                    ReportError(c, "object scan: " + objectError);
                 }
             }
         }
@@ -1162,6 +1171,8 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         }
         auto killed = c.aura.Pass(*api, options);
         std::uint64_t killedCount = killed.kills;
+        std::uint64_t passHits = killed.hits;
+        std::uint64_t passSeen = killed.sightings.size();
         c.kills.fetch_add(killed.kills, std::memory_order_relaxed);
         if (!killed.error.empty()) ReportError(c, killed.error);
         std::uint64_t weakenedCount{};
@@ -1177,6 +1188,8 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             options.speciesKeepPercent = keepHpPercent;
             auto rare = c.aura.Pass(*api, options);
             weakenedCount = rare.weakened;
+            passHits += rare.hits;
+            passSeen += rare.sightings.size();
             c.weakened.fetch_add(rare.weakened, std::memory_order_relaxed);
             c.rareFound.fetch_add(rare.rareFound, std::memory_order_relaxed);
             c.rareLost.fetch_add(rare.rareLost, std::memory_order_relaxed);
@@ -1222,10 +1235,14 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             const std::string killedText = std::to_string(killedCount);
             const std::string weakenedText = std::to_string(weakenedCount);
             const std::string monstersText = std::to_string(MonsterCount(runtime));
-            const std::string_view args[]{killedText, weakenedText, monstersText};
+            const std::string hitsText = std::to_string(passHits);
+            const std::string seenText = std::to_string(passSeen);
+            const std::string_view args[]{killedText, weakenedText, monstersText, hitsText,
+                seenText};
             Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                 c.text.Format("log.pass_stats",
-                    "Pass stats: killed {0}, weakened {1}, monsters {2}", args));
+                    "Pass stats: killed {0}, weakened {1}, monsters {2}, hits {3}, seen {4}",
+                    args));
         }
         return Ok();
     } catch (const std::exception& e) {
@@ -1569,6 +1586,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.10.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.10.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
