@@ -49,7 +49,7 @@ constexpr auto kAuraContract = "research.gamblers-life.aura.v1";
 
 struct Settings {
     int enabled{1}, captureNoCooldown{1}, keepRare{1}, includeBoss{}, avoidMimics{1}, mapScan{1};
-    int apiProbe{}, refreshProbe{}, hudProbe{};
+    int apiProbe{}, refreshProbe{}, hudProbe{}, syncProbe{};
     int hudRangeOn{};
     float hudRange{2000.f};
     float interval{1.f};
@@ -58,8 +58,8 @@ struct Settings {
     bool operator==(const Settings&) const = default;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings, enabled, captureNoCooldown, keepRare,
-    includeBoss, avoidMimics, mapScan, apiProbe, refreshProbe, hudProbe, hudRangeOn, hudRange,
-    interval, keepPercent)
+    includeBoss, avoidMimics, mapScan, apiProbe, refreshProbe, hudProbe, syncProbe, hudRangeOn,
+    hudRange, interval, keepPercent)
 
 Json Toggle() { return {{"type", "integer"}, {"minimum", 0}, {"maximum", 1}}; }
 Json Number(double minimum, double maximum) {
@@ -79,6 +79,7 @@ Json Schema() {
         {"apiProbe", Toggle()},
         {"refreshProbe", Toggle()},
         {"hudProbe", Toggle()},
+        {"syncProbe", Toggle()},
         {"hudRangeOn", Toggle()},
         {"hudRange", Number(100, 5000)},
         {"interval", Number(0.2, 5)},
@@ -95,7 +96,8 @@ bool Valid(const Settings& s) {
         (s.keepRare == 0 || s.keepRare == 1) && (s.includeBoss == 0 || s.includeBoss == 1) &&
         (s.avoidMimics == 0 || s.avoidMimics == 1) && (s.mapScan == 0 || s.mapScan == 1) &&
         (s.apiProbe == 0 || s.apiProbe == 1) && (s.refreshProbe == 0 || s.refreshProbe == 1) &&
-        (s.hudProbe == 0 || s.hudProbe == 1) && (s.hudRangeOn == 0 || s.hudRangeOn == 1) &&
+        (s.hudProbe == 0 || s.hudProbe == 1) && (s.syncProbe == 0 || s.syncProbe == 1) &&
+        (s.hudRangeOn == 0 || s.hudRangeOn == 1) &&
         std::isfinite(s.hudRange) && s.hudRange >= 100 && s.hudRange <= 5000 &&
         std::isfinite(s.interval) && s.interval >= 0.2f && s.interval <= 5 &&
         std::isfinite(s.keepPercent) && s.keepPercent >= 0.1f && s.keepPercent <= 50.f;
@@ -865,6 +867,8 @@ struct Context {
     bool probed{};
     bool respawnRan{};
     bool respawnLocked{};
+    bool syncRan{};
+    bool syncLocked{};
     int lastSpecialCount{-1};
     bool hudRangeApplied{};
     float hudOuterOriginal{};
@@ -1077,8 +1081,68 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             } catch (const std::exception& e) { ReportError(c, e.what()); }
             catch (...) { ReportError(c, "respawn probe failed"); }
         }
-        if (settings.hudProbe != 0 && now >= c.nextHudProbe) {
-            c.nextHudProbe = now + std::chrono::seconds(15);
+        if (settings.syncProbe == 0) c.syncRan = false;
+        if (settings.syncProbe != 0 && !c.syncRan && !c.syncLocked) {
+            c.syncRan = true;
+            try {
+                const auto before = MonsterCount(runtime);
+                int specialsBefore = 0;
+                {
+                    std::scoped_lock guard(c.markerLock);
+                    specialsBefore = static_cast<int>(c.mapSpecials.size());
+                }
+                auto* mapMgr = MapManager(runtime);
+                auto* map = SceneMapService(runtime);
+                auto* world = AzurWorldInstance(runtime);
+                std::int32_t mapId = WorldId(runtime, world);
+                std::string detail = "map=" + std::to_string(mapId);
+                if (mapMgr != nullptr) {
+                    runtime.Invoke(runtime.Method(
+                        runtime.Api().v1.il2cpp_object_get_class(mapMgr),
+                        "RefreshAllMapObjectState", "System.Void"), mapMgr);
+                    detail += " refresh-all";
+                }
+                if (map != nullptr) {
+                    auto* typeClass =
+                        runtime.Class("Lens.Gameplay.Modules.Azur.EWorldObjectType");
+                    for (const auto* name : {"FixedEnemies", "RandomEnemies"}) {
+                        auto* field = runtime.TryField(typeClass, name,
+                            "Lens.Gameplay.Modules.Azur.EWorldObjectType", true);
+                        if (field == nullptr) continue;
+                        auto type = runtime.Static<std::int32_t>(field);
+                        if (const auto* req = runtime.TryMethod(
+                                runtime.Api().v1.il2cpp_object_get_class(map),
+                                "RequestDynamicMapObjectIds", "System.Void",
+                                {"System.Int32", "Lens.Gameplay.Modules.Azur.EWorldObjectType",
+                                 "System.Action<System.Collections.Generic.List<System.Int32>>"})) {
+                            runtime.Invoke(req, map, {&mapId, &type, nullptr});
+                            detail += " ids";
+                        }
+                    }
+                }
+                const auto after = MonsterCount(runtime);
+                int specialsAfter = 0;
+                {
+                    std::scoped_lock guard(c.markerLock);
+                    specialsAfter = static_cast<int>(c.mapSpecials.size());
+                }
+                const std::string beforeText = std::to_string(before);
+                const std::string afterText = std::to_string(after);
+                const std::string specialsBeforeText = std::to_string(specialsBefore);
+                const std::string specialsAfterText = std::to_string(specialsAfter);
+                const std::string_view args[]{detail, beforeText, afterText,
+                    specialsBeforeText, specialsAfterText};
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    c.text.Format("log.sync_probe",
+                        "Map sync probe {0}: monsters {1}->{2}, specials {3}->{4}", args));
+                if (before >= 0 && after > before + 40) {
+                    c.syncLocked = true;
+                    ReportError(c, "map sync probe: monster growth too high, experiment locked");
+                }
+            } catch (const std::exception& e) { ReportError(c, e.what()); }
+            catch (...) { ReportError(c, "map sync probe failed"); }
+        }
+        if (settings.hudProbe != 0 && now >= c.nextHudProbe) {            c.nextHudProbe = now + std::chrono::seconds(15);
             try {
                 auto* mapMgr = MapManager(runtime);
                 if (mapMgr == nullptr) {
@@ -1422,6 +1486,7 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         checkbox("settings.api_probe", "Experimental: dump map APIs (diagnostic)", settings.apiProbe);
         checkbox("settings.refresh_probe", "Experimental: force map object refresh", settings.refreshProbe);
         checkbox("settings.hud_probe", "Experimental: HUD marker test", settings.hudProbe);
+        checkbox("settings.sync_probe", "Experimental: map data sync (one-shot)", settings.syncProbe);
         checkbox("settings.hud_range_on", "Beyond view: native HUD range", settings.hudRangeOn);
         c.ui->slider_float(c.ui->user,
             StringView(c.text.Text("settings.hud_range", "HUD range (m)")),
@@ -1605,6 +1670,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.11.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.12.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
