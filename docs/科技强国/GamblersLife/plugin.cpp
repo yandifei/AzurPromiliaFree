@@ -410,6 +410,10 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
             out.push_back(std::move(special));
         } catch (...) {}
     }
+    if (out.empty() && count > 0) {
+        error = "special entries filtered: raw=" + std::to_string(count);
+        return false;
+    }
     std::stable_sort(out.begin(), out.end(), [](const MapSpecial& a, const MapSpecial& b) {
         return a.distance < b.distance;
     });
@@ -1188,14 +1192,25 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                         attempt("B", 0, 500220, 1, mapIdU);
                         attempt("C", mapIdU, 500220, 1, 0);
                         std::int32_t markerId = 0;
+                        float markerX = 0, markerY = 0, markerZ = 0;
                         {
                             std::scoped_lock guard(c.markerLock);
-                            if (!c.markers.empty()) markerId = c.markers.front().id;
+                            if (!c.markers.empty()) {
+                                markerId = c.markers.front().id;
+                                markerX = static_cast<float>(c.markers.front().position[0]);
+                                markerY = static_cast<float>(c.markers.front().position[1]);
+                                markerZ = static_cast<float>(c.markers.front().position[2]);
+                            }
                         }
                         if (markerId > 0) {
+                            position = Vec3f{markerX, markerY, markerZ};
                             attempt("D", mapIdU, 500220, 1,
                                 static_cast<std::uint32_t>(markerId));
                             attempt("E", mapIdU, static_cast<std::uint32_t>(markerId), 500220, 1);
+                        } else {
+                            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                                c.text.Text("log.inject_bind",
+                                    "HUD inject: no loaded monster to bind"));
                         }
                     }
                     auto after = count();
@@ -1792,6 +1807,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.14.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.14.2"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
