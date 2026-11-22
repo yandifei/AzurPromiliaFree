@@ -140,7 +140,51 @@ setter/getter：`mapId`、`objId`、`specialType`、`expireTime`、`index`、`in
 | `EWorldEvent` | 由 `OnSpecialMonsterDataAdd` 使用 | HUD 事件 |
 | `WorldMapCmdType` | 由 `RefreshMapInfo` 使用 | 地图同步命令 |
 
-## 7. 使用注意
+## 7. 注入 / HUD 事件（1.15.0 探针）
+
+### 探针输出速查
+
+| 日志前缀 | 来源 | 内容 |
+| --- | --- | --- |
+| `probe <类>(<类型>):` | `ProbeApis` | 按关键字筛出的方法列表（`名字/参数数`） |
+| `sig <类>.<方法>(参数) -> 返回` | `ProbeSignatures` | 目标方法的完整签名 |
+| `varlist <方法>/<参数数>` | `ProbeInjectApi` | `Azur.Gameplay.Core.VarList` 的方法列表 |
+| `eworld <名称>=<值>` / `missing` | `ProbeInjectApi` | `EWorldEvent` 候选事件枚举值 |
+
+### HUD 添加回调
+
+```
+SpecialMonsterHudManager.OnSpecialMonsterDataAdd(EWorldEvent, VarList)
+```
+
+已确认：
+
+- `m_specialPets` 的插入/改位置不会触发 HUD 渲染
+- 真正添加需要这个事件；参数 `EWorldEvent` 的值与 `VarList` 的结构待探针确认
+
+### 候选事件名
+
+`SpecialMonsterDataAdd`、`SpecialMonsterAdd`、`AddSpecialMonster`、`SpecialMonsterUpdate`、
+`SpecialMonsterRemove`、`SpecialMonsterDataRemove`、`SpecialMonsterRefresh`
+（`ProbeInjectApi` 会逐个尝试，存在的输出枚举值，不存在的输出 `missing`）
+
+### 本地插入相关方法（已验证/待验证）
+
+| 方法 | 现状 |
+| --- | --- |
+| `MapStore.UpsertSpecialMonsterFromMail(uint,uint,uint,uint,Vector3)` | ✅ 能插入列表；C 顺序 `(mapId,petId,specialType,0,pos)` 有效 |
+| `MapStore.SetSpecialMonsterPos(WorldSpecialMonster, Vector3)` | ✅ 可调用，需条目有真实 `objId` 才会被超视距保留 |
+| `SpecialMonsterHudManager.TriggerHud() -> bool` | ✅ 返回 true，但不负责添加条目 |
+| `SpecialMonsterHudManager.OnSpecialMonsterDataAdd(EWorldEvent, VarList)` | 🧪 待探针后调用 |
+| `MapStore.SyncMarkInfosSpecial(CSWorldMapMark)` | 🧪 未使用 |
+
+### 条目过滤规则（`ScanMapSpecials`）
+
+- 读取 `objId`、`specialType`、`petId`
+- `objId=0` 的条目会在 `GetWorldMapCreatePos(0)` 失败后被丢弃
+- 列表有数据但全被过滤时日志：`special entries filtered: raw=N`
+
+## 8. 使用注意
 
 - 所有 IL2CPP 方法调用都需在游戏线程（`with_runtime_v2`）内执行。
 - `GetObjectsIdByType` 实测返回 null，暂不作为可靠数据源。
