@@ -411,9 +411,15 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
                                 "ToClientPos", "UnityEngine.Vector3",
                                 {"Protocal.Cs.Position"}, true)) {
                             try {
-                                position = runtime.Value<Vec3f>(
-                                    runtime.Invoke(toClient, nullptr, {pos}));
-                                havePosition = true;
+                                auto* boxed = runtime.Invoke(toClient, nullptr, {pos});
+                                if (boxed != nullptr) {
+                                    Vec3f converted{};
+                                    std::memcpy(&converted,
+                                        runtime.Payload(boxed, sizeof(Vec3f)),
+                                        sizeof(Vec3f));
+                                    position = converted;
+                                    havePosition = true;
+                                }
                             } catch (const std::exception& e) {
                                 ++posConvFail;
                                 if (convError.empty()) convError = e.what();
@@ -1997,6 +2003,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.18.3"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.18.4"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
