@@ -1013,6 +1013,7 @@ struct Context {
     bool injectRan{};
     bool injectWaitLogged{};
     bool injectPosLogged{};
+    bool demoDone{};
     int lastSpecialCount{-1};
     bool hudRangeApplied{};
     float hudOuterOriginal{};
@@ -1087,6 +1088,111 @@ void RestoreHudRange(Runtime& runtime, Context& c) {
     c.hudRangeApplied = false;
 }
 
+void EnsureDemoMarker(Runtime& runtime, Context& c, const float player[3]) {
+    auto* store = MapStoreObject(runtime);
+    auto* list = store ? runtime.Ref(store, "m_specialPets", "@ref") : nullptr;
+    if (list == nullptr && store != nullptr)
+        list = runtime.Ref(store, "m_specialPets_sunc", "@ref");
+    if (store == nullptr || list == nullptr) return;
+    auto* listClass = runtime.Api().v1.il2cpp_object_get_class(list);
+    const auto count = [&]() {
+        return runtime.Value<std::int32_t>(runtime.Invoke(
+            runtime.Method(listClass, "get_Count", "System.Int32"), list));
+    };
+    const auto* item = runtime.TryMethod(listClass, "get_Item", "@ref", {"System.Int32"});
+    const auto* removeAt = runtime.TryMethod(listClass, "RemoveAt", "System.Void",
+        {"System.Int32"});
+    const auto* toClient = runtime.TryMethod("ProtoHelper", "ToClientPos",
+        "UnityEngine.Vector3", {"Protocal.Cs.Position"}, true);
+    // Drop stale test entries near the world origin (objId=0).
+    for (std::int32_t index = count() - 1; index >= 0; --index) {
+        auto* entry = item ? runtime.Invoke(item, list, {&index}) : nullptr;
+        if (entry == nullptr) continue;
+        auto* entryClass = runtime.Api().v1.il2cpp_object_get_class(entry);
+        const auto* getObj = runtime.TryMethod(entryClass, "get_objId", "@value");
+        if (getObj == nullptr) continue;
+        const auto objectId = runtime.Value<std::int32_t>(runtime.Invoke(getObj, entry));
+        if (objectId > 0) continue;
+        bool nearOrigin = true;
+        if (const auto* getPos = runtime.TryMethod(entryClass, "get_pos",
+                "Protocal.Cs.Position")) {
+            auto* position = runtime.Invoke(getPos, entry);
+            if (position != nullptr && toClient != nullptr) {
+                auto* boxed = runtime.Invoke(toClient, nullptr, {position});
+                if (boxed != nullptr) {
+                    Vec3f converted{};
+                    std::memcpy(&converted, runtime.Payload(boxed, sizeof(Vec3f)),
+                        sizeof(Vec3f));
+                    nearOrigin = std::fabs(converted.x) + std::fabs(converted.y) +
+                        std::fabs(converted.z) < 100.f;
+                }
+            }
+        }
+        if (nearOrigin && removeAt != nullptr) runtime.Invoke(removeAt, list, {&index});
+    }
+    const auto before = count();
+    auto* entry = runtime.New("Protocal.Cs.WorldSpecialMonster");
+    auto* entryClass = runtime.Api().v1.il2cpp_object_get_class(entry);
+    const auto setInt = [&](const char* name, std::int32_t value) {
+        if (const auto* method = runtime.TryMethod(entryClass, name, "System.Void",
+                {"System.Int32"}))
+            runtime.Invoke(method, entry, {&value});
+    };
+    const auto mapId = WorldId(runtime, AzurWorldInstance(runtime));
+    setInt("set_mapId", mapId);
+    setInt("set_petId", 500220);
+    setInt("set_specialType", 1);
+    setInt("set_objId", 0);
+    setInt("set_groupId", 0);
+    setInt("set_index", 0);
+    Vec3f position{player[0] + 5.f, player[1] + 1.f, player[2]};
+    if (const auto* toServer = runtime.TryMethod("ProtoHelper", "ToServerPos",
+            "Protocal.Cs.Position", {"UnityEngine.Vector3"}, true)) {
+        if (auto* serverPos = runtime.Invoke(toServer, nullptr, {&position})) {
+            if (const auto* setPosField = runtime.TryMethod(entryClass, "set_pos",
+                    "System.Void", {"Protocal.Cs.Position"}))
+                runtime.Invoke(setPosField, entry, {serverPos});
+        }
+    }
+    if (const auto* add = runtime.TryMethod(listClass, "Add", "System.Void",
+            {"Protocal.Cs.WorldSpecialMonster"}))
+        runtime.Invoke(add, list, {entry});
+    if (const auto* setPos = runtime.TryMethod(runtime.Api().v1.il2cpp_object_get_class(store),
+            "SetSpecialMonsterPos", "System.Void",
+            {"Protocal.Cs.WorldSpecialMonster", "UnityEngine.Vector3"}))
+        runtime.Invoke(setPos, store, {entry, &position});
+    if (auto* hud = HudManager(runtime)) {
+        std::int32_t event = 0;
+        try {
+            event = runtime.Enum("Azur.Gameplay.GameEvent.EWorldEvent",
+                "OnSpecialMonsterDataAdd");
+        } catch (...) {}
+        auto* payload = runtime.New("Azur.Gameplay.Core.VarList");
+        if (const auto* addObject = runtime.TryMethod(
+                runtime.Api().v1.il2cpp_object_get_class(payload), "AddObject",
+                "System.Void", {"System.Object"}))
+            runtime.Invoke(addObject, payload, {entry});
+        if (const auto* handler = runtime.TryMethod(
+                runtime.Api().v1.il2cpp_object_get_class(hud), "OnSpecialMonsterDataAdd",
+                "System.Void",
+                {"Azur.Gameplay.GameEvent.EWorldEvent", "Azur.Gameplay.Core.VarList"}))
+            runtime.Invoke(handler, hud, {&event, payload});
+        if (const auto* trigger = runtime.TryMethod(
+                runtime.Api().v1.il2cpp_object_get_class(hud), "TriggerHud",
+                "System.Boolean"))
+            runtime.Invoke(trigger, hud);
+    }
+    const std::string beforeText = std::to_string(before);
+    const std::string afterText = std::to_string(count());
+    const std::string xText = std::to_string(static_cast<int>(position.x));
+    const std::string yText = std::to_string(static_cast<int>(position.y));
+    const std::string zText = std::to_string(static_cast<int>(position.z));
+    const std::string_view args[]{beforeText, afterText, xText, yText, zText};
+    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+        c.text.Format("log.demo_marker",
+            "Demo marker at ({2},{3},{4}): entries {0}->{1}", args));
+}
+
 CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noexcept {
     auto& c = *static_cast<Context*>(raw);
     try {
@@ -1138,6 +1244,15 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             if (!c.hudRangeApplied) ApplyHudRange(runtime, c);
         } else if (c.hudRangeApplied) {
             RestoreHudRange(runtime, c);
+        }
+        if (settings.mapScan != 0 && !c.demoDone) {
+            float demoPlayer[3]{};
+            if (PlayerPosition(runtime, demoPlayer) &&
+                (std::fabs(demoPlayer[0]) + std::fabs(demoPlayer[1]) +
+                 std::fabs(demoPlayer[2]) > 1.f)) {
+                c.demoDone = true;
+                EnsureDemoMarker(runtime, c, demoPlayer);
+            }
         }
         if (now < c.nextScan) return Ok();
         if (settings.mapScan != 0) {
@@ -2064,6 +2179,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.19.3"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.19.4"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }

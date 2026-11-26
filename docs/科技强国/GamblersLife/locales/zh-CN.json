@@ -35,6 +35,7 @@
     "log.hud_stage": "HUD 实验：{0}",
     "log.map_scan": "超视距：{0} 条特殊奇波（来源 {1}）",
     "log.marker_sample": "标记坐标：{0}",
+    "log.demo_marker": "演示标记 ({2},{3},{4})：条目 {0}->{1}",
     "log.draw_specials": "绘制诊断：{0} 条，首条=({1},{2},{3})",
     "log.draw_camera": "绘制诊断：相机不可用",
     "log.draw_unavailable": "绘制诊断：绘制接口不可用",
