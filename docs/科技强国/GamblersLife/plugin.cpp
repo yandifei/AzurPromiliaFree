@@ -681,6 +681,109 @@ std::int32_t SpecialEntryCount(Runtime& runtime, Object* store) {
         list));
 }
 
+std::string SpecialTypeLabel(std::int32_t specialType) {
+    switch (specialType) {
+        case 1: return "异色";
+        case 2: return "闪光";
+        case 3: return "闪光异色";
+        case 4: return "星彩";
+        case 5: return "闪光星彩";
+        default: return "奇波";
+    }
+}
+
+// Fallback when MapStore.m_specialPets is empty: read the server's own object
+// data (ObjectServerData._syncData.SpecialType) for every enemy-group object of
+// the current map, and ask the server for missing object info.
+bool ScanServerSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string& error) {
+    out.clear();
+    auto* map = SceneMapService(runtime);
+    if (map == nullptr) { error = "MapService unavailable"; return false; }
+    auto* mapMgr = MapManager(runtime);
+    auto* server = ServerMapOf(runtime, map);
+    auto* world = AzurWorldInstance(runtime);
+    std::int32_t mapId = WorldId(runtime, world);
+    auto* typeClass = runtime.Class("Lens.Gameplay.Modules.Azur.EWorldObjectType");
+    constexpr auto kType = "Lens.Gameplay.Modules.Azur.EWorldObjectType";
+    auto* mapClass = runtime.Api().v1.il2cpp_object_get_class(map);
+    const auto* getServerData = runtime.TryMethod(mapClass, "GetServerData",
+        "Azur.Gameplay.World.Service.Map.ObjectServerData", {"System.Int32"});
+    if (getServerData == nullptr) { error = "MapService.GetServerData unavailable"; return false; }
+    const auto* createPos = mapMgr ? runtime.TryMethod(
+        runtime.Api().v1.il2cpp_object_get_class(mapMgr), "GetWorldMapCreatePos",
+        "System.Boolean", {"System.Int32", "UnityEngine.Vector3&"}) : nullptr;
+    const auto* requestInfo = server ? runtime.TryMethod(
+        runtime.Api().v1.il2cpp_object_get_class(server), "RequestObjectInfoIfNeeded",
+        "System.Void", {"System.Int32"}) : nullptr;
+    float origin[3]{};
+    const bool hasOrigin = PlayerPosition(runtime, origin);
+    int requested{};
+    for (const auto* name : {"FixedEnemies", "RandomEnemies"}) {
+        auto* field = runtime.TryField(typeClass, name, kType, true);
+        if (field == nullptr) continue;
+        auto type = runtime.Static<std::int32_t>(field);
+        auto* list = runtime.Invoke(runtime.Method(mapClass, "GetObjectsIdByType",
+            "System.Collections.Generic.List<System.Int32>", {"System.Int32", kType}),
+            map, {&mapId, &type});
+        if (list == nullptr) continue;
+        auto* listClass = runtime.Api().v1.il2cpp_object_get_class(list);
+        const auto count = runtime.Value<std::int32_t>(runtime.Invoke(
+            runtime.Method(listClass, "get_Count", "System.Int32"), list));
+        const auto* item = runtime.TryMethod(listClass, "get_Item", "System.Int32", {"System.Int32"});
+        if (item == nullptr) continue;
+        const int limit = count < 256 ? count : 256;
+        for (int index = 0; index < limit; ++index) {
+            try {
+                std::int32_t objectId = runtime.Value<std::int32_t>(
+                    runtime.Invoke(item, list, {&index}));
+                if (objectId <= 0) continue;
+                auto* serverData = runtime.Invoke(getServerData, map, {&objectId});
+                if (serverData == nullptr) {
+                    if (requestInfo != nullptr && requested < 32) {
+                        ++requested;
+                        try { runtime.Invoke(requestInfo, server, {&objectId}); } catch (...) {}
+                    }
+                    continue;
+                }
+                auto* sync = runtime.Ref(serverData, "_syncData",
+                    "Azur.Gameplay.World.Service.Map.SyncData");
+                if (sync == nullptr) continue;
+                const auto* special = runtime.TryMethod(
+                    runtime.Api().v1.il2cpp_object_get_class(sync), "get_SpecialType",
+                    "System.Int32");
+                if (special == nullptr) continue;
+                const auto specialType = runtime.Value<std::int32_t>(
+                    runtime.Invoke(special, sync));
+                if (specialType <= 0) continue;
+                MapSpecial entry;
+                entry.specialType = specialType;
+                entry.label = SpecialTypeLabel(specialType);
+                Vec3f position{};
+                if (createPos != nullptr) {
+                    std::int32_t id = objectId;
+                    if (!runtime.Value<bool>(runtime.Invoke(createPos, mapMgr, {&id, &position})))
+                        continue;
+                    entry.position[0] = position.x;
+                    entry.position[1] = position.y;
+                    entry.position[2] = position.z;
+                    if (hasOrigin) {
+                        const double dx = position.x - origin[0];
+                        const double dy = position.y - origin[1];
+                        const double dz = position.z - origin[2];
+                        entry.distance = static_cast<float>(std::sqrt(dx * dx + dy * dy + dz * dz));
+                    }
+                }
+                out.push_back(std::move(entry));
+            } catch (...) {}
+        }
+    }
+    if (out.empty()) { error = "no server special groups"; return false; }
+    std::stable_sort(out.begin(), out.end(), [](const MapSpecial& a, const MapSpecial& b) {
+        return a.distance < b.distance;
+    });
+    return true;
+}
+
 struct Marker {
     std::int32_t id{};
     std::string name;
@@ -779,21 +882,33 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         if (settings.mapScan != 0) {
             std::vector<MapSpecial> specials;
             std::string error;
+            std::string source = "mapstore";
             try {
-                if (ScanMapSpecials(runtime, specials, error)) {
+                bool ok = ScanMapSpecials(runtime, specials, error) && !specials.empty();
+                if (!ok) {
+                    std::vector<MapSpecial> fallback;
+                    std::string fallbackError;
+                    if (ScanServerSpecials(runtime, fallback, fallbackError) && !fallback.empty()) {
+                        specials = std::move(fallback);
+                        source = "server";
+                        ok = true;
+                    } else if (!fallbackError.empty()) {
+                        error = fallbackError;
+                    }
+                }
+                {
                     std::scoped_lock guard(c.markerLock);
                     c.mapSpecials = std::move(specials);
-                    const int count = static_cast<int>(c.mapSpecials.size());
-                    if (count != c.lastSpecialCount) {
-                        c.lastSpecialCount = count;
-                        const std::string countText = std::to_string(count);
-                        const std::string_view args[]{countText};
-                        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                            c.text.Format("log.map_scan", "Beyond-view: {0} special pets", args));
-                    }
-                } else if (!error.empty()) {
-                    ReportError(c, error);
                 }
+                const int count = static_cast<int>(c.mapSpecials.size());
+                if (count != c.lastSpecialCount) {
+                    c.lastSpecialCount = count;
+                    const std::string_view args[]{std::to_string(count), source};
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        c.text.Format("log.map_scan_source",
+                            "Beyond-view: {0} special pets ({1})", args));
+                }
+                if (!ok && !error.empty()) ReportError(c, error);
             } catch (const std::exception& e) { ReportError(c, e.what()); }
             catch (...) { ReportError(c, "map special scan failed"); }
         } else {
@@ -1344,6 +1459,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.6.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.7.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
