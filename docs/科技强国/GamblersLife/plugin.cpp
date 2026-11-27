@@ -820,6 +820,12 @@ void ProjectSpecialPositions(Runtime& runtime, std::vector<MapSpecial>& specials
     } catch (...) {}
 }
 
+struct OverlayMark {
+    float x{}, y{};
+    std::uint32_t color{};
+    char text[96]{};
+};
+
 struct Marker {
     std::int32_t id{};
     std::string name;
@@ -839,7 +845,14 @@ struct Context {
     const CabbirdGameLifecycleServiceV1* lifecycle{};
     const CabbirdUnityEntitiesServiceV1* entities{};
     const CabbirdUnityPlayerTeleportServiceV1* teleport{};
-    CabbirdGenerationHandleV1 window{}, cleanup{};
+    const CabbirdUnityOverlayServiceV1* overlay{};
+    CabbirdGenerationHandleV1 window{}, cleanup{}, overlayHandle{};
+    bool overlayActive{};
+    std::mutex overlayLock;
+    OverlayMark overlayMarks[16]{};
+    int overlayCount{};
+    float overlayScreenW{};
+    float overlayScreenH{};
     std::mutex lock;
     Settings settings;
     std::atomic_bool running{};
@@ -940,6 +953,23 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                 float screenWidth{};
                 float screenHeight{};
                 ProjectSpecialPositions(runtime, specials, screenWidth, screenHeight);
+                {
+                    std::scoped_lock guard(c.overlayLock);
+                    c.overlayScreenW = screenWidth;
+                    c.overlayScreenH = screenHeight;
+                    c.overlayCount = 0;
+                    for (const auto& special : specials) {
+                        if (!special.hasScreen || c.overlayCount >= 16) continue;
+                        auto& mark = c.overlayMarks[c.overlayCount++];
+                        mark.x = special.screen[0];
+                        mark.y = special.screen[1];
+                        mark.color = special.specialType > 0
+                            ? CABBIRD_RGBA_V1(255, 120, 40, 255)
+                            : CABBIRD_RGBA_V1(120, 200, 255, 255);
+                        std::snprintf(mark.text, sizeof(mark.text), "%s %.0fm",
+                            special.label.c_str(), special.distance);
+                    }
+                }
                 {
                     std::scoped_lock guard(c.markerLock);
                     c.mapSpecials = std::move(specials);
@@ -1287,7 +1317,7 @@ void DrawSpecialsWorld(Context& c, const CabbirdUiServiceV1* ui) {
     const bool overlayOk = ui->overlay_line != nullptr && ui->overlay_text != nullptr &&
         ui->overlay_measure_text != nullptr && viewportWidth > 0.f && viewportHeight > 0.f;
     int overlayDrawn = 0;
-    if (overlayOk && c.screenWidth > 0.f && c.screenHeight > 0.f) {
+    if (overlayOk && !c.overlayActive && c.screenWidth > 0.f && c.screenHeight > 0.f) {
         const float scaleX = viewportWidth / c.screenWidth;
         const float scaleY = viewportHeight / c.screenHeight;
         for (const auto& special : specials) {
@@ -1484,6 +1514,48 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
     } catch (...) {}
 }
 
+void CABBIRD_CALL OverlayDraw(void* user, const CabbirdUnityOverlayFrameV1* frame) noexcept {
+    auto* c = static_cast<Context*>(user);
+    if (c == nullptr || frame == nullptr || frame->draw_line == nullptr ||
+        frame->draw_text == nullptr)
+        return;
+    try {
+        std::unique_lock<std::mutex> guard(c->overlayLock, std::try_to_lock);
+        if (!guard.owns_lock()) return;
+        const float viewportWidth = static_cast<float>(frame->viewport_width);
+        const float viewportHeight = static_cast<float>(frame->viewport_height);
+        if (viewportWidth <= 0.f || viewportHeight <= 0.f ||
+            c->overlayScreenW <= 0.f || c->overlayScreenH <= 0.f)
+            return;
+        const float scaleX = viewportWidth / c->overlayScreenW;
+        const float scaleY = viewportHeight / c->overlayScreenH;
+        for (int index = 0; index < c->overlayCount; ++index) {
+            const auto& mark = c->overlayMarks[index];
+            const float x = mark.x * scaleX;
+            const float y = mark.y * scaleY;
+            if (x < -80.f || y < -80.f || x > viewportWidth + 80.f || y > viewportHeight + 80.f)
+                continue;
+            const float halfWidth = 22.f;
+            const float halfHeight = 26.f;
+            frame->draw_line(frame->user, x - halfWidth, y - halfHeight, x + halfWidth,
+                y - halfHeight, mark.color, 1.5f);
+            frame->draw_line(frame->user, x + halfWidth, y - halfHeight, x + halfWidth,
+                y + halfHeight, mark.color, 1.5f);
+            frame->draw_line(frame->user, x + halfWidth, y + halfHeight, x - halfWidth,
+                y + halfHeight, mark.color, 1.5f);
+            frame->draw_line(frame->user, x - halfWidth, y + halfHeight, x - halfWidth,
+                y - halfHeight, mark.color, 1.5f);
+            float textWidth{};
+            float textHeight{};
+            if (frame->measure_text != nullptr)
+                frame->measure_text(frame->user, StringView(mark.text), 16.f, &textWidth,
+                    &textHeight);
+            frame->draw_text(frame->user, StringView(mark.text), x - textWidth * 0.5f,
+                y - halfHeight - textHeight - 2.f, mark.color, 16.f);
+        }
+    } catch (...) {}
+}
+
 CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** out) noexcept {
     if (host == nullptr || out == nullptr) return Status(CABBIRD_STATUS_V1_INVALID_ARGUMENT);
     *out = nullptr;
@@ -1499,6 +1571,8 @@ CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** out) noex
             CABBIRD_UNITY_ENTITIES_SERVICE_V1_ID).get();
         context->teleport = Host(host).Query<CabbirdUnityPlayerTeleportServiceV1>(
             CABBIRD_UNITY_PLAYER_TELEPORT_SERVICE_V1_ID).get();
+        context->overlay = Host(host).Query<CabbirdUnityOverlayServiceV1>(
+            CABBIRD_UNITY_OVERLAY_SERVICE_V1_ID).get();
         if (context->core == nullptr || context->core->log == nullptr ||
             context->ui == nullptr || context->ui->checkbox == nullptr ||
             context->ui->slider_float == nullptr || context->ui->input_uint32 == nullptr ||
@@ -1554,6 +1628,14 @@ CabbirdStatusV1 CABBIRD_CALL Start(void* raw) noexcept {
         spec.default_open = 1;
         const auto status = c.windows->register_window(c.windows->user, &spec, &c.window);
         if (Succeeded(status)) c.running.store(true, std::memory_order_release);
+        if (c.overlay != nullptr && c.overlay->subscribe != nullptr) {
+            const auto subscribed = c.overlay->subscribe(c.overlay->user, OverlayDraw, &c,
+                &c.overlayHandle);
+            c.overlayActive = Succeeded(subscribed);
+            if (!c.overlayActive)
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
+                    c.text.Text("log.overlay", "Native overlay subscription failed"));
+        }
         return status;
     } catch (...) { return Status(CABBIRD_STATUS_V1_FAILED); }
 }
@@ -1562,6 +1644,13 @@ CabbirdStatusV1 CABBIRD_CALL Stop(void* raw, std::uint32_t) noexcept {
     auto& c = *static_cast<Context*>(raw);
     try {
         c.running.store(false, std::memory_order_release);
+        if (c.overlay != nullptr && c.overlay->unsubscribe != nullptr && c.overlayHandle.id != 0) {
+            const auto status = c.overlay->unsubscribe(c.overlay->user, c.overlayHandle);
+            if (Succeeded(status) || status.code == CABBIRD_STATUS_V1_NOT_FOUND) {
+                c.overlayHandle = {};
+                c.overlayActive = false;
+            }
+        }
         auto result = c.config.Stop() ? Ok() : Status(CABBIRD_STATUS_V1_FAILED);
         if (c.window.id != 0) {
             const auto status = c.windows->release_window(c.windows->user, c.window);
@@ -1588,6 +1677,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.9.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.10.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
