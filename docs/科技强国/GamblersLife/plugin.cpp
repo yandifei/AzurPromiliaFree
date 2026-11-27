@@ -856,6 +856,7 @@ struct Context {
     bool probed{};
     bool drawProbed{};
     bool projectedLogged{};
+    Clock::time_point nextDrawLog{};
     bool respawnRan{};
     int lastSpecialCount{-1};
     float screenWidth{};
@@ -1366,6 +1367,15 @@ void DrawSpecialsWorld(Context& c, const CabbirdUiServiceV1* ui) {
             " label=" + std::to_string(labelCode);
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, text);
     }
+    const auto now = Clock::now();
+    if (now >= c.nextDrawLog) {
+        c.nextDrawLog = now + std::chrono::seconds(10);
+        const std::string text = "draw tick: entries=" + std::to_string(specials.size()) +
+            " overlay=" + std::to_string(overlayDrawn) +
+            " viewport=" + std::to_string(static_cast<int>(viewportWidth)) + "x" +
+            std::to_string(static_cast<int>(viewportHeight));
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, text);
+    }
 }
 
 void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
@@ -1578,6 +1588,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.8.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.9.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
