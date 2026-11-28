@@ -376,20 +376,38 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
             } else {
                 special.label = "奇波";
             }
-            if (createPos != nullptr) {
-                Vec3f position{};
-                std::int32_t id = objectId;
-                if (!runtime.Value<bool>(runtime.Invoke(createPos, mapMgr, {&id, &position})))
-                    continue;
-                special.position[0] = position.x;
-                special.position[1] = position.y;
-                special.position[2] = position.z;
-                if (hasOrigin) {
-                    const double dx = position.x - origin[0];
-                    const double dy = position.y - origin[1];
-                    const double dz = position.z - origin[2];
-                    special.distance = static_cast<float>(std::sqrt(dx * dx + dy * dy + dz * dz));
+            bool havePosition = false;
+            Vec3f position{};
+            if (const auto* getPos = runtime.TryMethod(entryClass, "get_pos",
+                    "Protocal.Cs.Position")) {
+                if (auto* pos = runtime.Invoke(getPos, entry)) {
+                    if (const auto* toClient = runtime.TryMethod("ProtoHelper", "ToClientPos",
+                            "UnityEngine.Vector3", {"Protocal.Cs.Position"}, true)) {
+                        try {
+                            auto* boxed = runtime.Invoke(toClient, nullptr, {pos});
+                            if (boxed != nullptr) {
+                                std::memcpy(&position, runtime.Payload(boxed, sizeof(Vec3f)),
+                                    sizeof(Vec3f));
+                                havePosition = true;
+                            }
+                        } catch (...) {}
+                    }
                 }
+            }
+            if (!havePosition && createPos != nullptr) {
+                std::int32_t id = objectId;
+                havePosition = runtime.Value<bool>(
+                    runtime.Invoke(createPos, mapMgr, {&id, &position}));
+            }
+            if (!havePosition) continue;
+            special.position[0] = position.x;
+            special.position[1] = position.y;
+            special.position[2] = position.z;
+            if (hasOrigin) {
+                const double dx = position.x - origin[0];
+                const double dy = position.y - origin[1];
+                const double dz = position.z - origin[2];
+                special.distance = static_cast<float>(std::sqrt(dx * dx + dy * dy + dz * dz));
             }
             out.push_back(std::move(special));
         } catch (...) {}
@@ -1215,7 +1233,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                         first = 500220;
                         second = 1;
                         third = static_cast<std::uint32_t>(mapId);
-                        fourth = 0;
+                        fourth = static_cast<std::uint32_t>(objectId > 0 ? objectId : 0);
                     }
                     bool called = false;
                     if (const auto* upsert = runtime.TryMethod(
@@ -1870,6 +1888,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.11.6"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.11.7"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
