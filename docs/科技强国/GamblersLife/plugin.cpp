@@ -936,8 +936,8 @@ struct Context {
     float screenWidth{};
     float screenHeight{};
     Clock::time_point nextScan{}, nextCapture{}, nextCaptureLog{}, nextRefreshProbe{}, nextHudProbe{},
-        nextNativeProbe{};
-    int hudVariant{};
+        nextNativeProbe{}, nextHudRefresh{};
+    bool upsertProbed{};
     int hudLayout{};
     std::string lastError;
 };
@@ -1218,6 +1218,72 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     float player[3]{};
                     PlayerPosition(runtime, player);
                     Vec3f position{player[0] + 2.0f, player[1], player[2]};
+                    if (!c.upsertProbed) {
+                        c.upsertProbed = true;
+                        std::uint32_t m1 = 1111111;
+                        std::uint32_t m2 = 1111112;
+                        std::uint32_t m3 = 1111113;
+                        std::uint32_t m4 = 1111114;
+                        if (const auto* upsert = runtime.TryMethod(
+                                runtime.Api().v1.il2cpp_object_get_class(store),
+                                "UpsertSpecialMonsterFromMail", "System.Void",
+                                {"System.UInt32", "System.UInt32", "System.UInt32",
+                                 "System.UInt32", "UnityEngine.Vector3"})) {
+                            try { runtime.Invoke(upsert, store, {&m1, &m2, &m3, &m4, &position}); }
+                            catch (...) {}
+                        }
+                        auto* probeList = runtime.Ref(store, "m_specialPets", "@ref");
+                        if (probeList == nullptr)
+                            probeList = runtime.Ref(store, "m_specialPets_sunc", "@ref");
+                        if (probeList != nullptr) {
+                            auto* listClass = runtime.Api().v1.il2cpp_object_get_class(probeList);
+                            const auto probeCount = runtime.Value<std::int32_t>(runtime.Invoke(
+                                runtime.Method(listClass, "get_Count", "System.Int32"), probeList));
+                            if (probeCount > 0) {
+                                std::int32_t probeIndex = probeCount - 1;
+                                auto* entry = runtime.Invoke(runtime.Method(listClass, "get_Item",
+                                    "@ref", {"System.Int32"}), probeList, {&probeIndex});
+                                if (entry != nullptr) {
+                                    auto* entryClass =
+                                        runtime.Api().v1.il2cpp_object_get_class(entry);
+                                    const auto read = [&](const char* name) -> std::string {
+                                        const auto* getter = runtime.TryMethod(entryClass, name,
+                                            "@value");
+                                        if (getter == nullptr) return "?";
+                                        try {
+                                            const auto type = runtime.TypeName(
+                                                runtime.Api().v1.il2cpp_method_get_return_type(
+                                                    getter));
+                                            if (type == "System.Int64" || type == "System.UInt64")
+                                                return std::to_string(
+                                                    runtime.Value<std::uint64_t>(
+                                                        runtime.Invoke(getter, entry)));
+                                            if (type == "System.UInt32")
+                                                return std::to_string(
+                                                    runtime.Value<std::uint32_t>(
+                                                        runtime.Invoke(getter, entry)));
+                                            return std::to_string(runtime.Value<std::int32_t>(
+                                                runtime.Invoke(getter, entry)));
+                                        } catch (...) { return "!"; }
+                                    };
+                                    const std::string objText = read("get_objId");
+                                    const std::string petText = read("get_petId");
+                                    const std::string typeText = read("get_specialType");
+                                    const std::string mapText = read("get_mapId");
+                                    const std::string expireText = read("get_expireTime");
+                                    const std::string indexText = read("get_index");
+                                    const std::string groupText = read("get_groupId");
+                                    const std::string randomText = read("get_isRandomMonster");
+                                    const std::string_view args[]{objText, petText, typeText,
+                                        mapText, expireText, indexText, groupText, randomText};
+                                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                                        c.text.Format("log.upsert_map",
+                                            "upsert map: obj={0} pet={1} type={2} map={3} "
+                                            "expire={4} index={5} group={6} random={7}", args));
+                                }
+                            }
+                        }
+                    }
                     std::uint32_t first = 0;
                     std::uint32_t second = 500220;
                     std::uint32_t third = 1;
@@ -1358,6 +1424,59 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                 }
             } catch (const std::exception& e) { ReportError(c, e.what()); }
             catch (...) { ReportError(c, "hud upsert failed"); }
+        }
+        if (settings.nativeProbe != 0 && now >= c.nextHudRefresh) {
+            c.nextHudRefresh = now + std::chrono::milliseconds(100);
+            try {
+                auto* store = MapStoreObject(runtime);
+                if (store != nullptr) {
+                    auto* list = runtime.Ref(store, "m_specialPets", "@ref");
+                    if (list == nullptr) list = runtime.Ref(store, "m_specialPets_sunc", "@ref");
+                    auto* mapMgr = MapManager(runtime);
+                    if (list != nullptr && mapMgr != nullptr) {
+                        auto* listClass = runtime.Api().v1.il2cpp_object_get_class(list);
+                        const auto count = runtime.Value<std::int32_t>(runtime.Invoke(
+                            runtime.Method(listClass, "get_Count", "System.Int32"), list));
+                        const auto* item = runtime.TryMethod(listClass, "get_Item", "@ref",
+                            {"System.Int32"});
+                        const auto* createPos = runtime.TryMethod(
+                            runtime.Api().v1.il2cpp_object_get_class(mapMgr),
+                            "GetWorldMapCreatePos", "System.Boolean",
+                            {"System.Int32", "UnityEngine.Vector3&"});
+                        const auto* setPos = runtime.TryMethod(
+                            runtime.Api().v1.il2cpp_object_get_class(store),
+                            "SetSpecialMonsterPos", "System.Void",
+                            {"Protocal.Cs.WorldSpecialMonster", "UnityEngine.Vector3"});
+                        if (item != nullptr && createPos != nullptr && setPos != nullptr) {
+                            const int limit = count < 8 ? count : 8;
+                            for (int index = 0; index < limit; ++index) {
+                                try {
+                                    auto* entry = runtime.Invoke(item, list, {&index});
+                                    if (entry == nullptr) continue;
+                                    const auto* getObject = runtime.TryMethod(
+                                        runtime.Api().v1.il2cpp_object_get_class(entry),
+                                        "get_objId", "@value");
+                                    if (getObject == nullptr) continue;
+                                    std::int32_t objectValue = runtime.Value<std::int32_t>(
+                                        runtime.Invoke(getObject, entry));
+                                    if (objectValue <= 0) continue;
+                                    Vec3f markPosition{};
+                                    if (!runtime.Value<bool>(runtime.Invoke(createPos, mapMgr,
+                                            {&objectValue, &markPosition})))
+                                        continue;
+                                    runtime.Invoke(setPos, store, {entry, &markPosition});
+                                } catch (...) {}
+                            }
+                        }
+                    }
+                    if (auto* hud = HudManager(runtime)) {
+                        if (const auto* trigger = runtime.TryMethod(
+                                runtime.Api().v1.il2cpp_object_get_class(hud),
+                                "TriggerHud", "System.Boolean"))
+                            runtime.Invoke(trigger, hud);
+                    }
+                }
+            } catch (...) {}
         }
         c.nextScan = now + std::chrono::milliseconds(
             static_cast<int>(std::lround(std::clamp(settings.interval, 0.2f, 5.f) * 1000.f)));
@@ -1894,6 +2013,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.11.9"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.12.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
