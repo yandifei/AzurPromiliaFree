@@ -1247,10 +1247,40 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                                     if (varList != nullptr) {
                                         eventState = 1;
                                         auto* varClass = runtime.Api().v1.il2cpp_object_get_class(varList);
-                                        const auto* addObject = runtime.TryMethod(varClass, "AddObject",
-                                            "System.Void", {"System.Object"});
-                                        const auto* addInt = runtime.TryMethod(varClass, "AddInt",
-                                            "System.Void", {"System.Int32"});
+                                        const auto findByNameParams = [&](const char* name,
+                                                std::initializer_list<const char*> params)
+                                            -> const CabbirdMethodInfoV1* {
+                                            void* iterator{};
+                                            while (auto* method =
+                                                runtime.Api().v1.il2cpp_class_get_methods(varClass,
+                                                    &iterator)) {
+                                                const char* methodName =
+                                                    runtime.Api().v1.il2cpp_method_get_name(method);
+                                                if (methodName == nullptr ||
+                                                    std::strcmp(methodName, name) != 0)
+                                                    continue;
+                                                if (runtime.Api().v1.il2cpp_method_get_param_count(
+                                                        method) != params.size())
+                                                    continue;
+                                                std::uint32_t index = 0;
+                                                bool match = true;
+                                                for (const auto* expected : params) {
+                                                    if (runtime.TypeName(runtime.Api().v1.
+                                                            il2cpp_method_get_param(method, index)) !=
+                                                        expected) {
+                                                        match = false;
+                                                        break;
+                                                    }
+                                                    ++index;
+                                                }
+                                                if (match) return method;
+                                            }
+                                            return nullptr;
+                                        };
+                                        const auto* addObject =
+                                            findByNameParams("AddObject", {"System.Object"});
+                                        const auto* addInt =
+                                            findByNameParams("AddInt", {"System.Int32"});
                                         std::int32_t mapValue = mapId;
                                         if (layout == 1 && addInt != nullptr)
                                             runtime.Invoke(addInt, varList, {&mapValue});
@@ -1840,6 +1870,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.11.5"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.11.6"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
