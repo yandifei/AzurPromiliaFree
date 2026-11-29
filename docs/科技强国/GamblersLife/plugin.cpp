@@ -1257,6 +1257,20 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                             setInt("set_index", 0);
                             setBool("set_isRandomMonster", true);
                             setBool("set_init", true);
+                            if (const auto* toServer = runtime.TryMethod("ProtoHelper",
+                                    "ToServerPos", "Protocal.Cs.Position",
+                                    {"UnityEngine.Vector3"}, true)) {
+                                try {
+                                    if (auto* serverPosition = runtime.Invoke(toServer, nullptr,
+                                            {&position})) {
+                                        if (const auto* setPosition = runtime.TryMethod(
+                                                entryClass, "set_pos", "System.Void",
+                                                {"Protocal.Cs.Position"}))
+                                            runtime.Invoke(setPosition, constructedEntry,
+                                                {serverPosition});
+                                    }
+                                } catch (...) {}
+                            }
                             auto* addList = runtime.Ref(store, "m_specialPets", "@ref");
                             if (addList == nullptr)
                                 addList = runtime.Ref(store, "m_specialPets_sunc", "@ref");
@@ -2165,6 +2179,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.12.6"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.12.7"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
