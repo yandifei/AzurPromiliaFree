@@ -1828,6 +1828,10 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         }
         native_aura::Result killed;
         if (specialNearby) {
+            if (c.rareLocks) {
+                c.aura.Stop(*api);
+                c.rareLocks = false;
+            }
             if (!c.nearSkipLogged) {
                 c.nearSkipLogged = true;
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
@@ -1843,7 +1847,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         if (!killed.error.empty()) ReportError(c, killed.error);
         std::uint64_t weakenedCount{};
         std::vector<Marker> markers;
-        if (settings.keepRare != 0) {
+        if (settings.keepRare != 0 && !specialNearby) {
             options.maxHits = 256;
             options.includeShiny = true;
             options.includeColorful = true;
@@ -2355,6 +2359,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.14.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.14.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
