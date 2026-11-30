@@ -1,0 +1,374 @@
+{
+  "date_local": "2026-11-30",
+  "scope": "All installed .r files, physical paths counted separately, under AzurPromilia_Data. Current manifest and builtin manifest are distinct.",
+  "display_version": "1.0.0",
+  "client_version": "1.0.0.30",
+  "builtin_manifest": "2868078",
+  "hot_manifest": "3292500",
+  "reader": {
+    "name": "AnimeStudio",
+    "profile": "AzurPromiliaCBT2",
+    "commit": "76234e9f6f5a839504f41f9612719529fe2309a5",
+    "ci_artifact_sha256": "8168a84cc127be381ff86ddfefd9e42eda8201210d9f96427dc20256583b7113"
+  },
+  "totals": {
+    "files": 42395,
+    "stored_bytes": 102182342367,
+    "unityfs_files": 10186,
+    "segments": 524103,
+    "blocks": 1309479,
+    "decoded_node_bytes": 124177863464,
+    "nodes": 637510
+  },
+  "formats": {
+    "UnityFS_decoded": {
+      "files": 10186,
+      "stored_bytes": 58479764539,
+      "unityfs_files": 10186,
+      "segments": 524103,
+      "blocks": 1309479,
+      "decoded_node_bytes": 124177863464,
+      "nodes": 637510
+    },
+    "CRI_USM": {
+      "files": 392,
+      "stored_bytes": 10687228576
+    },
+    "AKPK": {
+      "files": 2026,
+      "stored_bytes": 19407414535
+    },
+    "undetermined": {
+      "files": 28283,
+      "stored_bytes": 13598932096
+    },
+    "flagged_UTF8_JSON": {
+      "files": 356,
+      "stored_bytes": 4234382
+    },
+    "protobuf_wire_candidate": {
+      "files": 1083,
+      "stored_bytes": 4687192
+    },
+    "ZIP": {
+      "files": 69,
+      "stored_bytes": 81047
+    }
+  },
+  "package_locations": {
+    "builtin/default_package": {
+      "files": 9258,
+      "stored_bytes": 52794202608,
+      "unityfs_files": 9258,
+      "segments": 375720,
+      "blocks": 1067736,
+      "decoded_node_bytes": 106258930025,
+      "nodes": 473071
+    },
+    "builtin/raw_base_package": {
+      "files": 14,
+      "stored_bytes": 618083244
+    },
+    "builtin/raw_nostreaming_package": {
+      "files": 3947,
+      "stored_bytes": 23372081
+    },
+    "builtin/raw_streaming_package": {
+      "files": 26918,
+      "stored_bytes": 29716809476
+    },
+    "builtin/static_package": {
+      "files": 2,
+      "stored_bytes": 65886738,
+      "unityfs_files": 2,
+      "segments": 2,
+      "blocks": 970,
+      "decoded_node_bytes": 126965388,
+      "nodes": 3
+    },
+    "hot/default_package": {
+      "files": 925,
+      "stored_bytes": 5619657381,
+      "unityfs_files": 925,
+      "segments": 148380,
+      "blocks": 240772,
+      "decoded_node_bytes": 17791897703,
+      "nodes": 164435
+    },
+    "hot/raw_base_package": {
+      "files": 20,
+      "stored_bytes": 364268033,
+      "unityfs_files": 1,
+      "segments": 1,
+      "blocks": 1,
+      "decoded_node_bytes": 70348,
+      "nodes": 1
+    },
+    "hot/raw_nostreaming_package": {
+      "files": 116,
+      "stored_bytes": 3466678
+    },
+    "hot/raw_streaming_package": {
+      "files": 1195,
+      "stored_bytes": 12976596128
+    }
+  },
+  "physical_content_matches": 42395,
+  "package_manifests": {
+    "builtin/default_package": {
+      "version": "2868078",
+      "pipeline": "ScriptableBuildPipeline",
+      "pack_records": 9259,
+      "segment_records": 375721,
+      "segment_storage_flag_counts": {
+        "0": 375721
+      },
+      "manifest_sha256": "540d5009e71e516a669f39dc1422696a624601e529dc000a799d0827ea60550e",
+      "distinct_content_records": 9259,
+      "files_checked": 9258,
+      "bytes_checked": 52794202608,
+      "matched": 9258,
+      "unmatched": 0,
+      "ambiguous_content_records": 0,
+      "records_with_same_content_somewhere_in_installed_package_trees": 9258
+    },
+    "builtin/raw_base_package": {
+      "version": "2868078",
+      "pipeline": "RawFileBuildPipeline",
+      "pack_records": 14,
+      "segment_records": 14,
+      "segment_storage_flag_counts": {
+        "0": 14
+      },
+      "manifest_sha256": "1cbaa7e833d8ac158218ee169b63f9bfd3b13d3b13e78e24d542059dac0eaa92",
+      "distinct_content_records": 14,
+      "files_checked": 14,
+      "bytes_checked": 618083244,
+      "matched": 14,
+      "unmatched": 0,
+      "ambiguous_content_records": 0,
+      "records_with_same_content_somewhere_in_installed_package_trees": 14
+    },
+    "builtin/raw_nostreaming_package": {
+      "version": "2868078",
+      "pipeline": "RawFileBuildPipeline",
+      "pack_records": 3947,
+      "segment_records": 3947,
+      "segment_storage_flag_counts": {
+        "1": 3947
+      },
+      "manifest_sha256": "b6b351b4a4fe103ca9550fef796b9b14a6b854f6700f4a0f38cbe349cce7f43b",
+      "distinct_content_records": 3947,
+      "files_checked": 3947,
+      "bytes_checked": 23372081,
+      "matched": 3947,
+      "unmatched": 0,
+      "ambiguous_content_records": 0,
+      "records_with_same_content_somewhere_in_installed_package_trees": 3947
+    },
+    "builtin/raw_streaming_package": {
+      "version": "2868078",
+      "pipeline": "RawFileBuildPipeline",
+      "pack_records": 26919,
+      "segment_records": 26919,
+      "segment_storage_flag_counts": {
+        "0": 26919
+      },
+      "manifest_sha256": "4e92a459bfea9dbb8459229fbea42f0340d204b5e40eda12019c3c1b5a9046e7",
+      "distinct_content_records": 25851,
+      "files_checked": 26918,
+      "bytes_checked": 29716809476,
+      "matched": 26918,
+      "unmatched": 0,
+      "ambiguous_content_records": 1383,
+      "records_with_same_content_somewhere_in_installed_package_trees": 26918
+    },
+    "builtin/static_package": {
+      "version": "2868078",
+      "pipeline": "ScriptableBuildPipeline",
+      "pack_records": 2,
+      "segment_records": 2,
+      "segment_storage_flag_counts": {
+        "0": 2
+      },
+      "manifest_sha256": "a60d428c754b3849010288089ebeeeaa2008af7b4de91e2b4f6903910e612e14",
+      "distinct_content_records": 2,
+      "files_checked": 2,
+      "bytes_checked": 65886738,
+      "matched": 2,
+      "unmatched": 0,
+      "ambiguous_content_records": 0,
+      "records_with_same_content_somewhere_in_installed_package_trees": 2
+    },
+    "hot/default_package": {
+      "version": "3292500",
+      "pipeline": "ScriptableBuildPipeline",
+      "pack_records": 9362,
+      "segment_records": 402839,
+      "segment_storage_flag_counts": {
+        "0": 402839
+      },
+      "manifest_sha256": "450d6fb7b00395448de598423ace183241cc94d8c6e22ff773ad35d7bddf0320",
+      "distinct_content_records": 9362,
+      "files_checked": 925,
+      "bytes_checked": 5619657381,
+      "matched": 925,
+      "unmatched": 0,
+      "ambiguous_content_records": 0,
+      "records_with_same_content_somewhere_in_installed_package_trees": 9361
+    },
+    "hot/raw_base_package": {
+      "version": "3292500",
+      "pipeline": "RawFileBuildPipeline",
+      "pack_records": 27,
+      "segment_records": 27,
+      "segment_storage_flag_counts": {
+        "0": 27
+      },
+      "manifest_sha256": "26f83cd08e0975a59442910f08eefbfcd10afb1e22871e923cd0ed5d212e3169",
+      "distinct_content_records": 27,
+      "files_checked": 20,
+      "bytes_checked": 364268033,
+      "matched": 20,
+      "unmatched": 0,
+      "ambiguous_content_records": 0,
+      "records_with_same_content_somewhere_in_installed_package_trees": 27
+    },
+    "hot/raw_nostreaming_package": {
+      "version": "3292500",
+      "pipeline": "RawFileBuildPipeline",
+      "pack_records": 3948,
+      "segment_records": 3948,
+      "segment_storage_flag_counts": {
+        "1": 3948
+      },
+      "manifest_sha256": "4c5fe859b3dc44f5e94eaa4754bc6935b8d50f54900d52e966f0c21ecaff8488",
+      "distinct_content_records": 3948,
+      "files_checked": 116,
+      "bytes_checked": 3466678,
+      "matched": 116,
+      "unmatched": 0,
+      "ambiguous_content_records": 0,
+      "records_with_same_content_somewhere_in_installed_package_trees": 3948
+    },
+    "hot/raw_streaming_package": {
+      "version": "3292500",
+      "pipeline": "RawFileBuildPipeline",
+      "pack_records": 27095,
+      "segment_records": 27095,
+      "segment_storage_flag_counts": {
+        "0": 27095
+      },
+      "manifest_sha256": "2e2eeff22e4a2ef66792dfd7f1a4cd0b20a9cc41725e8494475585eb9b862bdf",
+      "distinct_content_records": 26027,
+      "files_checked": 1195,
+      "bytes_checked": 12976596128,
+      "matched": 1195,
+      "unmatched": 0,
+      "ambiguous_content_records": 5,
+      "records_with_same_content_somewhere_in_installed_package_trees": 27095
+    }
+  },
+  "manifest_files": [
+    {
+      "path": ".res/default_package/ManifestFiles/00_default_package_3292500.bytes",
+      "sha256": "450d6fb7b00395448de598423ace183241cc94d8c6e22ff773ad35d7bddf0320"
+    },
+    {
+      "path": ".res/raw_base_package/ManifestFiles/00_raw_base_package_3292500.bytes",
+      "sha256": "26f83cd08e0975a59442910f08eefbfcd10afb1e22871e923cd0ed5d212e3169"
+    },
+    {
+      "path": ".res/raw_nostreaming_package/ManifestFiles/00_raw_nostreaming_package_3292500.bytes",
+      "sha256": "4c5fe859b3dc44f5e94eaa4754bc6935b8d50f54900d52e966f0c21ecaff8488"
+    },
+    {
+      "path": ".res/raw_streaming_package/ManifestFiles/00_raw_streaming_package_3292500.bytes",
+      "sha256": "2e2eeff22e4a2ef66792dfd7f1a4cd0b20a9cc41725e8494475585eb9b862bdf"
+    },
+    {
+      "path": "StreamingAssets/.res/default_package/00_default_package_2868078.bytes",
+      "sha256": "540d5009e71e516a669f39dc1422696a624601e529dc000a799d0827ea60550e"
+    },
+    {
+      "path": "StreamingAssets/.res/raw_base_package/00_raw_base_package_2868078.bytes",
+      "sha256": "1cbaa7e833d8ac158218ee169b63f9bfd3b13d3b13e78e24d542059dac0eaa92"
+    },
+    {
+      "path": "StreamingAssets/.res/raw_nostreaming_package/00_raw_nostreaming_package_2868078.bytes",
+      "sha256": "b6b351b4a4fe103ca9550fef796b9b14a6b854f6700f4a0f38cbe349cce7f43b"
+    },
+    {
+      "path": "StreamingAssets/.res/raw_streaming_package/00_raw_streaming_package_2868078.bytes",
+      "sha256": "4e92a459bfea9dbb8459229fbea42f0340d204b5e40eda12019c3c1b5a9046e7"
+    },
+    {
+      "path": "StreamingAssets/.res/static_package/00_static_package_2868078.bytes",
+      "sha256": "a60d428c754b3849010288089ebeeeaa2008af7b4de91e2b4f6903910e612e14"
+    }
+  ],
+  "manifest_records_absent_in_local_r_content": [
+    {
+      "layer": "builtin",
+      "group": "default_package",
+      "stored_size": 1238,
+      "stored_crc32": "bdedf103",
+      "segment_fingerprint": "ccf53ab5326239727fc95e801796a2c3989427f7e6fe2a2cfbbb44a52d20f2c1",
+      "other_r_with_same_size_and_crc": [],
+      "same_size_files_outside_r": []
+    },
+    {
+      "layer": "builtin",
+      "group": "raw_streaming_package",
+      "stored_size": 28837679,
+      "stored_crc32": "87bfd4b0",
+      "segment_fingerprint": "180b10fdf86d3fa527bc827ea4d65e45dffe869a5e12380b77b8c6887e49bf57",
+      "other_r_with_same_size_and_crc": [],
+      "same_size_files_outside_r": []
+    },
+    {
+      "layer": "hot",
+      "group": "default_package",
+      "stored_size": 1238,
+      "stored_crc32": "bdedf103",
+      "segment_fingerprint": "ccf53ab5326239727fc95e801796a2c3989427f7e6fe2a2cfbbb44a52d20f2c1",
+      "other_r_with_same_size_and_crc": [],
+      "same_size_files_outside_r": []
+    }
+  ],
+  "independent_object_check": {
+    "sampled_physical_files": 16,
+    "sampled_segments": 16,
+    "objects_in_sample": 1883,
+    "strict_object_reads": 1883,
+    "previous_camera_objects_strictly_read": 8616,
+    "static_objects_indexed": 1899
+  },
+  "outside_r": {
+    "serialized_files": 7,
+    "objects_indexed": 24775,
+    "stream_files": 3,
+    "stream_ranges_checked": 88,
+    "stream_bytes_read": 34903686,
+    "json_files": 4,
+    "uninterpreted_mv_files": 5
+  },
+  "local_evidence_sha256": {
+    "coverage.tsv": "430829a3cffd8370be67202884beb8dcb06b2c4e3c4a776e3629f4e9854fe979",
+    "catalog/physical-checks.tsv": "bc95266d14fa7f2929c3cb2867da833b967e476dca37cb487f070946efd44d46",
+    "default/default-checks.tsv": "0d75edd5475499792bbb78733118502253016bc5b262b4e3870bf0c6e9851fc9",
+    "deep/verification.json": "33035fe9d70fca52d0e252695b7c794af597b58bab5f775b52c9ed0e6131d060",
+    "static/verification.json": "f7ac4bffbfdf4edd696f7d4e2931dcd10611193362f51c6db1aba118903abccd",
+    "raw/inventory.tsv": "2503b7e337bd602fd97e53e8288025fa9f2c457a26d23675febd32dd996e6462",
+    "raw/flagged-raw.tsv": "cff4952d4750aadee475c2adabb7f064d1f611744a733bb89cabcc17714204b3",
+    "loose/loose-result.json": "84cbd3829dfdb70b3c22d62083a5b3725d79d2dffbc46238660b37fa4d380927"
+  },
+  "independent_content_rescan": {
+    "identical_files": 42395,
+    "new_files": [],
+    "missing_files": [],
+    "changed_files": [],
+    "changed_while_reading": [],
+    "manifest_changes": []
+  }
+}
