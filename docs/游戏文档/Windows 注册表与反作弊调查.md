@@ -1,10 +1,12 @@
 # 《蓝色星原：旅谣》Windows 注册表与反作弊调查
 
-调查日期为 **2026 年 11 月 27 日（UTC+8）**。样本来自一台 Windows 11 专业版 25H2 x64 电脑的现装 PC 客户端。安装位置为 `A:\AzurPromilia`，启动器版本为 `1.0.1.1`，游戏包内部版本为 `1.0.0.30`，显示版本为 `1.0.0`。报告记录调查时的可读状态，账号、机器及安装标识已脱敏。
+**注册表、签名及服务状态的采样日期为 2026 年 11 月 27 日（UTC+8）。** 样本来自一台 Windows 11 专业版 25H2 x64 电脑上当时安装的 PC 客户端。安装位置为 `A:\AzurPromilia`，启动器版本为 `1.0.1.1`，游戏包内部版本为 `1.0.0.30`，显示版本为 `1.0.0`。账号、机器及安装标识已脱敏。
 
 ## 结论
 
-**本机现装 PC 客户端集成的是腾讯游戏安全 ACE（Anti-Cheat Expert）。本机存在 ACE 内核驱动，采样时有三个处于运行状态。** 现装游戏目录内的 ACE 文件有有效数字签名，其中两个核心驱动及服务程序的 SHA-256 与系统中的对应文件一致。这个结论依赖现装文件和 Windows 服务记录。ACE 卸载条目里的旧 B 站渠道路径只能说明该路径曾被登记。 [腾讯游戏安全 ACE 官方说明](https://anticheatexpert.com/resource-center/content-90.html)
+**本机现装 PC 客户端集成的是腾讯游戏安全 ACE（Anti-Cheat Expert）。本机存在 ACE 内核驱动，采样时有三个处于运行状态。** 现装游戏目录内的 ACE 文件有有效数字签名，其中两个核心驱动及服务程序的 SHA-256 与系统中的对应文件一致。ACE 卸载条目还保留了一条已失效的 B 站渠道路径。现装组件的归属可通过下文的签名和文件哈希单独复核。 [腾讯游戏安全 ACE 官方说明](https://anticheatexpert.com/resource-center/content-90.html)
+
+11 月 28 日直接观察到游戏主进程启动及 SDK 选择 C000 缓存根。该次复核关注启动链和目录访问，没有对 ACE 驱动从加载到退出的过程取样。7 时启动器跟踪和 12 时游戏冷启动的时段与覆盖范围见文件分布调查。 [Windows 游戏文件分布与用户数据](Windows%20游戏文件分布与用户数据.md)
 
 ## 游戏与启动器注册表
 
@@ -26,7 +28,7 @@
 | `EstimatedSize` | `REG_DWORD` | `0x5d596`，卸载条目里的估算字段 |
 | `InstallUUID` | `REG_SZ` | 安装标识，值已脱敏 |
 
-**`HKCU\Software\AzurPromilia\35_C000`** 有四个 `REG_SZ` 值。`Exe` 为 `AzurPromilia.exe`，`Path` 为 `A:\AzurPromilia\AzurPromilia_Game`，`Version` 为 `1.0.0.30`，`VersionName` 为 `1.0.0`。两个版本值均与游戏目录的 `_index\version` 文件一致。卸载条目记录的是启动器版本，当前用户的这一项记录的是游戏包版本。
+**`HKCU\Software\AzurPromilia\35_C000`** 有四个 `REG_SZ` 值。`Exe` 为 `AzurPromilia.exe`，`Path` 为 `A:\AzurPromilia\AzurPromilia_Game`，`Version` 为 `1.0.0.30`，`VersionName` 为 `1.0.0`。两个版本值均与游戏目录的 `_index\version` 文件一致。卸载条目记录启动器版本，当前用户的这一项记录游戏包版本。资源清单编号另行更新。11 月 27 日内置清单为 `2868078`、热更清单为 `3271113`，11 月 30 日复验记录的热更清单已变为 `3292500`，游戏包内部版本仍为 `1.0.0.30`。 [国服资源解包覆盖率与复验结论](国服资源解包覆盖率与复验结论.md)
 
 本机 `launcher.exe` 与 `AzurPromilia.exe` 的 Authenticode 校验均返回 `Valid`，签名主体均为上海蛮奈网络科技有限公司。启动器目录同时有 `resources\app.asar`、Electron 许可证和 Chromium 资源，符合 Electron 应用的发行目录结构。游戏目录则有 `UnityPlayer.dll` 和 `GameAssembly.dll`。
 
@@ -37,7 +39,7 @@
 | `HKCU\Software\AzurPromilia` | 父项无直接值，包含 `35_C000` 与 `Game_35_C000_SC000`。 |
 | `HKCU\Software\AzurPromilia\Game_35_C000_SC000` | 有 `uuid`（`REG_SZ`），值已脱敏。 |
 | `HKCU\Software\manjuu` | 父项无直接值，包含 `AzurPromilia` 与 `Identifiers`。 |
-| `HKCU\Software\manjuu\AzurPromilia` | 采样时有 4,724 个值，其中 4,464 个 `REG_BINARY`、260 个 `REG_DWORD`。包括 `Screenmanager*` 显示设置、`unity.*` 会话相关字段、`local_package_version*`、服务器选择相关字段、红点和其他游戏状态。部分值名本身就含有账号或游戏对象标识，因此按用途归类。 |
+| `HKCU\Software\manjuu\AzurPromilia` | 11 月 27 日采样时有 4,724 个值，其中 4,464 个 `REG_BINARY`、260 个 `REG_DWORD`。包括 `Screenmanager*` 显示设置、`unity.*` 会话相关字段、`local_package_version*`、服务器选择相关字段、红点和其他游戏状态。部分值名本身就含有账号或游戏对象标识，因此按用途归类。 |
 | `HKCU\Software\manjuu\Identifiers` | 有 `MachineId`（`REG_SZ`），值已脱敏。 |
 | `HKCU\Software\Manjuu_Game` | 有 `device_id`（`REG_SZ`），值已脱敏。 |
 
@@ -85,7 +87,7 @@
 
 四项的 `ErrorControl` 均为 `1`。用户态服务的 `ObjectName` 为 `LocalSystem`，`ImagePath` 带有 `-autorun` 参数。`Type=0x1` 在 Windows 中表示内核驱动。`0x110` 由 Win32 独立进程服务标志 `0x10` 与交互服务标志 `0x100` 组成。四项登记的启动类型 `0x3` 均为按需启动。 [Microsoft 服务注册表文档](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/hklm-system-currentcontrolset-services-registry-tree) · [Microsoft CreateService 文档](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-createservicea)
 
-`Win32_SystemDriver` 报告三个驱动均为 `Running`、`Manual`。同次查询还看到 `AzurPromilia.exe` 和 `manjuu_sdk_browser.exe` 进程，当前权限下未返回它们的可执行文件路径。Windows 系统日志里，服务控制管理器事件 `7045` 显示，指向上述三个驱动及用户态服务的安装事件集中出现在 **2026 年 11 月 24 日 23:04（UTC+8）**。事件和快照都没有给出是哪个进程触发安装或加载。`ACE-BASE.sys` 在磁盘上也有副本，本机采样时未见同名服务键。
+`Win32_SystemDriver` 报告三个驱动均为 `Running`、`Manual`。11 月 27 日的同次查询还看到 `AzurPromilia.exe` 和 `manjuu_sdk_browser.exe` 进程，当时的权限下未返回它们的可执行文件路径。Windows 系统日志里，服务控制管理器事件 `7045` 显示，指向上述三个驱动及用户态服务的安装事件集中出现在 **2026 年 11 月 24 日 23:04（UTC+8）**。事件和快照都没有给出是哪个进程触发安装或加载。`ACE-BASE.sys` 在磁盘上也有副本，本机采样时未见同名服务键。
 
 ## 为什么判断为腾讯 ACE
 
