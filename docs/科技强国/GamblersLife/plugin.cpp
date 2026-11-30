@@ -558,6 +558,30 @@ void ProbeHudEvents(Runtime& runtime, std::vector<std::string>& lines) {
             if (++shown >= 40) break;
         }
     } catch (...) {}
+    try {
+        for (const auto* targetType : {
+                "Lens.Gameplay.Modules.Azur.WorldHud.SpecialMonsterHudManager.MainScreenTipsTarget",
+                "Lens.Gameplay.Modules.Azur.WorldHud.SpecialMonsterHudManager+MainScreenTipsTarget"}) {
+            CabbirdIl2CppClassV1* targetClass = nullptr;
+            try { targetClass = runtime.Class(targetType); } catch (...) {}
+            if (targetClass == nullptr) continue;
+            void* iterator{};
+            int shown = 0;
+            while (auto* method = api.v1.il2cpp_class_get_methods(targetClass, &iterator)) {
+                const char* name = api.v1.il2cpp_method_get_name(method);
+                if (name == nullptr) continue;
+                std::string line = std::string("hudprobe target ") + targetType + "." + name + "(";
+                const auto count = api.v1.il2cpp_method_get_param_count(method);
+                for (std::uint32_t index = 0; index < count; ++index) {
+                    if (index != 0) line += ", ";
+                    line += runtime.TypeName(api.v1.il2cpp_method_get_param(method, index));
+                }
+                line += ")";
+                lines.push_back(std::move(line));
+                if (++shown >= 40) break;
+            }
+        }
+    } catch (...) {}
 }
 
 void ProbeSignatures(Runtime& runtime, std::vector<std::string>& lines) {
@@ -569,6 +593,10 @@ void ProbeSignatures(Runtime& runtime, std::vector<std::string>& lines) {
         {"Lens.Gameplay.Modules.Azur.WorldHud.SpecialMonsterHudManager", "TriggerHud"},
         {"Lens.Gameplay.Modules.Azur.WorldHud.SpecialMonsterHudManager", "TryBindEntity"},
         {"Lens.Gameplay.Modules.Azur.WorldHud.SpecialMonsterHudManager", "RefreshTargetPosition"},
+        {"Lens.Gameplay.Modules.Azur.WorldHud.SpecialMonsterHudManager", "CollectActiveMainScreenTipsTargets"},
+        {"Lens.Gameplay.Modules.Azur.WorldHud.SpecialMonsterHudManager", "AddMainScreenTipsTarget"},
+        {"Lens.Gameplay.Modules.Azur.WorldHud.SpecialMonsterHudManager", "RemoveMainScreenTipsTarget"},
+        {"Lens.Gameplay.Modules.Azur.WorldHud.SpecialMonsterHudManager", "TryGetMainScreenTipsTarget"},
         {"Lens.Gameplay.UI.MapStore", "SetSpecialMonsterPos"},
         {"Lens.Gameplay.UI.MapStore", "SyncMarkInfosSpecial"},
         {"Lens.Gameplay.UI.MapStore", "UpsertSpecialMonsterFromMail"},
@@ -2180,6 +2208,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.12.8"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.13.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
