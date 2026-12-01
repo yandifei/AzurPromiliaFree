@@ -63,6 +63,9 @@ using Class = CabbirdIl2CppClassV1;
 
 // The two wilderness maps that carry monsters. 100 = Newbud Valley, 101 = Ferris City-State.
 constexpr std::array<int, 2> kScenes{100, 101};
+// Butterfly line (小浮蝶/浮蝶/幻蝶) and bat line (小夜蝠/夜蝠/影蝠). The quick
+// route visits only these spawn points and only kills these species.
+constexpr std::array<std::int32_t, 6> kRouteSpecies{500043, 500044, 500045, 500573, 500574, 500575};
 
 constexpr auto kManager = "Lens.Gameplay.Modules.BigWorld.EntityManager";
 constexpr auto kHandle = "Lens.Gameplay.Modules.BigWorld.EntityHandle";
@@ -80,23 +83,29 @@ constexpr auto kBossAsset = "assets/data/boss_categories.json";
 
 // Categories of a Kibo species.
 enum class Category : int { Protected = -1, Ordinary = 0, Elite = 1, Boss = 2, Weekly = 3 };
+constexpr int kBossBits = (1 << static_cast<int>(Category::Elite)) |
+    (1 << static_cast<int>(Category::Boss)) | (1 << static_cast<int>(Category::Weekly));
 
 struct Settings {
     int ordinary{1};
     int elite{0};
     int boss{0};
     int weekly{0};
-    int crossMap{1};
     int verify{1};
+    int map100{1};
+    int map101{0};
+    int routeMode{0};  // 0 = whole map, 1 = butterfly/bat route
     float clusterRadius{120.f};
     float killInterval{0.35f};
     int maxHits{32};
     float respawnWait{610.f};
     float rescanInterval{10.f};
+    float bossWait{30.f};
     bool operator==(const Settings&) const = default;
 };
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings, ordinary, elite, boss, weekly, crossMap,
-    verify, clusterRadius, killInterval, maxHits, respawnWait, rescanInterval)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings, ordinary, elite, boss, weekly, verify,
+    map100, map101, routeMode, clusterRadius, killInterval, maxHits, respawnWait, rescanInterval,
+    bossWait)
 
 Json Toggle() { return {{"type", "integer"}, {"minimum", 0}, {"maximum", 1}}; }
 Json Number(double minimum, double maximum) {
@@ -111,13 +120,16 @@ Json Schema() {
         {"elite", Toggle()},
         {"boss", Toggle()},
         {"weekly", Toggle()},
-        {"crossMap", Toggle()},
         {"verify", Toggle()},
+        {"map100", Toggle()},
+        {"map101", Toggle()},
+        {"routeMode", Integer(0, 1)},
         {"clusterRadius", Number(40, 200)},
         {"killInterval", Number(0.2, 2)},
         {"maxHits", Integer(1, 64)},
         {"respawnWait", Number(60, 900)},
-        {"rescanInterval", Number(5, 120)}};
+        {"rescanInterval", Number(5, 120)},
+        {"bossWait", Number(5, 60)}};
     Json required = Json::array();
     for (const auto& item : properties.items()) required.push_back(item.key());
     return {{"type", "object"},
@@ -128,11 +140,13 @@ Json Schema() {
 bool Valid(const Settings& s) {
     const auto toggle = [](int value) { return value == 0 || value == 1; };
     return toggle(s.ordinary) && toggle(s.elite) && toggle(s.boss) && toggle(s.weekly) &&
-        toggle(s.crossMap) && toggle(s.verify) && std::isfinite(s.clusterRadius) &&
-        s.clusterRadius >= 40.f && s.clusterRadius <= 200.f && std::isfinite(s.killInterval) &&
-        s.killInterval >= 0.2f && s.killInterval <= 2.f && s.maxHits >= 1 && s.maxHits <= 64 &&
-        std::isfinite(s.respawnWait) && s.respawnWait >= 60.f && s.respawnWait <= 900.f &&
-        std::isfinite(s.rescanInterval) && s.rescanInterval >= 5.f && s.rescanInterval <= 120.f;
+        toggle(s.verify) && toggle(s.map100) && toggle(s.map101) && (s.routeMode == 0 || s.routeMode == 1) &&
+        std::isfinite(s.clusterRadius) && s.clusterRadius >= 40.f && s.clusterRadius <= 200.f &&
+        std::isfinite(s.killInterval) && s.killInterval >= 0.2f && s.killInterval <= 2.f &&
+        s.maxHits >= 1 && s.maxHits <= 64 && std::isfinite(s.respawnWait) &&
+        s.respawnWait >= 60.f && s.respawnWait <= 900.f && std::isfinite(s.rescanInterval) &&
+        s.rescanInterval >= 5.f && s.rescanInterval <= 120.f && std::isfinite(s.bossWait) &&
+        s.bossWait >= 5.f && s.bossWait <= 60.f;
 }
 
 CabbirdStatusV1 Status(std::uint32_t code) noexcept { return {code, 0, {}}; }
@@ -172,7 +186,7 @@ public:
     bool Stop() noexcept { return queue_.Flush(); }
 
 private:
-    static constexpr std::uint32_t kSchemaVersion = 1;
+    static constexpr std::uint32_t kSchemaVersion = 2;
     const CabbirdConfigServiceV1* config_{};
     std::string id_;
     ConfigSaveQueue queue_;
@@ -350,7 +364,10 @@ struct WorldView {
     Object* world{};
     Object* scene{};
     Object* map{};
-    Object* manager{};
+    // Azur.Gameplay.MapManager.MapManager holds the map store (the whole-map pet list).
+    Object* storeManager{};
+    // Azur.Gameplay.World.WorldMapMgr answers where an object is created.
+    Object* worldManager{};
 };
 
 bool OpenWorld(Runtime& r, WorldView& view, std::string& detail) {
@@ -369,11 +386,23 @@ bool OpenWorld(Runtime& r, WorldView& view, std::string& detail) {
         if (!mapField) { detail = "SceneService.map unavailable"; return false; }
         view.map = r.Read<Object*>(view.scene, mapField);
         if (!view.map) { detail = "MapService null"; return false; }
-        const Method* getManager = r.TryMethod(worldClass, "get_WorldMapMgr", "@ref", {}, true);
-        if (!getManager) getManager = r.TryMethod(worldClass, "get_MapMgr", "@ref", {}, true);
-        if (!getManager) { detail = "AzurWorld.get_WorldMapMgr unavailable"; return false; }
-        view.manager = r.Invoke(getManager);
-        if (!view.manager) { detail = "WorldMapMgr null"; return false; }
+        const Method* getStoreManager = r.TryMethod(worldClass, "get_MapMgr", "@ref", {}, true);
+        if (getStoreManager) view.storeManager = r.Invoke(getStoreManager);
+        if (!view.storeManager) {
+            // The manager used to live in its own namespace.
+            try {
+                auto* oldClass = r.Class("Azur.Gameplay.MapManager.MapManager");
+                if (const Method* instance = r.TryMethod(oldClass, "get_Instance", "@ref", {}, true))
+                    view.storeManager = r.Invoke(instance);
+            } catch (...) {}
+        }
+        const Method* getWorldManager = r.TryMethod(worldClass, "get_WorldMapMgr", "@ref", {}, true);
+        if (getWorldManager) view.worldManager = r.Invoke(getWorldManager);
+        if (!view.worldManager) view.worldManager = view.storeManager;
+        if (!view.storeManager && !view.worldManager) {
+            detail = "AzurWorld map managers unavailable";
+            return false;
+        }
         return true;
     } catch (const std::exception& error) {
         detail = error.what();
@@ -413,11 +442,12 @@ bool ReadRuntimePetList(Runtime& r, const WorldView& view, std::vector<RuntimePe
     try {
         const auto& api = r.Api().v1;
         Object* store{};
-        auto* managerClass = api.il2cpp_object_get_class(view.manager);
+        Object* storeManager = view.storeManager ? view.storeManager : view.worldManager;
+        auto* managerClass = api.il2cpp_object_get_class(storeManager);
         for (const char* name : {"GetMapStore", "get_mapStore"}) {
             const Method* method = r.TryMethod(managerClass, name, "@ref");
             if (!method) continue;
-            store = r.Invoke(method, view.manager);
+            store = r.Invoke(method, storeManager);
             if (store) break;
         }
         if (!store) { detail = "MapManager.GetMapStore returned null"; return false; }
@@ -452,12 +482,13 @@ bool ReadRuntimePetList(Runtime& r, const WorldView& view, std::vector<RuntimePe
             return false;
         };
         const auto createPosition = [&](std::int32_t id, Vector3& value) {
-            auto* cls = api.il2cpp_object_get_class(view.manager);
+            Object* worldManager = view.worldManager ? view.worldManager : view.storeManager;
+            auto* cls = api.il2cpp_object_get_class(worldManager);
             const Method* method = r.TryMethod(cls, "GetWorldMapCreatePos", "System.Boolean",
                 {"System.Int32", "UnityEngine.Vector3&"});
             if (!method) return false;
             Vector3 local{};
-            auto* boxed = r.Invoke(method, view.manager, {&id, &local});
+            auto* boxed = r.Invoke(method, worldManager, {&id, &local});
             if (!boxed || !r.Value<bool>(boxed)) return false;
             value = local;
             return true;
@@ -681,13 +712,17 @@ private:
 
 enum class Phase { Idle, Scan, Travel, Settle, Kill, Switch, Wait };
 
+// The three stages of one map: clustered groups, lone groups, verify pass.
+enum class Stage : int { Cluster = 1, Lone = 2, Verify = 3, Route = 4 };
+
 // One position the sweep teleports to. Clusters kill every loaded Kibo around
 // the spot; a lone group is the same thing at a smaller scale.
 struct Visit {
     int scene{};
     double x{}, y{}, z{};
     int groups{};
-    bool verify{};
+    Stage stage{Stage::Lone};
+    bool boss{};  // a boss spawn: the encounter may need the CG to start first
 };
 
 struct TravelState {
@@ -743,6 +778,10 @@ struct Context {
     Clock::time_point passStarted{};
     bool passKilled{};
     Clock::time_point waitUntil{};
+    bool visitBoss{};
+    Stage visitStage{Stage::Lone};
+    std::uint64_t visitKillsStart{};
+    int teleportFailures{};
     Clock::time_point nextScan{};
     Clock::time_point settleAt{}, settleDeadline{}, nextKill{};
     TravelState travel;
@@ -813,6 +852,24 @@ int SceneIndex(int scene) {
     for (std::size_t i = 0; i < kScenes.size(); ++i) if (kScenes[i] == scene) return static_cast<int>(i);
     return -1;
 }
+bool IsRouteSpecies(std::int32_t petId) {
+    return std::find(kRouteSpecies.begin(), kRouteSpecies.end(), petId) != kRouteSpecies.end();
+}
+// The maps the user selected. The quick route lives on 100 only, so it forces that map.
+std::vector<int> SelectedScenes(const Settings& s) {
+    std::vector<int> scenes;
+    if (s.routeMode == 1) {
+        scenes.push_back(100);
+        return scenes;
+    }
+    if (s.map100 != 0) scenes.push_back(100);
+    if (s.map101 != 0) scenes.push_back(101);
+    return scenes;
+}
+bool SelectedScene(const Settings& s, int scene) {
+    const auto scenes = SelectedScenes(s);
+    return std::find(scenes.begin(), scenes.end(), scene) != scenes.end();
+}
 bool Enabled(const Settings& s, Category category) {
     switch (category) {
         case Category::Ordinary: return s.ordinary != 0;
@@ -826,6 +883,8 @@ bool Wanted(Access& access, const EntityInfo& info, const Settings& s) {
     if (info.petId <= 0 || info.category == Category::Protected) return false;
     if (info.variant) return false;
     if (!access.MonsterKind(info.entityType)) return false;
+    // The quick route is a species farm: only butterflies and bats are targets.
+    if (s.routeMode == 1) return IsRouteSpecies(info.petId);
     return Enabled(s, info.category);
 }
 
@@ -887,11 +946,19 @@ std::vector<Visit> ClusterRoute(const std::vector<Group>& groups, int scene, dou
     struct Cluster {
         double sx{}, sy{}, sz{};
         int count{};
-        double radiusSquared{};
+        int mask{};
     };
+    // Boss spawns are never merged into a cluster: the encounter is triggered by
+    // standing at the spawn, so they need their own precise visit.
+    std::vector<Group> bossGroups;
+    std::vector<Group> normalGroups;
+    for (const auto& group : groups) {
+        if ((group.mask & kBossBits) != 0) bossGroups.push_back(group);
+        else normalGroups.push_back(group);
+    }
     std::vector<Cluster> clusters;
     const double radiusSquared = radius * radius;
-    for (const auto& group : groups) {
+    for (const auto& group : normalGroups) {
         Cluster* best{};
         double bestDistance = radiusSquared;
         for (auto& cluster : clusters) {
@@ -905,12 +972,13 @@ std::vector<Visit> ClusterRoute(const std::vector<Group>& groups, int scene, dou
             }
         }
         if (best == nullptr) {
-            clusters.push_back(Cluster{group.x, group.y, group.z, 1});
+            clusters.push_back(Cluster{group.x, group.y, group.z, 1, group.mask});
         } else {
             best->sx += group.x;
             best->sy += group.y;
             best->sz += group.z;
             best->count += 1;
+            best->mask |= group.mask;
         }
     }
     std::vector<Visit> clustersRoute, loneRoute;
@@ -921,8 +989,21 @@ std::vector<Visit> ClusterRoute(const std::vector<Group>& groups, int scene, dou
         visit.y = cluster.sy / cluster.count;
         visit.z = cluster.sz / cluster.count;
         visit.groups = cluster.count;
+        visit.boss = (cluster.mask & kBossBits) != 0;
+        visit.stage = cluster.count >= 2 ? Stage::Cluster : Stage::Lone;
         if (cluster.count >= 2) clustersRoute.push_back(visit);
         else loneRoute.push_back(visit);
+    }
+    for (const auto& group : bossGroups) {
+        Visit visit;
+        visit.scene = scene;
+        visit.x = group.x;
+        visit.y = group.y;
+        visit.z = group.z;
+        visit.groups = 1;
+        visit.boss = true;
+        visit.stage = Stage::Lone;
+        loneRoute.push_back(visit);
     }
     const auto distanceOf = [&](const Visit& visit) {
         const double dx = player.position[0] - visit.x;
@@ -940,6 +1021,39 @@ std::vector<Visit> ClusterRoute(const std::vector<Group>& groups, int scene, dou
     result.insert(result.end(), loneRoute.begin(), loneRoute.end());
     // The visit positions themselves are kept for the verify pass.
     return result;
+}
+
+// The quick route: only butterfly/bat spawn points, nearest first.
+std::vector<Visit> RouteModeRoute(const Context& c, const Settings& s,
+                                  const CabbirdUnityPlayerSnapshotV1& player) {
+    (void)s;
+    std::vector<Visit> route;
+    for (const auto& point : c.points) {
+        if (point.scene != 100) continue;
+        if (!IsRouteSpecies(point.petId)) continue;
+        bool duplicate = false;
+        for (const auto& visit : route) {
+            const double dx = visit.x - point.x, dz = visit.z - point.z;
+            if (dx * dx + dz * dz <= 100.0) { duplicate = true; break; }
+        }
+        if (duplicate) continue;
+        Visit visit;
+        visit.scene = point.scene;
+        visit.x = point.x;
+        visit.y = point.y;
+        visit.z = point.z;
+        visit.groups = 1;
+        visit.stage = Stage::Route;
+        route.push_back(visit);
+    }
+    std::sort(route.begin(), route.end(), [&](const Visit& a, const Visit& b) {
+        const double ax = player.position[0] - a.x, ay = player.position[1] - a.y,
+                     az = player.position[2] - a.z;
+        const double bx = player.position[0] - b.x, by = player.position[1] - b.y,
+                     bz = player.position[2] - b.z;
+        return ax * ax + ay * ay + az * az < bx * bx + by * by + bz * bz;
+    });
+    return route;
 }
 
 double NearestSweepDistance(const Context& c, double x, double z) {
@@ -972,7 +1086,8 @@ std::vector<Visit> BuildVerifyRoute(Context& c, int scene, const Settings& s) {
         visit.y = group.y;
         visit.z = group.z;
         visit.groups = 1;
-        visit.verify = true;
+        visit.stage = Stage::Verify;
+        visit.boss = (group.mask & kBossBits) != 0;
         route.push_back(visit);
     }
     if (route.size() > 2000) route.resize(2000);
@@ -1023,15 +1138,11 @@ int PollTravel(Context& c, Clock::time_point now) {
     CabbirdUnityPlayerWriteResultV1 state{sizeof(state)};
     if (c.teleport != nullptr && c.teleport->state != nullptr &&
         Succeeded(c.teleport->state(c.teleport->user, &state)) &&
-        state.request_sequence != c.travel.baseline) {
-        const bool ours = state.entity_id == c.travel.entity &&
-            std::fabs(state.applied_position[0] - c.travel.target[0]) <= 0.25 &&
-            std::fabs(state.applied_position[1] - c.travel.target[1]) <= 0.25 &&
-            std::fabs(state.applied_position[2] - c.travel.target[2]) <= 0.25;
-        if (ours) {
-            if (state.result_code == CABBIRD_UNITY_PLAYER_WRITE_V1_RESULT_OK) return 1;
-            if (state.result_code > CABBIRD_UNITY_PLAYER_WRITE_V1_RESULT_OK) return -1;
-        }
+        state.request_sequence != c.travel.baseline && state.entity_id == c.travel.entity) {
+        // The game may adjust the landing point (ground snap, server
+        // correction), so the result code decides, not the exact position.
+        if (state.result_code == CABBIRD_UNITY_PLAYER_WRITE_V1_RESULT_OK) return 1;
+        if (state.result_code > CABBIRD_UNITY_PLAYER_WRITE_V1_RESULT_OK) return -1;
     }
     if (now >= c.travel.deadline) return -1;
     return 0;
@@ -1080,6 +1191,7 @@ void BeginSwitch(Context& c, int scene, Clock::time_point now) {
 }
 
 void FinishScene(Context& c, const Settings& s, Clock::time_point now);
+std::string SceneName(Context& c, int scene);
 
 void RefreshRuntimePets(Context& c, Runtime& runtime) {
     WorldView view;
@@ -1113,10 +1225,11 @@ bool StartCurrent(Context& c, const CabbirdUnityPlayerSnapshotV1& player,
 
 void RouteExhausted(Context& c, Runtime& runtime, const Settings& s,
                     const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
-    if (!c.verifying && s.verify != 0) {
+    if (s.routeMode == 0 && !c.verifying && s.verify != 0) {
         // The verify pass is the "read the live entity list" step: read it
         // again after the sweep, then go to whatever still exists outside the
-        // radius the sweep already covered.
+        // radius the sweep already covered. It belongs to this map: the next
+        // map starts only after all three stages of the current one are done.
         RefreshRuntimePets(c, runtime);
         if (c.runtimeOk) {
             auto verify = BuildVerifyRoute(c, c.routeScene, s);
@@ -1150,20 +1263,17 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
 void FinishScene(Context& c, const Settings& s, Clock::time_point now) {
     const int index = SceneIndex(c.routeScene);
     if (index >= 0) c.done[index] = true;
-    const std::string sceneName = Format(c, ("scene." + std::to_string(c.routeScene)).c_str(),
-        "scene {0}", {std::to_string(c.routeScene)});
+    const std::string sceneName = SceneName(c, c.routeScene);
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
         Format(c, "log.scene_done", "Map {0} cleared, {1} kills so far",
             {sceneName, std::to_string(c.kills.load(std::memory_order_relaxed))}));
     c.travel.active = false;
     ReleaseHold(c);
-    if (s.crossMap != 0) {
-        for (const int scene : kScenes) {
-            const int other = SceneIndex(scene);
-            if (other >= 0 && !c.done[other]) {
-                BeginSwitch(c, scene, now);
-                return;
-            }
+    for (const int scene : SelectedScenes(s)) {
+        const int other = SceneIndex(scene);
+        if (other >= 0 && !c.done[other]) {
+            BeginSwitch(c, scene, now);
+            return;
         }
     }
     c.phase = Phase::Wait;
@@ -1184,9 +1294,16 @@ void StartScene(Context& c, Runtime& runtime, const Settings& s,
                 const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now, int scene) {
     c.routeScene = scene;
     c.verifying = false;
-    auto groups = CollectGroups(c, scene, s);
-    const auto groupCount = static_cast<int>(groups.size());
-    c.route = ClusterRoute(groups, scene, s.clusterRadius, player);
+    int groupCount{};
+    if (s.routeMode == 1) {
+        c.route = RouteModeRoute(c, s, player);
+        groupCount = static_cast<int>(c.route.size());
+        c.lastSource = 0;
+    } else {
+        auto groups = CollectGroups(c, scene, s);
+        groupCount = static_cast<int>(groups.size());
+        c.route = ClusterRoute(groups, scene, s.clusterRadius, player);
+    }
     c.groupsDone = 0;
     c.cursor = 0;
     if (c.route.empty()) {
@@ -1196,7 +1313,8 @@ void StartScene(Context& c, Runtime& runtime, const Settings& s,
     c.current = "scene " + std::to_string(scene) + " routes " + std::to_string(c.route.size()) +
         " groups " + std::to_string(groupCount);
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-        "route scene " + std::to_string(scene) + " source=" +
+        "route scene " + std::to_string(scene) + " mode=" +
+            (s.routeMode == 1 ? "route" : "full") + " source=" +
             (c.lastSource == 1 ? "runtime" : "static") + " groups=" + std::to_string(groupCount) +
             " visits=" + std::to_string(c.route.size()));
     if (!StartCurrent(c, player, now)) RouteExhausted(c, runtime, s, player, now);
@@ -1217,14 +1335,21 @@ void TickScan(Context& c, Runtime& runtime, const Settings& s,
     }
     const int scene = CurrentScene(runtime, view);
     c.currentScene = scene;
-    if (!IsTargetScene(scene)) {
-        if (s.crossMap == 0 || (c.done[0] && c.done[1])) {
+    const auto selected = SelectedScenes(s);
+    if (selected.empty()) {
+        ReportError(c, "no sweep map is selected");
+        c.running.store(false);
+        c.phase = Phase::Idle;
+        return;
+    }
+    if (!SelectedScene(s, scene)) {
+        if (c.done[0] && c.done[1]) {
             ReportError(c, "controlling hero is not on a sweep map");
             c.running.store(false);
             c.phase = Phase::Idle;
             return;
         }
-        BeginSwitch(c, c.done[0] ? kScenes[1] : kScenes[0], now);
+        BeginSwitch(c, selected.front(), now);
         return;
     }
     if (!ScenePrepared(runtime, view)) {
@@ -1264,14 +1389,67 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
     if (poll == 1) {
         c.travel.active = false;
         ReleaseHold(c);
+        CabbirdUnityPlayerWriteResultV1 landed{sizeof(landed)};
+        if (Succeeded(c.teleport->state(c.teleport->user, &landed)) &&
+            landed.request_sequence != 0) {
+            const double dx = landed.applied_position[0] - c.travel.target[0];
+            const double dy = landed.applied_position[1] - c.travel.target[1];
+            const double dz = landed.applied_position[2] - c.travel.target[2];
+            const double distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+            if (distance > 5.0) {
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "teleport landed " + std::to_string(distance) + " m from the target");
+            }
+        }
+        if (c.cursor < c.route.size()) {
+            const auto& visit = c.route[c.cursor];
+            c.visitBoss = visit.boss;
+            c.visitStage = visit.stage;
+            c.visitKillsStart = c.kills.load(std::memory_order_relaxed);
+        } else {
+            c.visitBoss = false;
+        }
         c.phase = Phase::Settle;
         c.settleAt = now + std::chrono::milliseconds(300);
-        c.settleDeadline = now + std::chrono::milliseconds(4000);
+        if (c.visitBoss) {
+            // A boss needs its encounter to start: stand in the trigger, let the
+            // game play its CG, then strike the entity once it is in battle.
+            c.settleDeadline = now + std::chrono::milliseconds(
+                static_cast<int>(s.bossWait * 1000.f));
+        } else {
+            c.settleDeadline = now + std::chrono::milliseconds(4000);
+        }
         c.killRounds = 0;
         c.emptyRounds = 0;
         return;
     }
+    ++c.teleportFailures;
+    if (c.teleportFailures <= 10) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
+            "teleport failed at scene " + std::to_string(c.routeScene) + " spot " +
+                std::to_string(c.cursor + 1) + "/" + std::to_string(c.route.size()));
+    }
     NextVisit(c, runtime, s, player, now);
+}
+
+std::string NearbySummary(Context& c, Runtime& runtime, const CabbirdUnityPlayerSnapshotV1& player) {
+    try {
+        Access access(runtime, c.bossTable);
+        const auto infos = access.Monsters();
+        std::string text;
+        for (const auto& info : infos) {
+            const double dx = info.x - player.position[0];
+            const double dz = info.z - player.position[2];
+            if (dx * dx + dz * dz > 6400.0) continue;
+            if (!text.empty()) text += ' ';
+            text += std::to_string(info.petId) + "/t" + std::to_string(info.entityType) +
+                "/c" + std::to_string(static_cast<int>(info.category));
+            if (info.variant) text += "/v";
+        }
+        return text.empty() ? "none" : text;
+    } catch (...) {
+        return "unavailable";
+    }
 }
 
 void TickSettle(Context& c, Runtime& runtime, const Settings& s,
@@ -1290,7 +1468,20 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
         c.emptyRounds = 0;
         return;
     }
-    if (now >= c.settleDeadline) NextVisit(c, runtime, s, player, now);
+    if (now >= c.settleDeadline) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "settle timeout at scene " + std::to_string(c.routeScene) + " entities=" +
+                std::to_string(c.lastEntities) + " targets=" + std::to_string(c.lastTargets) +
+                " nearby=" + NearbySummary(c, runtime, player));
+        if (c.visitBoss) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "boss encounter did not start at scene " + std::to_string(c.routeScene) +
+                    " position " + std::to_string(c.route.empty() ? 0.0 : c.route[c.cursor].x) + "," +
+                    std::to_string(c.route.empty() ? 0.0 : c.route[c.cursor].z) +
+                    " nearby=" + NearbySummary(c, runtime, player));
+        }
+        NextVisit(c, runtime, s, player, now);
+    }
 }
 
 void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const Settings& s,
@@ -1311,7 +1502,14 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
     c.lastEntities = static_cast<int>(infos.size());
     c.lastTargets = static_cast<int>(targets.size());
     if (targets.empty()) {
-        if (++c.emptyRounds >= 2) NextVisit(c, runtime, s, player, now);
+        if (++c.emptyRounds >= 2) {
+            if (c.kills.load(std::memory_order_relaxed) == c.visitKillsStart && c.lastEntities > 0) {
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
+                    "entities present but none wanted at scene " + std::to_string(c.routeScene) +
+                        " nearby=" + NearbySummary(c, runtime, player));
+            }
+            NextVisit(c, runtime, s, player, now);
+        }
         return;
     }
     std::sort(targets.begin(), targets.end());
@@ -1328,7 +1526,16 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
     c.kills.fetch_add(result.kills, std::memory_order_relaxed);
     if (!result.error.empty()) ReportError(c, result.error);
     ++c.killRounds;
-    if (c.killRounds >= 40) NextVisit(c, runtime, s, player, now);
+    const int maxRounds = c.visitBoss ? 120 : 40;
+    if (c.killRounds >= maxRounds) {
+        if (c.visitBoss && c.kills.load(std::memory_order_relaxed) == c.visitKillsStart) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
+                "boss at " + std::to_string(c.route.empty() ? 0.0 : c.route[c.cursor].x) + "," +
+                    std::to_string(c.route.empty() ? 0.0 : c.route[c.cursor].z) +
+                    " took no damage; the encounter may need a manual start");
+        }
+        NextVisit(c, runtime, s, player, now);
+    }
 }
 
 void TickSwitch(Context& c, Runtime& runtime, Clock::time_point now) {
@@ -1479,6 +1686,16 @@ std::string SceneName(Context& c, int scene) {
     return std::to_string(scene);
 }
 
+std::string StageName(Context& c, Stage stage) {
+    switch (stage) {
+        case Stage::Cluster: return c.text.Text("stage.cluster", "Cluster");
+        case Stage::Lone: return c.text.Text("stage.lone", "Lone group");
+        case Stage::Verify: return c.text.Text("stage.verify", "Verify");
+        case Stage::Route: return c.text.Text("stage.route", "Route point");
+    }
+    return {};
+}
+
 void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
     auto& c = *static_cast<Context*>(raw);
     try {
@@ -1531,6 +1748,11 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             const auto done = std::to_string(c.groupsDone.load(std::memory_order_relaxed));
             ui->text(ui->user, StringView(
                 Format(c, "status.route", "Spot {0}/{1}, groups cleared {2}", {cursor, total, done})));
+            if (c.phase != Phase::Wait) {
+                const auto index = std::min(c.cursor, c.route.size() - 1);
+                ui->text(ui->user, StringView(Format(c, "status.stage", "Stage: {0}",
+                    {StageName(c, c.route[index].stage)})));
+            }
         }
         ui->text(ui->user, StringView(Format(c, "status.kills", "Kills: {0}",
             {std::to_string(c.kills.load(std::memory_order_relaxed))})));
@@ -1560,18 +1782,35 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         }
         if (!c.current.empty()) ui->text(ui->user, StringView(c.current));
         ui->separator(ui->user);
-        ui->checkbox(ui->user,
-            StringView(c.text.Text("settings.ordinary", "Kill ordinary Kibo")), &settings.ordinary);
-        ui->checkbox(ui->user,
-            StringView(c.text.Text("settings.elite", "Kill small bosses")), &settings.elite);
-        ui->checkbox(ui->user,
-            StringView(c.text.Text("settings.boss", "Kill bosses")), &settings.boss);
-        ui->checkbox(ui->user,
-            StringView(c.text.Text("settings.weekly", "Kill weekly bosses")), &settings.weekly);
-        ui->checkbox(ui->user,
-            StringView(c.text.Text("settings.cross_map", "Switch map when cleared")), &settings.crossMap);
-        ui->checkbox(ui->user,
-            StringView(c.text.Text("settings.verify", "Verify with the live entity list")), &settings.verify);
+        {
+            int full = settings.routeMode == 0 ? 1 : 0;
+            int quick = settings.routeMode == 1 ? 1 : 0;
+            ui->text(ui->user, StringView(c.text.Text("settings.route", "Route")));
+            if (ui->checkbox(ui->user,
+                    StringView(c.text.Text("settings.route_full", "Whole-map route")), &full) != 0)
+                settings.routeMode = 0;
+            if (ui->checkbox(ui->user,
+                    StringView(c.text.Text("settings.route_quick", "Butterfly/bat route")), &quick) != 0)
+                settings.routeMode = 1;
+        }
+        if (settings.routeMode == 0) {
+            ui->text(ui->user, StringView(c.text.Text("settings.maps", "Maps")));
+            ui->checkbox(ui->user,
+                StringView(c.text.Text("settings.map100", "Newbud Valley")), &settings.map100);
+            ui->checkbox(ui->user,
+                StringView(c.text.Text("settings.map101", "Ferris City-State")), &settings.map101);
+            ui->separator(ui->user);
+            ui->checkbox(ui->user,
+                StringView(c.text.Text("settings.ordinary", "Kill ordinary Kibo")), &settings.ordinary);
+            ui->checkbox(ui->user,
+                StringView(c.text.Text("settings.elite", "Kill small bosses")), &settings.elite);
+            ui->checkbox(ui->user,
+                StringView(c.text.Text("settings.boss", "Kill bosses")), &settings.boss);
+            ui->checkbox(ui->user,
+                StringView(c.text.Text("settings.weekly", "Kill weekly bosses")), &settings.weekly);
+            ui->checkbox(ui->user,
+                StringView(c.text.Text("settings.verify", "Verify with the live entity list")), &settings.verify);
+        }
         ui->slider_float(ui->user,
             StringView(c.text.Text("settings.cluster_radius", "Cluster radius (m)")),
             &settings.clusterRadius, 40.f, 200.f);
@@ -1582,6 +1821,9 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         ui->input_uint32(ui->user,
             StringView(c.text.Text("settings.max_hits", "Hits per target")), &maxHits, 1, 8);
         settings.maxHits = static_cast<int>(std::clamp<std::uint32_t>(maxHits, 1, 64));
+        ui->slider_float(ui->user,
+            StringView(c.text.Text("settings.boss_wait", "Boss trigger wait (s)")),
+            &settings.bossWait, 5.f, 60.f);
         ui->slider_float(ui->user,
             StringView(c.text.Text("settings.respawn_wait", "Respawn wait (s)")),
             &settings.respawnWait, 60.f, 900.f);
@@ -1757,6 +1999,7 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.0.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.1.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
