@@ -1,0 +1,1739 @@
+// Global Extermination (全图灭绝计划)
+//
+// Sweeps both wilderness maps of Azur Promilia, teleports to clusters of Kibo
+// spawn groups, clears every loaded ordinary Kibo through the game's own damage
+// pipeline, never kills special Kibo, then re-reads the game's whole-map entity
+// list to catch what the sweep missed. Loops across the two maps and waits out
+// the respawn timer.
+//
+// The damage path is vendored from the Cabbird plugin_support headers
+// (upstream origin/main, CombatTools 1.1.0) and only depends on the public
+// CabbirdSDK. Target selection is this plugin's own: variants and protected
+// species are filtered before any entity id reaches the aura.
+#include "vendor/native_aura.hpp"
+
+#include "cabbird/sdk/config_save_queue.hpp"
+#include "cabbird/sdk/localization.hpp"
+#include "cabbird/sdk/services/core.h"
+#include "cabbird/sdk/services/game_lifecycle.h"
+#include "cabbird/sdk/services/il2cpp.h"
+#include "cabbird/sdk/services/json.h"
+#include "cabbird/sdk/services/platform.h"
+#include "cabbird/sdk/services/player_motion.h"
+#include "cabbird/sdk/services/profile.h"
+#include "cabbird/sdk/services/ui.h"
+#include "cabbird/sdk/services/ui_resources.h"
+#include "cabbird/sdk/services/unity.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <map>
+#include <mutex>
+#include <optional>
+#include <random>
+#include <set>
+#include <span>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using namespace cabbird::sdk;
+using namespace cabbird::plugins;
+using Clock = std::chrono::steady_clock;
+using Json = nlohmann::json;
+using Runtime = native::Runtime;
+using Object = CabbirdIl2CppObjectV1;
+using Method = CabbirdMethodInfoV1;
+using Class = CabbirdIl2CppClassV1;
+
+// The two wilderness maps that carry monsters. 100 = Newbud Valley, 101 = Ferris City-State.
+constexpr std::array<int, 2> kScenes{100, 101};
+
+constexpr auto kManager = "Lens.Gameplay.Modules.BigWorld.EntityManager";
+constexpr auto kHandle = "Lens.Gameplay.Modules.BigWorld.EntityHandle";
+constexpr auto kMonsterList =
+    "System.Collections.Generic.List<Lens.Gameplay.Modules.BigWorld.EntityHandle>";
+constexpr auto kEntityType = "Lens.Gameplay.Modules.BigWorld.EEntityType";
+constexpr auto kCampType = "Lens.Gameplay.Modules.BigWorld.ECampType";
+constexpr auto kAliveState = "Lens.Gameplay.Modules.BigWorld.EEntityAliveState";
+constexpr auto kSpecialType = "Lens.Gameplay.Modules.BigWorld.EMonsterSpecialType";
+constexpr auto kWorldClass = "Lens.Gameplay.Modules.Azur.AzurWorld";
+constexpr auto kMapManagerClass = "Azur.Gameplay.World.WorldMapMgr";
+constexpr auto kMapServiceClass = "Azur.Gameplay.World.Service.Map.MapService";
+constexpr auto kPointsAsset = "assets/data/kibo_points.tsv";
+constexpr auto kBossAsset = "assets/data/boss_categories.json";
+
+// Categories of a Kibo species.
+enum class Category : int { Protected = -1, Ordinary = 0, Elite = 1, Boss = 2, Weekly = 3 };
+
+struct Settings {
+    int ordinary{1};
+    int elite{0};
+    int boss{0};
+    int weekly{0};
+    int crossMap{1};
+    int verify{1};
+    float clusterRadius{120.f};
+    float killInterval{0.35f};
+    int maxHits{32};
+    float respawnWait{610.f};
+    float rescanInterval{10.f};
+    bool operator==(const Settings&) const = default;
+};
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings, ordinary, elite, boss, weekly, crossMap,
+    verify, clusterRadius, killInterval, maxHits, respawnWait, rescanInterval)
+
+Json Toggle() { return {{"type", "integer"}, {"minimum", 0}, {"maximum", 1}}; }
+Json Number(double minimum, double maximum) {
+    return {{"type", "number"}, {"minimum", minimum}, {"maximum", maximum}};
+}
+Json Integer(std::uint32_t minimum, std::uint32_t maximum) {
+    return {{"type", "integer"}, {"minimum", minimum}, {"maximum", maximum}};
+}
+Json Schema() {
+    Json properties = {
+        {"ordinary", Toggle()},
+        {"elite", Toggle()},
+        {"boss", Toggle()},
+        {"weekly", Toggle()},
+        {"crossMap", Toggle()},
+        {"verify", Toggle()},
+        {"clusterRadius", Number(40, 200)},
+        {"killInterval", Number(0.2, 2)},
+        {"maxHits", Integer(1, 64)},
+        {"respawnWait", Number(60, 900)},
+        {"rescanInterval", Number(5, 120)}};
+    Json required = Json::array();
+    for (const auto& item : properties.items()) required.push_back(item.key());
+    return {{"type", "object"},
+            {"properties", std::move(properties)},
+            {"required", std::move(required)},
+            {"additionalProperties", false}};
+}
+bool Valid(const Settings& s) {
+    const auto toggle = [](int value) { return value == 0 || value == 1; };
+    return toggle(s.ordinary) && toggle(s.elite) && toggle(s.boss) && toggle(s.weekly) &&
+        toggle(s.crossMap) && toggle(s.verify) && std::isfinite(s.clusterRadius) &&
+        s.clusterRadius >= 40.f && s.clusterRadius <= 200.f && std::isfinite(s.killInterval) &&
+        s.killInterval >= 0.2f && s.killInterval <= 2.f && s.maxHits >= 1 && s.maxHits <= 64 &&
+        std::isfinite(s.respawnWait) && s.respawnWait >= 60.f && s.respawnWait <= 900.f &&
+        std::isfinite(s.rescanInterval) && s.rescanInterval >= 5.f && s.rescanInterval <= 120.f;
+}
+
+CabbirdStatusV1 Status(std::uint32_t code) noexcept { return {code, 0, {}}; }
+
+class ConfigStore final {
+public:
+    CabbirdStatusV1 Bind(const CabbirdHostApiV1* host, std::string_view id, const Json& schema) {
+        const auto config = Host(host).Query<CabbirdConfigServiceV1>(CABBIRD_CONFIG_SERVICE_V1_ID);
+        config_ = config.get();
+        if (config_ == nullptr || config_->register_schema == nullptr || config_->read == nullptr ||
+            config_->write_atomic == nullptr)
+            return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
+        id_ = id;
+        const auto text = schema.dump();
+        CabbirdGenerationHandleV1 handle{};
+        const auto status = config_->register_schema(config_->user, StringView(id_), kSchemaVersion,
+            {reinterpret_cast<const std::uint8_t*>(text.data()), text.size()}, &handle);
+        if (Succeeded(status)) queue_.Bind(host, config_, id_, kSchemaVersion);
+        return status;
+    }
+    std::optional<Json> Read() const {
+        if (config_ == nullptr) return {};
+        std::size_t size{};
+        std::uint32_t version{};
+        if (!Succeeded(config_->read(config_->user, StringView(id_), &version, {nullptr, 0}, &size)) ||
+            version != kSchemaVersion || size == 0 || size > 64 * 1024)
+            return {};
+        std::string document(size, '\0');
+        if (!Succeeded(config_->read(config_->user, StringView(id_), &version,
+                {reinterpret_cast<std::uint8_t*>(document.data()), document.size()}, &size)) ||
+            version != kSchemaVersion || size > document.size())
+            return {};
+        try { return Json::parse(document.begin(), document.begin() + static_cast<std::ptrdiff_t>(size)); }
+        catch (...) { return {}; }
+    }
+    bool Queue(const Json& value) { return queue_.Queue(value.dump()); }
+    bool Stop() noexcept { return queue_.Flush(); }
+
+private:
+    static constexpr std::uint32_t kSchemaVersion = 1;
+    const CabbirdConfigServiceV1* config_{};
+    std::string id_;
+    ConfigSaveQueue queue_;
+};
+
+struct ProfileIds {
+    std::uint32_t element{}, formula{};
+    std::vector<std::uint32_t> protectedPets;
+};
+
+// profile/compatibility.profile.json, read through the host profile service.
+std::optional<ProfileIds> LoadProfileIds(const CabbirdHostApiV1* host) {
+    const auto profile = Host(host).Query<CabbirdProfileServiceV1>(CABBIRD_PROFILE_SERVICE_V1_ID);
+    const auto json = Host(host).Query<CabbirdJsonServiceV1>(CABBIRD_JSON_SERVICE_V1_ID);
+    if (!profile || profile->load == nullptr || !json || json->object_find == nullptr ||
+        json->number_value == nullptr || json->release == nullptr)
+        return {};
+    CabbirdGenerationHandleV1 document{};
+    const auto status = profile->load(profile->user, StringView("compatibility.profile.json"), &document);
+    if (!Succeeded(status) || document.id == 0) return {};
+    struct ReleaseDocument {
+        const CabbirdJsonServiceV1* service;
+        CabbirdGenerationHandleV1 handle;
+        ~ReleaseDocument() { if (handle.id != 0) service->release(service->user, handle); }
+    } release{json.get(), document};
+    const auto find = [&](CabbirdGenerationHandleV1 parent, const char* key,
+                          CabbirdGenerationHandleV1* child) {
+        *child = {};
+        return Succeeded(json->object_find(json->user, parent, StringView(key), child)) &&
+            child->id != 0;
+    };
+    CabbirdGenerationHandleV1 layout{};
+    if (!find(document, "layout", &layout)) return {};
+    struct ReleaseLayout {
+        const CabbirdJsonServiceV1* service;
+        CabbirdGenerationHandleV1 handle;
+        ~ReleaseLayout() { if (handle.id != 0) service->release(service->user, handle); }
+    } releaseLayout{json.get(), layout};
+    ProfileIds ids;
+    const auto number = [&](const char* key, std::uint32_t* value, bool allowZero = false) {
+        CabbirdGenerationHandleV1 child{};
+        if (!find(layout, key, &child)) return false;
+        struct ReleaseChild {
+            const CabbirdJsonServiceV1* service;
+            CabbirdGenerationHandleV1 handle;
+            ~ReleaseChild() { if (handle.id != 0) service->release(service->user, handle); }
+        } releaseChild{json.get(), child};
+        double parsed{};
+        if (!Succeeded(json->number_value(json->user, child, &parsed))) return false;
+        if (parsed < (allowZero ? 0.0 : 1.0) || parsed > 4294967295.0) return false;
+        *value = static_cast<std::uint32_t>(parsed);
+        return true;
+    };
+    if (!number("elementId", &ids.element) || !number("formulaId", &ids.formula)) return {};
+    for (int index = 1; index <= 8; ++index) {
+        char key[24]{};
+        std::snprintf(key, sizeof(key), "protectedPet%d", index);
+        std::uint32_t pet{};
+        if (number(key, &pet, true) && pet > 0) ids.protectedPets.push_back(pet);
+    }
+    return ids;
+}
+
+// ---------------------------------------------------------------------------
+// Species categories
+// ---------------------------------------------------------------------------
+
+struct BossTable {
+    std::set<std::int32_t> boss, elite, weekly, protectedPets, knownPets;
+    std::set<std::string> bossNames;
+
+    Category Of(std::int32_t petId) const {
+        if (petId <= 0 || protectedPets.count(petId) != 0) return Category::Protected;
+        if (weekly.count(petId) != 0) return Category::Weekly;
+        if (boss.count(petId) != 0) return Category::Boss;
+        if (elite.count(petId) != 0) return Category::Elite;
+        return Category::Ordinary;
+    }
+    bool Known(std::int32_t petId) const { return knownPets.count(petId) != 0; }
+    bool IsBossByName(const std::string& name) const {
+        return !name.empty() && bossNames.count(name) != 0;
+    }
+};
+
+BossTable LoadBossTable(const std::filesystem::path& file, const std::vector<std::uint32_t>& protectedPets) {
+    BossTable table;
+    for (const auto pet : protectedPets) table.protectedPets.insert(static_cast<std::int32_t>(pet));
+    // These two never enter a damage pipeline even when the profile misses them.
+    table.protectedPets.insert(500220);
+    table.protectedPets.insert(500313);
+    try {
+        std::ifstream input(file, std::ios::binary);
+        if (input) {
+            Json document;
+            input >> document;
+            const auto readList = [&](const char* key, std::set<std::int32_t>& target) {
+                if (!document.contains(key) || !document[key].is_array()) return;
+                for (const auto& value : document[key]) {
+                    if (!value.is_number_integer()) continue;
+                    const auto pet = value.get<std::int64_t>();
+                    if (pet > 0 && pet <= 2147483647) target.insert(static_cast<std::int32_t>(pet));
+                }
+            };
+            readList("boss", table.boss);
+            readList("elite", table.elite);
+            readList("weekly", table.weekly);
+            readList("protected", table.protectedPets);
+            if (document.contains("bossNames") && document["bossNames"].is_array()) {
+                for (const auto& value : document["bossNames"])
+                    if (value.is_string()) table.bossNames.insert(value.get<std::string>());
+            }
+        }
+    } catch (...) {}
+    // The packaged table wins over the profile only for its own lists; the
+    // profile's protected ids were already merged above.
+    table.knownPets = table.boss;
+    table.knownPets.insert(table.elite.begin(), table.elite.end());
+    table.knownPets.insert(table.weekly.begin(), table.weekly.end());
+    table.knownPets.insert(table.protectedPets.begin(), table.protectedPets.end());
+    return table;
+}
+
+// ---------------------------------------------------------------------------
+// Static whole-map spawn table
+// ---------------------------------------------------------------------------
+
+struct SpawnPoint {
+    int scene{};
+    double x{}, y{}, z{};
+    std::int32_t petId{};
+};
+
+std::vector<SpawnPoint> LoadSpawnPoints(const std::filesystem::path& file, BossTable& table) {
+    std::vector<SpawnPoint> points;
+    std::ifstream input(file, std::ios::binary);
+    if (!input) return points;
+    std::string line;
+    while (std::getline(input, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty() || line[0] == '#') continue;
+        std::array<std::string, 8> cells{};
+        std::size_t count{};
+        std::size_t start{};
+        while (count < cells.size()) {
+            const auto next = line.find('\t', start);
+            cells[count++] = line.substr(start, next == std::string::npos
+                ? std::string::npos : next - start);
+            if (next == std::string::npos) break;
+            start = next + 1;
+        }
+        if (count < 6) continue;
+        const int scene = static_cast<int>(std::strtol(cells[0].c_str(), nullptr, 10));
+        if (scene != 100 && scene != 101) continue;
+        const double x = std::strtod(cells[2].c_str(), nullptr);
+        const double y = std::strtod(cells[3].c_str(), nullptr);
+        const double z = std::strtod(cells[4].c_str(), nullptr);
+        const auto petId = static_cast<std::int32_t>(std::strtol(cells[5].c_str(), nullptr, 10));
+        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) continue;
+        if (petId <= 0 || table.Of(petId) == Category::Protected) continue;
+        table.knownPets.insert(petId);
+        points.push_back(SpawnPoint{scene, x, y, z, petId});
+    }
+    return points;
+}
+
+// ---------------------------------------------------------------------------
+// Game-domain world and entity access
+// ---------------------------------------------------------------------------
+
+struct Vector3 {
+    float x{}, y{}, z{};
+};
+
+struct WorldView {
+    Object* world{};
+    Object* scene{};
+    Object* map{};
+    Object* manager{};
+};
+
+bool OpenWorld(Runtime& r, WorldView& view, std::string& detail) {
+    try {
+        auto* worldClass = r.Class(kWorldClass);
+        const Method* getWorld = r.TryMethod(worldClass, "get_Instance", "@ref", {}, true);
+        if (!getWorld) { detail = "AzurWorld.get_Instance unavailable"; return false; }
+        view.world = r.Invoke(getWorld);
+        if (!view.world) { detail = "AzurWorld instance null"; return false; }
+        const Method* getService = r.TryMethod(worldClass, "get_service", "@ref", {}, true);
+        if (!getService) { detail = "AzurWorld.get_service unavailable"; return false; }
+        view.scene = r.Invoke(getService);
+        if (!view.scene) { detail = "SceneService null"; return false; }
+        auto* sceneClass = r.Api().v1.il2cpp_object_get_class(view.scene);
+        auto* mapField = r.TryField(sceneClass, "map", "@ref");
+        if (!mapField) { detail = "SceneService.map unavailable"; return false; }
+        view.map = r.Read<Object*>(view.scene, mapField);
+        if (!view.map) { detail = "MapService null"; return false; }
+        const Method* getManager = r.TryMethod(worldClass, "get_WorldMapMgr", "Azur.Gameplay.World.WorldMapMgr", {}, true);
+        if (!getManager) getManager = r.TryMethod(worldClass, "get_MapMgr", "Azur.Gameplay.World.WorldMapMgr", {}, true);
+        if (!getManager) { detail = "AzurWorld.get_WorldMapMgr unavailable"; return false; }
+        view.manager = r.Invoke(getManager);
+        if (!view.manager) { detail = "WorldMapMgr null"; return false; }
+        return true;
+    } catch (const std::exception& error) {
+        detail = error.what();
+        return false;
+    }
+}
+
+int CurrentScene(Runtime& r, const WorldView& view) {
+    try {
+        auto* worldClass = r.Api().v1.il2cpp_object_get_class(view.world);
+        const Method* method = r.TryMethod(worldClass, "get_CurWorldId", "System.Int32");
+        if (!method) return 0;
+        auto* boxed = r.Invoke(method, view.world);
+        return boxed ? r.Value<std::int32_t>(boxed) : 0;
+    } catch (...) { return 0; }
+}
+
+bool ScenePrepared(Runtime& r, const WorldView& view) {
+    try {
+        auto* mapClass = r.Api().v1.il2cpp_object_get_class(view.map);
+        const Method* method = r.TryMethod(mapClass, "get_IsScenePrepared", "System.Boolean");
+        if (!method) return false;
+        auto* boxed = r.Invoke(method, view.map);
+        return boxed && r.Value<bool>(boxed);
+    } catch (...) { return false; }
+}
+
+struct RuntimePet {
+    std::int32_t objectId{}, groupId{}, petId{}, specialType{}, mapId{};
+    double x{}, y{}, z{};
+    bool hasPosition{};
+};
+
+bool ReadRuntimePetList(Runtime& r, const WorldView& view, std::vector<RuntimePet>& out,
+                        std::string& detail) {
+    out.clear();
+    try {
+        const auto& api = r.Api().v1;
+        Object* store{};
+        auto* managerClass = api.il2cpp_object_get_class(view.manager);
+        for (const char* name : {"GetMapStore", "get_mapStore"}) {
+            const Method* method = r.TryMethod(managerClass, name, "@ref");
+            if (!method) continue;
+            store = r.Invoke(method, view.manager);
+            if (store) break;
+        }
+        if (!store) { detail = "MapManager.GetMapStore returned null"; return false; }
+        Object* list{};
+        auto* storeClass = api.il2cpp_object_get_class(store);
+        for (const char* name : {"m_specialPets", "m_specialPets_sunc"}) {
+            auto* field = r.TryField(storeClass, name, "@ref");
+            if (!field) continue;
+            list = r.Read<Object*>(store, field);
+            if (list) break;
+        }
+        if (!list) { detail = "MapStore.m_specialPets is null"; return false; }
+        auto* listClass = api.il2cpp_object_get_class(list);
+        const Method* countMethod = r.TryMethod(listClass, "get_Count", "System.Int32");
+        const Method* itemMethod = r.TryMethod(listClass, "get_Item", "@ref", {"System.Int32"});
+        if (!countMethod || !itemMethod) { detail = "special pet list accessors unavailable"; return false; }
+        const auto count = r.Value<std::int32_t>(r.Invoke(countMethod, list));
+        if (count <= 0) { detail = "special pet list empty"; return true; }
+        if (count > 200000) { detail = "special pet list too large"; return false; }
+
+        const auto readInt = [&](Object* object, const char* name, std::int32_t& value) {
+            auto* cls = api.il2cpp_object_get_class(object);
+            for (const char* type : {"System.Int32", "System.UInt32"}) {
+                const Method* method = r.TryMethod(cls, name, type);
+                if (!method) continue;
+                auto* boxed = r.Invoke(method, object);
+                if (!boxed) return false;
+                if (std::string_view(type) == "System.Int32") value = r.Value<std::int32_t>(boxed);
+                else value = static_cast<std::int32_t>(r.Value<std::uint32_t>(boxed));
+                return true;
+            }
+            return false;
+        };
+        const auto createPosition = [&](std::int32_t id, Vector3& value) {
+            auto* cls = api.il2cpp_object_get_class(view.manager);
+            const Method* method = r.TryMethod(cls, "GetWorldMapCreatePos", "System.Boolean",
+                {"System.Int32", "UnityEngine.Vector3&"});
+            if (!method) return false;
+            Vector3 local{};
+            auto* boxed = r.Invoke(method, view.manager, {&id, &local});
+            if (!boxed || !r.Value<bool>(boxed)) return false;
+            value = local;
+            return true;
+        };
+
+        out.reserve(static_cast<std::size_t>(count));
+        for (std::int32_t index = 0; index < count; ++index) {
+            auto i = index;
+            Object* item = r.Invoke(itemMethod, list, {&i});
+            if (!item) continue;
+            RuntimePet pet;
+            if (!readInt(item, "get_objId", pet.objectId) || pet.objectId <= 0) continue;
+            readInt(item, "get_groupId", pet.groupId);
+            if (!readInt(item, "get_petId", pet.petId) || pet.petId <= 0) continue;
+            readInt(item, "get_specialType", pet.specialType);
+            readInt(item, "get_mapId", pet.mapId);
+            Vector3 position{};
+            if (createPosition(pet.objectId, position) &&
+                std::isfinite(position.x) && std::isfinite(position.y) && std::isfinite(position.z) &&
+                !(position.x == 0.f && position.y == 0.f && position.z == 0.f)) {
+                pet.x = position.x;
+                pet.y = position.y;
+                pet.z = position.z;
+                pet.hasPosition = true;
+            }
+            out.push_back(pet);
+        }
+        return true;
+    } catch (const std::exception& error) {
+        detail = error.what();
+        out.clear();
+        return false;
+    }
+}
+
+struct EntityInfo {
+    std::int32_t id{}, version{};
+    std::uint32_t index{};
+    std::uint64_t uuid{};
+    std::int32_t petId{};
+    std::int32_t entityType{}, camp{};
+    std::int32_t special{};
+    bool flash{};
+    std::int32_t colorful{};
+    double x{}, y{}, z{};
+    bool variant{};
+    Category category{Category::Ordinary};
+};
+
+class Access final {
+public:
+    Access(Runtime& runtime, const BossTable& table) : r_(runtime), table_(table) {
+        std::size_t index{};
+        for (const char* name : {"Monster", "KiBoMonster", "KiBoBoss"})
+            kinds_[index++] = r_.Enum(kEntityType, name);
+        camps_[0] = r_.Enum(kCampType, "Monster");
+        camps_[1] = r_.Enum(kCampType, "Monster2");
+        alive_ = r_.Enum(kAliveState, "Alive");
+        index = 0;
+        for (const char* name : {"Color", "Flash", "FlashAndColor", "Colorful", "FlashAndColorful"})
+            rare_[index++] = r_.Enum(kSpecialType, name);
+    }
+
+    std::vector<EntityInfo> Monsters(std::size_t limit = 4096) {
+        std::vector<EntityInfo> result;
+        auto* list = r_.Invoke(r_.Method(kManager, "GetAllMonsters", kMonsterList, {}, true));
+        if (list == nullptr) return result;
+        std::vector<Object*> handles = r_.Items(list);
+        if (handles.size() > limit) handles.resize(limit);
+        result.reserve(handles.size());
+        for (auto* handle : handles) {
+            try {
+                EntityInfo info;
+                if (InfoOf(handle, info)) result.push_back(info);
+            } catch (...) {}
+        }
+        return result;
+    }
+
+    bool MonsterKind(std::int32_t kind) const {
+        return std::find(kinds_.begin(), kinds_.end(), kind) != kinds_.end();
+    }
+    bool HostileCamp(std::int32_t camp) const {
+        return std::find(camps_.begin(), camps_.end(), camp) != camps_.end();
+    }
+
+private:
+    Object* Data(Object* handle) {
+        if (handle == nullptr) return nullptr;
+        if (!r_.Value<bool>(r_.Invoke(r_.Method(ClassOf(handle), "IsValid", "System.Boolean"), handle)))
+            return nullptr;
+        auto* entity = r_.Invoke(
+            r_.Method(ClassOf(handle), "get_entity", "Lens.Gameplay.Modules.BigWorld.Entity"), handle);
+        return entity ? r_.Ref(entity, "data", "@ref") : nullptr;
+    }
+    bool InfoOf(Object* handle, EntityInfo& out) {
+        auto* data = Data(handle);
+        if (data == nullptr) return false;
+        out.id = Value<std::int32_t>(data, "entityId", "System.Int32");
+        if (out.id <= 0) return false;
+        out.version = Value<std::int32_t>(data, "version", "System.Int32");
+        out.index = Value<std::uint32_t>(data, "objIndex", "System.UInt32");
+        out.uuid = Read<std::uint64_t>(data, "UUID", "System.UInt64");
+        out.entityType = Value<std::int32_t>(data, "entityType", kEntityType);
+        out.camp = Value<std::int32_t>(data, "campType", kCampType);
+        out.petId = PetId(data);
+        if (out.petId <= 0) return false;
+        out.special = OptionalInt(data, "SpecialTypeParam");
+        out.flash = OptionalBool(data, "IsFlash");
+        out.colorful = OptionalInt(data, "ColorfulId");
+        out.variant = out.flash || out.colorful > 0 ||
+            std::any_of(rare_.begin(), rare_.end(),
+                [&](std::int32_t value) { return value == out.special; });
+        out.category = table_.Of(out.petId);
+        if (out.category == Category::Ordinary && !table_.Known(out.petId)) {
+            // A species the packaged tables do not name yet: only a name match
+            // may promote it to a boss. It never falls through to protected.
+            const auto name = NameOf(data);
+            if (table_.IsBossByName(name)) out.category = Category::Boss;
+        }
+        const auto point = Position(data);
+        out.x = point[0];
+        out.y = point[1];
+        out.z = point[2];
+        return true;
+    }
+    std::int32_t PetId(Object* data) {
+        std::string type;
+        if (const auto* getter = OptionalGetter(data, "config", type)) {
+            auto* config = r_.Invoke(getter, data);
+            if (config != nullptr) {
+                if (const auto* pet = r_.TryMethod(ClassOf(config), "get_petId", "System.Int32")) {
+                    const auto value = r_.Value<std::int32_t>(r_.Invoke(pet, config));
+                    if (value > 0) return value;
+                }
+            }
+        }
+        return 0;
+    }
+    std::string NameOf(Object* data) {
+        try {
+            std::string type;
+            const auto* getter = OptionalGetter(data, "config", type);
+            if (getter == nullptr) return {};
+            auto* config = r_.Invoke(getter, data);
+            if (config == nullptr) return {};
+            auto* configClass = ClassOf(config);
+            Object* name = nullptr;
+            if (const auto* nameGetter = r_.TryMethod(configClass, "get_name", "@ref")) {
+                name = r_.Invoke(nameGetter, config);
+            } else if (auto* field = r_.TryField(configClass, "name", "@ref")) {
+                name = r_.Read<Object*>(config, field);
+            }
+            if (name == nullptr) return {};
+            if (r_.TypeName(name) == "System.String") {
+                const auto text = r_.View().ReadString(name, 256);
+                return text ? *text : std::string{};
+            }
+            const auto* valueGetter = r_.TryMethod(ClassOf(name), "get_value", "System.String");
+            if (valueGetter == nullptr) return {};
+            Object* text = r_.Invoke(valueGetter, name);
+            if (text == nullptr) return {};
+            const auto value = r_.View().ReadString(text, 256);
+            return value ? *value : std::string{};
+        } catch (...) {
+            return {};
+        }
+    }
+    std::array<double, 3> Position(Object* data) {
+        auto* box = r_.Invoke(r_.Method(ClassOf(data), "GetPosition", "UnityEngine.Vector3"), data);
+        return {static_cast<double>(r_.Read<float>(box, "x", "System.Single")),
+            static_cast<double>(r_.Read<float>(box, "y", "System.Single")),
+            static_cast<double>(r_.Read<float>(box, "z", "System.Single"))};
+    }
+    Class* ClassOf(Object* object) {
+        return object ? r_.Api().v1.il2cpp_object_get_class(object) : nullptr;
+    }
+    template <class T>
+    T Value(Object* object, const char* name, const char* type) {
+        const auto getter = std::string("get_") + name;
+        return r_.Value<T>(r_.Invoke(r_.Method(ClassOf(object), getter, type), object), type);
+    }
+    template <class T>
+    T Read(Object* object, const char* name, const char* type) {
+        return r_.Read<T>(object, name, type);
+    }
+    const Method* OptionalGetter(Object* object, const char* name, std::string& type) {
+        if (object == nullptr) return nullptr;
+        const auto getter = std::string("get_") + name;
+        const auto* candidate = r_.TryMethod(ClassOf(object), getter, "@value");
+        if (candidate == nullptr) candidate = r_.TryMethod(ClassOf(object), getter, "@ref");
+        if (candidate == nullptr) return nullptr;
+        type = r_.TypeName(r_.Api().v1.il2cpp_method_get_return_type(candidate));
+        return r_.Method(ClassOf(object), getter, type);
+    }
+    std::int32_t OptionalInt(Object* object, const char* name) {
+        std::string type;
+        const auto* method = OptionalGetter(object, name, type);
+        if (method == nullptr) return 0;
+        if (type != "System.Int32" && type != kSpecialType) return 0;
+        return r_.Value<std::int32_t>(r_.Invoke(method, object), type);
+    }
+    bool OptionalBool(Object* object, const char* name) {
+        std::string type;
+        const auto* method = OptionalGetter(object, name, type);
+        if (method == nullptr || type != "System.Boolean") return false;
+        return r_.Value<bool>(r_.Invoke(method, object));
+    }
+
+    Runtime& r_;
+    const BossTable& table_;
+    std::array<std::int32_t, 3> kinds_{};
+    std::array<std::int32_t, 2> camps_{};
+    std::array<std::int32_t, 5> rare_{};
+    std::int32_t alive_{};
+};
+
+// ---------------------------------------------------------------------------
+// Plugin context
+// ---------------------------------------------------------------------------
+
+enum class Phase { Idle, Scan, Travel, Settle, Kill, Switch, Wait };
+
+// One position the sweep teleports to. Clusters kill every loaded Kibo around
+// the spot; a lone group is the same thing at a smaller scale.
+struct Visit {
+    int scene{};
+    double x{}, y{}, z{};
+    int groups{};
+    bool verify{};
+};
+
+struct TravelState {
+    bool active{};
+    std::uint64_t entity{};
+    std::uint32_t baseline{};
+    double target[3]{};
+    Clock::time_point deadline{};
+};
+
+struct SwitchState {
+    bool active{};
+    int target{};
+    Clock::time_point deadline{};
+    bool requested{};
+};
+
+struct Context {
+    explicit Context(const CabbirdHostApiV1* host) : text(host) {}
+    Localizer text;
+    ConfigStore config;
+    const CabbirdCoreServiceV1* core{};
+    const CabbirdUiServiceV1* ui{};
+    const CabbirdWindowServiceV1* windows{};
+    const CabbirdIl2CppServiceV2* il2cpp{};
+    const CabbirdGameLifecycleServiceV1* lifecycle{};
+    const CabbirdUnityPlayerServiceV1* player{};
+    const CabbirdUnityPlayerTeleportServiceV1* teleport{};
+    const CabbirdUnityPlayerMotionServiceV1* motion{};
+    CabbirdGenerationHandleV1 window{}, cleanup{}, hold{};
+
+    std::mutex lock;
+    Settings settings;
+    std::atomic_bool running{};
+
+    std::vector<SpawnPoint> points;
+    BossTable bossTable;
+    std::vector<RuntimePet> runtimePets;
+    bool runtimeOk{};
+    std::string runtimeDetail;
+    int runtimeScenePets{};
+    int lastSource{};  // 0 static, 1 runtime
+
+    std::vector<Visit> route;
+    std::size_t cursor{};
+    bool verifying{};
+    int routeScene{};
+    int currentScene{};
+    std::vector<std::array<double, 3>> sweepPositions;
+    std::atomic<int> groupsDone{};
+
+    bool done[2]{};
+    Clock::time_point passStarted{};
+    bool passKilled{};
+    Clock::time_point waitUntil{};
+    Clock::time_point nextScan{};
+    Clock::time_point settleAt{}, settleDeadline{}, nextKill{};
+    TravelState travel;
+    SwitchState switching;
+    Phase phase{Phase::Idle};
+    int killRounds{};
+    int emptyRounds{};
+    int lastEntities{};
+    int lastTargets{};
+    std::atomic<std::uint64_t> kills{};
+    std::string current;
+
+    std::string auraError;
+    std::string lastError;
+    native::Cache cache;
+    native_aura::Aura aura;
+};
+
+void Log(Context& c, std::uint32_t level, const std::string& message) {
+    if (c.core != nullptr && c.core->log != nullptr)
+        c.core->log(c.core->user, level, StringView(message));
+}
+void ReportError(Context& c, const std::string& error) {
+    if (error == c.lastError) return;
+    c.lastError = error;
+    if (error.empty()) return;
+    const std::string_view args[]{error};
+    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
+        c.text.Format("log.error", "Global Extermination failed: {0}", args));
+}
+
+std::string Format(Context& c, const char* key, const char* english,
+                   std::initializer_list<std::string> arguments) {
+    std::vector<std::string_view> views;
+    views.reserve(arguments.size());
+    for (const auto& value : arguments) views.emplace_back(value);
+    return c.text.Format(key, english, std::span<const std::string_view>(views.data(), views.size()));
+}
+
+void ReleaseHold(Context& c) {
+    if (c.hold.id == 0) return;
+    if (c.motion == nullptr || c.motion->release == nullptr) {
+        c.hold = {};
+        return;
+    }
+    const auto status = c.motion->release(c.motion->user, c.hold);
+    if (Succeeded(status) || status.code == CABBIRD_STATUS_V1_NOT_FOUND ||
+        status.code == CABBIRD_STATUS_V1_UNAVAILABLE)
+        c.hold = {};
+}
+
+CabbirdUnityPlayerSnapshotV1 ReadPlayer(const CabbirdUnityPlayerServiceV1* service) {
+    CabbirdUnityPlayerSnapshotV1 value{sizeof(value)};
+    if (service == nullptr || service->snapshot == nullptr) return value;
+    if (!Succeeded(service->snapshot(service->user, &value))) value.flags = 0;
+    return value;
+}
+bool PlayerValid(const CabbirdUnityPlayerSnapshotV1& value) {
+    return (value.flags & CABBIRD_UNITY_PLAYER_V1_VALID) != 0 && value.entity_id != 0 &&
+        std::isfinite(value.position[0]) && std::isfinite(value.position[1]) &&
+        std::isfinite(value.position[2]);
+}
+
+bool IsTargetScene(int scene) {
+    return std::find(kScenes.begin(), kScenes.end(), scene) != kScenes.end();
+}
+int SceneIndex(int scene) {
+    for (std::size_t i = 0; i < kScenes.size(); ++i) if (kScenes[i] == scene) return static_cast<int>(i);
+    return -1;
+}
+bool Enabled(const Settings& s, Category category) {
+    switch (category) {
+        case Category::Ordinary: return s.ordinary != 0;
+        case Category::Elite: return s.elite != 0;
+        case Category::Boss: return s.boss != 0;
+        case Category::Weekly: return s.weekly != 0;
+        default: return false;
+    }
+}
+bool Wanted(Access& access, const EntityInfo& info, const Settings& s) {
+    if (info.petId <= 0 || info.category == Category::Protected) return false;
+    if (info.variant) return false;
+    if (!access.MonsterKind(info.entityType)) return false;
+    return Enabled(s, info.category);
+}
+
+// ---------------------------------------------------------------------------
+// Route building
+// ---------------------------------------------------------------------------
+
+struct Group {
+    int scene{};
+    double x{}, y{}, z{};
+    int mask{};
+};
+
+void AddGroup(std::vector<Group>& groups, int scene, double x, double y, double z, Category category) {
+    const int bit = 1 << static_cast<int>(category);
+    for (auto& group : groups) {
+        if (group.scene != scene) continue;
+        const double dx = group.x - x, dz = group.z - z;
+        if (dx * dx + dz * dz <= 16.0) {
+            group.mask |= bit;
+            return;
+        }
+    }
+    groups.push_back(Group{scene, x, y, z, bit});
+}
+
+std::vector<Group> CollectGroups(Context& c, int scene, const Settings& s) {
+    std::vector<Group> groups;
+    const bool runtimeUsable = c.runtimeOk && c.runtimeScenePets >= 20;
+    if (runtimeUsable) {
+        for (const auto& pet : c.runtimePets) {
+            if (pet.mapId != 0 && pet.mapId != scene) continue;
+            if (!pet.hasPosition || pet.petId <= 0 || pet.specialType != 0) continue;
+            const auto category = c.bossTable.Of(pet.petId);
+            if (category == Category::Protected || !Enabled(s, category)) continue;
+            AddGroup(groups, scene, pet.x, pet.y, pet.z, category);
+        }
+        c.lastSource = 1;
+    }
+    if (groups.empty()) {
+        for (const auto& point : c.points) {
+            if (point.scene != scene) continue;
+            const auto category = c.bossTable.Of(point.petId);
+            if (category == Category::Protected || !Enabled(s, category)) continue;
+            AddGroup(groups, scene, point.x, point.y, point.z, category);
+        }
+        c.lastSource = 0;
+    }
+    return groups;
+}
+
+struct DistanceOrder {
+    double distance{};
+    Visit visit;
+};
+
+std::vector<Visit> ClusterRoute(const std::vector<Group>& groups, int scene, double radius,
+                                const CabbirdUnityPlayerSnapshotV1& player) {
+    struct Cluster {
+        double sx{}, sy{}, sz{};
+        int count{};
+        double radiusSquared{};
+    };
+    std::vector<Cluster> clusters;
+    const double radiusSquared = radius * radius;
+    for (const auto& group : groups) {
+        Cluster* best{};
+        double bestDistance = radiusSquared;
+        for (auto& cluster : clusters) {
+            const double cx = cluster.sx / cluster.count;
+            const double cz = cluster.sz / cluster.count;
+            const double dx = cx - group.x, dz = cz - group.z;
+            const double distance = dx * dx + dz * dz;
+            if (distance <= bestDistance) {
+                bestDistance = distance;
+                best = &cluster;
+            }
+        }
+        if (best == nullptr) {
+            clusters.push_back(Cluster{group.x, group.y, group.z, 1});
+        } else {
+            best->sx += group.x;
+            best->sy += group.y;
+            best->sz += group.z;
+            best->count += 1;
+        }
+    }
+    std::vector<Visit> clustersRoute, loneRoute;
+    for (const auto& cluster : clusters) {
+        Visit visit;
+        visit.scene = scene;
+        visit.x = cluster.sx / cluster.count;
+        visit.y = cluster.sy / cluster.count;
+        visit.z = cluster.sz / cluster.count;
+        visit.groups = cluster.count;
+        if (cluster.count >= 2) clustersRoute.push_back(visit);
+        else loneRoute.push_back(visit);
+    }
+    const auto distanceOf = [&](const Visit& visit) {
+        const double dx = player.position[0] - visit.x;
+        const double dy = player.position[1] - visit.y;
+        const double dz = player.position[2] - visit.z;
+        return dx * dx + dy * dy + dz * dz;
+    };
+    const auto sortByPlayer = [&](std::vector<Visit>& route) {
+        std::sort(route.begin(), route.end(),
+            [&](const Visit& a, const Visit& b) { return distanceOf(a) < distanceOf(b); });
+    };
+    sortByPlayer(clustersRoute);
+    sortByPlayer(loneRoute);
+    std::vector<Visit> result = std::move(clustersRoute);
+    result.insert(result.end(), loneRoute.begin(), loneRoute.end());
+    // The visit positions themselves are kept for the verify pass.
+    return result;
+}
+
+double NearestSweepDistance(const Context& c, double x, double z) {
+    double best = std::numeric_limits<double>::max();
+    for (const auto& position : c.sweepPositions) {
+        const double dx = position[0] - x, dz = position[2] - z;
+        const double distance = dx * dx + dz * dz;
+        if (distance < best) best = distance;
+    }
+    return std::sqrt(best);
+}
+
+std::vector<Visit> BuildVerifyRoute(Context& c, int scene, const Settings& s) {
+    std::vector<Visit> route;
+    if (!c.runtimeOk) return route;
+    const double skip = std::max(60.0, static_cast<double>(s.clusterRadius) * 0.75);
+    std::vector<Group> groups;
+    for (const auto& pet : c.runtimePets) {
+        if (pet.mapId != 0 && pet.mapId != scene) continue;
+        if (!pet.hasPosition || pet.petId <= 0 || pet.specialType != 0) continue;
+        const auto category = c.bossTable.Of(pet.petId);
+        if (category == Category::Protected || !Enabled(s, category)) continue;
+        if (NearestSweepDistance(c, pet.x, pet.z) <= skip) continue;
+        AddGroup(groups, scene, pet.x, pet.y, pet.z, category);
+    }
+    for (const auto& group : groups) {
+        Visit visit;
+        visit.scene = scene;
+        visit.x = group.x;
+        visit.y = group.y;
+        visit.z = group.z;
+        visit.groups = 1;
+        visit.verify = true;
+        route.push_back(visit);
+    }
+    if (route.size() > 2000) route.resize(2000);
+    return route;
+}
+
+// ---------------------------------------------------------------------------
+// Teleport and map transfer
+// ---------------------------------------------------------------------------
+
+void NextVisit(Context& c, Runtime& runtime, const Settings& s,
+               const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now);
+
+void StartTravel(Context& c, const Visit& visit, const CabbirdUnityPlayerSnapshotV1& player,
+                 Clock::time_point now) {
+    if (c.motion != nullptr && c.motion->acquire != nullptr && c.hold.id == 0) {
+        CabbirdUnityPlayerMotionRequestV1 request{sizeof(request)};
+        request.entity_id = player.entity_id;
+        request.mode = CABBIRD_UNITY_PLAYER_MOTION_V1_HOLD_POSITION;
+        CabbirdGenerationHandleV1 handle{};
+        if (Succeeded(c.motion->acquire(c.motion->user, &request, &handle))) c.hold = handle;
+    }
+    CabbirdUnityPlayerWriteResultV1 before{sizeof(before)};
+    c.travel.baseline = Succeeded(c.teleport->state(c.teleport->user, &before))
+        ? before.request_sequence : 0;
+    c.travel.entity = player.entity_id;
+    c.travel.target[0] = visit.x;
+    c.travel.target[1] = visit.y + 0.8;
+    c.travel.target[2] = visit.z;
+    CabbirdUnityPlayerWriteRequestV1 request{sizeof(request)};
+    request.entity_id = player.entity_id;
+    request.position[0] = c.travel.target[0];
+    request.position[1] = c.travel.target[1];
+    request.position[2] = c.travel.target[2];
+    if (!Succeeded(c.teleport->teleport(c.teleport->user, &request))) {
+        c.travel.active = false;
+        c.current = "teleport rejected";
+        return;
+    }
+    c.travel.active = true;
+    c.travel.deadline = now + std::chrono::seconds(6);
+    c.current = "scene " + std::to_string(visit.scene) + " spot " +
+        std::to_string(c.cursor + 1) + "/" + std::to_string(c.route.size());
+}
+
+// 0 = pending, 1 = arrived, -1 = failed.
+int PollTravel(Context& c, Clock::time_point now) {
+    CabbirdUnityPlayerWriteResultV1 state{sizeof(state)};
+    if (c.teleport != nullptr && c.teleport->state != nullptr &&
+        Succeeded(c.teleport->state(c.teleport->user, &state)) &&
+        state.request_sequence != c.travel.baseline) {
+        const bool ours = state.entity_id == c.travel.entity &&
+            std::fabs(state.applied_position[0] - c.travel.target[0]) <= 0.25 &&
+            std::fabs(state.applied_position[1] - c.travel.target[1]) <= 0.25 &&
+            std::fabs(state.applied_position[2] - c.travel.target[2]) <= 0.25;
+        if (ours) {
+            if (state.result_code == CABBIRD_UNITY_PLAYER_WRITE_V1_RESULT_OK) return 1;
+            if (state.result_code > CABBIRD_UNITY_PLAYER_WRITE_V1_RESULT_OK) return -1;
+        }
+    }
+    if (now >= c.travel.deadline) return -1;
+    return 0;
+}
+
+bool RequestSceneTransfer(Runtime& r, int scene) {
+    try {
+        auto* worldClass = r.Class(kWorldClass);
+        const Method* proxyGetter = r.TryMethod(worldClass, "get_proxyCenter", "@ref", {}, true);
+        if (!proxyGetter) return false;
+        Object* proxy = r.Invoke(proxyGetter);
+        if (!proxy) return false;
+        auto* birthClass = r.Class("Azur.Gameplay.Table.TDWorldBorthposTable");
+        const Method* birth = r.TryMethod(birthClass, "QueryCityBirthPos", "System.Boolean",
+            {"System.Int32", "System.Int32&"}, true);
+        if (!birth) return false;
+        std::int32_t pointId{};
+        auto worldId = scene;
+        auto* found = r.Invoke(birth, nullptr, {&worldId, &pointId});
+        if (!found || !r.Value<bool>(found) || pointId == 0) return false;
+        auto* proxyClass = r.Api().v1.il2cpp_object_get_class(proxy);
+        const Method* transfer = r.TryMethod(proxyClass, "RequestTransfer", "System.Void",
+            {"System.Int32", "System.Int32", "Azur.Gameplay.World.Proxy.ETranslateLoadingType",
+             "System.Boolean", "System.Boolean", "System.Int32", "System.Int32",
+             "Azur.Gameplay.Core.Net.OnNetMsgCallback"});
+        if (!transfer) return false;
+        std::int32_t loading{};
+        std::int32_t task{};
+        std::int32_t node{};
+        bool stuck{};
+        bool keepPlayable{};
+        r.Invoke(transfer, proxy,
+            {&worldId, &pointId, &loading, &stuck, &keepPlayable, &task, &node, nullptr});
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+void BeginSwitch(Context& c, int scene, Clock::time_point now) {
+    c.switching = SwitchState{};
+    c.switching.active = true;
+    c.switching.target = scene;
+    c.switching.deadline = now + std::chrono::seconds(90);
+    c.phase = Phase::Switch;
+}
+
+void FinishScene(Context& c, const Settings& s, Clock::time_point now);
+
+void RefreshRuntimePets(Context& c, Runtime& runtime) {
+    WorldView view;
+    std::string detail;
+    if (!OpenWorld(runtime, view, detail)) return;
+    std::vector<RuntimePet> pets;
+    if (!ReadRuntimePetList(runtime, view, pets, detail)) return;
+    c.runtimePets = std::move(pets);
+    c.runtimeOk = true;
+    c.runtimeDetail = detail;
+    const int scene = CurrentScene(runtime, view);
+    c.runtimeScenePets = 0;
+    for (const auto& pet : c.runtimePets)
+        if ((pet.mapId == 0 || pet.mapId == scene) && pet.hasPosition) ++c.runtimeScenePets;
+}
+
+bool StartCurrent(Context& c, const CabbirdUnityPlayerSnapshotV1& player,
+                  Clock::time_point now) {
+    while (c.cursor < c.route.size()) {
+        StartTravel(c, c.route[c.cursor], player, now);
+        if (c.travel.active) {
+            c.phase = Phase::Travel;
+            return true;
+        }
+        c.sweepPositions.push_back({c.route[c.cursor].x, c.route[c.cursor].y, c.route[c.cursor].z});
+        c.groupsDone += c.route[c.cursor].groups;
+        ++c.cursor;
+    }
+    return false;
+}
+
+void RouteExhausted(Context& c, Runtime& runtime, const Settings& s,
+                    const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
+    if (!c.verifying && s.verify != 0) {
+        // The verify pass is the "read the live entity list" step: read it
+        // again after the sweep, then go to whatever still exists outside the
+        // radius the sweep already covered.
+        RefreshRuntimePets(c, runtime);
+        if (c.runtimeOk) {
+            auto verify = BuildVerifyRoute(c, c.routeScene, s);
+            if (!verify.empty()) {
+                c.verifying = true;
+                c.route = std::move(verify);
+                c.cursor = 0;
+                if (StartCurrent(c, player, now)) return;
+            }
+        }
+    }
+    c.verifying = false;
+    c.route.clear();
+    c.cursor = 0;
+    FinishScene(c, s, now);
+}
+
+void NextVisit(Context& c, Runtime& runtime, const Settings& s,
+               const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
+    c.travel.active = false;
+    ReleaseHold(c);
+    if (c.cursor < c.route.size()) {
+        c.sweepPositions.push_back({c.route[c.cursor].x, c.route[c.cursor].y, c.route[c.cursor].z});
+        c.groupsDone += c.route[c.cursor].groups;
+        ++c.cursor;
+    }
+    if (StartCurrent(c, player, now)) return;
+    RouteExhausted(c, runtime, s, player, now);
+}
+
+void FinishScene(Context& c, const Settings& s, Clock::time_point now) {
+    const int index = SceneIndex(c.routeScene);
+    if (index >= 0) c.done[index] = true;
+    const std::string sceneName = Format(c, ("scene." + std::to_string(c.routeScene)).c_str(),
+        "scene {0}", {std::to_string(c.routeScene)});
+    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+        Format(c, "log.scene_done", "Map {0} cleared, {1} kills so far",
+            {sceneName, std::to_string(c.kills.load(std::memory_order_relaxed))}));
+    c.travel.active = false;
+    ReleaseHold(c);
+    if (s.crossMap != 0) {
+        for (const int scene : kScenes) {
+            const int other = SceneIndex(scene);
+            if (other >= 0 && !c.done[other]) {
+                BeginSwitch(c, scene, now);
+                return;
+            }
+        }
+    }
+    c.phase = Phase::Wait;
+    if (c.passKilled) {
+        const double jitter = static_cast<double>(std::random_device{}() % 10000) / 1000.0;
+        c.waitUntil = c.passStarted + std::chrono::milliseconds(
+            static_cast<int>((static_cast<double>(s.respawnWait) + jitter) * 1000.0));
+    } else {
+        c.waitUntil = now + std::chrono::milliseconds(
+            static_cast<int>(std::max(60.f, s.rescanInterval) * 1000.f));
+    }
+    if (c.waitUntil < now + std::chrono::seconds(5)) c.waitUntil = now + std::chrono::seconds(5);
+    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+        c.text.Text("log.pass_done", "Both maps cleared, waiting for respawn"));
+}
+
+void StartScene(Context& c, Runtime& runtime, const Settings& s,
+                const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now, int scene) {
+    c.routeScene = scene;
+    c.verifying = false;
+    auto groups = CollectGroups(c, scene, s);
+    const auto groupCount = static_cast<int>(groups.size());
+    c.route = ClusterRoute(groups, scene, s.clusterRadius, player);
+    c.groupsDone = 0;
+    c.cursor = 0;
+    if (c.route.empty()) {
+        FinishScene(c, s, now);
+        return;
+    }
+    c.current = "scene " + std::to_string(scene) + " routes " + std::to_string(c.route.size()) +
+        " groups " + std::to_string(groupCount);
+    if (!StartCurrent(c, player, now)) RouteExhausted(c, runtime, s, player, now);
+}
+
+// ---------------------------------------------------------------------------
+// State machine
+// ---------------------------------------------------------------------------
+
+void TickScan(Context& c, Runtime& runtime, const Settings& s,
+              const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
+    WorldView view;
+    std::string detail;
+    if (!OpenWorld(runtime, view, detail)) {
+        ReportError(c, "game world unavailable: " + detail);
+        c.nextScan = now + std::chrono::seconds(2);
+        return;
+    }
+    const int scene = CurrentScene(runtime, view);
+    c.currentScene = scene;
+    if (!IsTargetScene(scene)) {
+        if (s.crossMap == 0 || (c.done[0] && c.done[1])) {
+            ReportError(c, "controlling hero is not on a sweep map");
+            c.running.store(false);
+            c.phase = Phase::Idle;
+            return;
+        }
+        BeginSwitch(c, c.done[0] ? kScenes[1] : kScenes[0], now);
+        return;
+    }
+    if (!ScenePrepared(runtime, view)) {
+        c.current = "loading scene " + std::to_string(scene);
+        c.nextScan = now + std::chrono::seconds(1);
+        return;
+    }
+    c.runtimePets.clear();
+    c.runtimeDetail.clear();
+    std::vector<RuntimePet> pets;
+    c.runtimeOk = ReadRuntimePetList(runtime, view, pets, c.runtimeDetail);
+    c.runtimePets = std::move(pets);
+    c.runtimeScenePets = 0;
+    if (c.runtimeOk) {
+        for (const auto& pet : c.runtimePets)
+            if ((pet.mapId == 0 || pet.mapId == scene) && pet.hasPosition) ++c.runtimeScenePets;
+    }
+    if (c.runtimeScenePets == 0) c.lastSource = 0;
+    StartScene(c, runtime, s, player, now, scene);
+}
+
+void TickTravel(Context& c, Runtime& runtime, const Settings& s,
+                const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
+    if (!c.travel.active) {
+        NextVisit(c, runtime, s, player, now);
+        return;
+    }
+    const int poll = PollTravel(c, now);
+    if (poll == 0) return;
+    if (poll == 1) {
+        c.travel.active = false;
+        ReleaseHold(c);
+        c.phase = Phase::Settle;
+        c.settleAt = now + std::chrono::milliseconds(300);
+        c.settleDeadline = now + std::chrono::milliseconds(4000);
+        c.killRounds = 0;
+        c.emptyRounds = 0;
+        return;
+    }
+    NextVisit(c, runtime, s, player, now);
+}
+
+void TickSettle(Context& c, Runtime& runtime, const Settings& s,
+                const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
+    if (now < c.settleAt) return;
+    Access access(runtime, c.bossTable);
+    const auto infos = access.Monsters();
+    int targets{};
+    for (const auto& info : infos) if (Wanted(access, info, s)) ++targets;
+    c.lastEntities = static_cast<int>(infos.size());
+    c.lastTargets = targets;
+    if (targets > 0) {
+        c.phase = Phase::Kill;
+        c.nextKill = now;
+        c.killRounds = 0;
+        c.emptyRounds = 0;
+        return;
+    }
+    if (now >= c.settleDeadline) NextVisit(c, runtime, s, player, now);
+}
+
+void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const Settings& s,
+              const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
+    if (now < c.nextKill) return;
+    c.nextKill = now + std::chrono::milliseconds(static_cast<int>(s.killInterval * 1000.f));
+    Access access(runtime, c.bossTable);
+    const auto infos = access.Monsters();
+    std::vector<std::pair<double, std::int32_t>> targets;
+    targets.reserve(infos.size());
+    for (const auto& info : infos) {
+        if (!Wanted(access, info, s)) continue;
+        const double dx = player.position[0] - info.x;
+        const double dy = player.position[1] - info.y;
+        const double dz = player.position[2] - info.z;
+        targets.emplace_back(dx * dx + dy * dy + dz * dz, info.id);
+    }
+    c.lastEntities = static_cast<int>(infos.size());
+    c.lastTargets = static_cast<int>(targets.size());
+    if (targets.empty()) {
+        if (++c.emptyRounds >= 2) NextVisit(c, runtime, s, player, now);
+        return;
+    }
+    std::sort(targets.begin(), targets.end());
+    constexpr std::size_t kChunk = 16;
+    if (targets.size() > kChunk) targets.resize(kChunk);
+    std::vector<std::int32_t> ids;
+    ids.reserve(targets.size());
+    for (const auto& target : targets) ids.push_back(target.second);
+    const auto result = c.aura.Strike(api, ids, static_cast<std::uint32_t>(s.maxHits));
+    if (result.kills > 0 && !c.passKilled) {
+        c.passStarted = now;
+        c.passKilled = true;
+    }
+    c.kills.fetch_add(result.kills, std::memory_order_relaxed);
+    if (!result.error.empty()) ReportError(c, result.error);
+    ++c.killRounds;
+    if (c.killRounds >= 40) NextVisit(c, runtime, s, player, now);
+}
+
+void TickSwitch(Context& c, Runtime& runtime, Clock::time_point now) {
+    WorldView view;
+    std::string detail;
+    if (!OpenWorld(runtime, view, detail)) return;
+    const int scene = CurrentScene(runtime, view);
+    if (scene == c.switching.target) {
+        if (ScenePrepared(runtime, view)) {
+            c.switching.active = false;
+            c.phase = Phase::Scan;
+            return;
+        }
+        if (now >= c.switching.deadline) {
+            c.switching.active = false;
+            const int index = SceneIndex(c.switching.target);
+            if (index >= 0) c.done[index] = true;
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
+                "map " + std::to_string(c.switching.target) + " did not finish loading");
+            c.phase = Phase::Scan;
+        }
+        return;
+    }
+    if (!c.switching.requested) {
+        c.switching.requested = true;
+        if (!RequestSceneTransfer(runtime, c.switching.target)) {
+            c.switching.active = false;
+            const int index = SceneIndex(c.switching.target);
+            if (index >= 0) c.done[index] = true;
+            ReportError(c, "world transfer request was rejected");
+            c.phase = Phase::Scan;
+            return;
+        }
+    }
+    if (now >= c.switching.deadline) {
+        c.switching.active = false;
+        const int index = SceneIndex(c.switching.target);
+        if (index >= 0) c.done[index] = true;
+        ReportError(c, "world transfer timed out");
+        c.phase = Phase::Scan;
+    }
+}
+
+CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noexcept {
+    auto& c = *static_cast<Context*>(raw);
+    try {
+        if (api == nullptr || api->struct_size < sizeof(*api) || api->api_version != 2)
+            return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
+        if (!c.running.load(std::memory_order_acquire)) return Ok();
+        if (!c.auraError.empty()) {
+            ReportError(c, c.auraError);
+            c.running.store(false, std::memory_order_release);
+            c.phase = Phase::Idle;
+            return Ok();
+        }
+        if (c.points.empty()) {
+            ReportError(c, "assets/data/kibo_points.tsv has no spawn point");
+            c.running.store(false, std::memory_order_release);
+            c.phase = Phase::Idle;
+            return Ok();
+        }
+        Settings settings;
+        { std::scoped_lock guard(c.lock); settings = c.settings; }
+        Runtime runtime(*api, &c.cache);
+        const auto now = Clock::now();
+        // A map transfer unloads the controlling hero for a while, so the
+        // switch and the respawn wait do not need a readable player.
+        switch (c.phase) {
+            case Phase::Switch: TickSwitch(c, runtime, now); return Ok();
+            case Phase::Wait:
+                if (now >= c.waitUntil) {
+                    for (auto& done : c.done) done = false;
+                    c.sweepPositions.clear();
+                    c.passStarted = now;
+                    c.passKilled = false;
+                    c.phase = Phase::Scan;
+                }
+                return Ok();
+            default: break;
+        }
+        const auto player = ReadPlayer(c.player);
+        if (!PlayerValid(player)) {
+            c.current = "waiting for the controlling hero";
+            return Ok();
+        }
+        switch (c.phase) {
+            case Phase::Idle: break;
+            case Phase::Scan: TickScan(c, runtime, settings, player, now); break;
+            case Phase::Travel: TickTravel(c, runtime, settings, player, now); break;
+            case Phase::Settle: TickSettle(c, runtime, settings, player, now); break;
+            case Phase::Kill: TickKill(c, runtime, *api, settings, player, now); break;
+            default: break;
+        }
+        return Ok();
+    } catch (const std::exception& error) {
+        ReportError(c, error.what());
+        c.phase = Phase::Scan;
+        c.nextScan = Clock::now() + std::chrono::seconds(3);
+        return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
+    } catch (...) {
+        ReportError(c, "game tick failed");
+        c.phase = Phase::Scan;
+        c.nextScan = Clock::now() + std::chrono::seconds(3);
+        return Status(CABBIRD_STATUS_V1_FAILED);
+    }
+}
+
+void CABBIRD_CALL Update(void* raw, double) noexcept {
+    auto& c = *static_cast<Context*>(raw);
+    try {
+        if (c.il2cpp == nullptr || c.il2cpp->with_runtime_v2 == nullptr) return;
+        static_cast<void>(c.il2cpp->with_runtime_v2(c.il2cpp->user, Tick, &c));
+    } catch (...) {}
+}
+
+// ---------------------------------------------------------------------------
+// UI
+// ---------------------------------------------------------------------------
+
+std::string PhaseName(Context& c, Phase phase) {
+    switch (phase) {
+        case Phase::Idle: return c.text.Text("phase.idle", "Idle");
+        case Phase::Scan: return c.text.Text("phase.scan", "Scanning the map");
+        case Phase::Travel: return c.text.Text("phase.travel", "Traveling");
+        case Phase::Settle: return c.text.Text("phase.settle", "Waiting for entities");
+        case Phase::Kill: return c.text.Text("phase.kill", "Clearing");
+        case Phase::Switch: return c.text.Text("phase.switch", "Switching map");
+        case Phase::Wait: return c.text.Text("phase.wait", "Waiting to rescan");
+    }
+    return {};
+}
+
+std::string SceneName(Context& c, int scene) {
+    if (scene == 100) return c.text.Text("scene.100", "Newbud Valley");
+    if (scene == 101) return c.text.Text("scene.101", "Ferris City-State");
+    return std::to_string(scene);
+}
+
+void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
+    auto& c = *static_cast<Context*>(raw);
+    try {
+        if (ui == nullptr || c.windows == nullptr || c.window.id == 0) return;
+        std::int32_t visible{};
+        if (!Succeeded(c.windows->begin(c.windows->user, c.window, 0, &visible))) return;
+        struct End {
+            Context& c;
+            ~End() { static_cast<void>(c.windows->end(c.windows->user, c.window)); }
+        } end{c};
+        if (!visible) return;
+        Settings settings;
+        { std::scoped_lock guard(c.lock); settings = c.settings; }
+        const Settings before = settings;
+        const bool running = c.running.load(std::memory_order_acquire);
+        const std::string toggle = running
+            ? c.text.Text("button.stop", "Stop")
+            : c.text.Text("button.start", "Start");
+        if (ui->button(ui->user, StringView(toggle), 0, 0) != 0) {
+            c.running.store(!running, std::memory_order_release);
+            c.lastError.clear();
+            if (!running) {
+                for (auto& done : c.done) done = false;
+                c.sweepPositions.clear();
+                c.passStarted = Clock::now();
+                c.passKilled = false;
+                c.phase = Phase::Scan;
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    c.text.Text("log.started", "Global Extermination started"));
+            } else {
+                c.phase = Phase::Idle;
+                c.travel.active = false;
+                c.switching.active = false;
+                ReleaseHold(c);
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    c.text.Text("log.stopped", "Global Extermination stopped"));
+            }
+        }
+        ui->separator(ui->user);
+        ui->text(ui->user, StringView(
+            Format(c, "status.phase", "Phase: {0}", {PhaseName(c, c.phase)})));
+        {
+            const auto scene = c.routeScene != 0 ? c.routeScene : c.currentScene;
+            ui->text(ui->user, StringView(
+                Format(c, "status.map", "Map: {0}", {SceneName(c, scene)})));
+        }
+        if (!c.route.empty()) {
+            const auto cursor = std::to_string(std::min(c.cursor + 1, c.route.size()));
+            const auto total = std::to_string(c.route.size());
+            const auto done = std::to_string(c.groupsDone.load(std::memory_order_relaxed));
+            ui->text(ui->user, StringView(
+                Format(c, "status.route", "Spot {0}/{1}, groups cleared {2}", {cursor, total, done})));
+        }
+        ui->text(ui->user, StringView(Format(c, "status.kills", "Kills: {0}",
+            {std::to_string(c.kills.load(std::memory_order_relaxed))})));
+        {
+            const auto source = c.lastSource == 1
+                ? c.text.Text("source.runtime", "runtime list")
+                : c.text.Text("source.static", "static table");
+            const auto groups = std::to_string(c.route.empty() ? 0 : c.route.size());
+            const auto entities = std::to_string(c.lastEntities);
+            const auto targets = std::to_string(c.lastTargets);
+            ui->text(ui->user, StringView(Format(c, "status.scan",
+                "Scan: {0}, {1} groups, {2} entities, {3} targets",
+                {source, groups, entities, targets})));
+        }
+        if (c.verifying && !c.route.empty()) {
+            ui->text(ui->user, StringView(Format(c, "status.verify", "Verify pass, {0} left",
+                {std::to_string(c.route.size() - c.cursor)})));
+        }
+        if (c.phase == Phase::Wait) {
+            const auto wait = std::chrono::duration_cast<std::chrono::seconds>(c.waitUntil - Clock::now());
+            ui->text(ui->user, StringView(Format(c, "status.wait", "Rescan in {0} s",
+                {std::to_string(std::max<long long>(0, wait.count()))})));
+        }
+        if (c.phase == Phase::Switch) {
+            ui->text(ui->user, StringView(Format(c, "status.switching", "Switching to {0}",
+                {SceneName(c, c.switching.target)})));
+        }
+        if (!c.current.empty()) ui->text(ui->user, StringView(c.current));
+        ui->separator(ui->user);
+        ui->checkbox(ui->user,
+            StringView(c.text.Text("settings.ordinary", "Kill ordinary Kibo")), &settings.ordinary);
+        ui->checkbox(ui->user,
+            StringView(c.text.Text("settings.elite", "Kill small bosses")), &settings.elite);
+        ui->checkbox(ui->user,
+            StringView(c.text.Text("settings.boss", "Kill bosses")), &settings.boss);
+        ui->checkbox(ui->user,
+            StringView(c.text.Text("settings.weekly", "Kill weekly bosses")), &settings.weekly);
+        ui->checkbox(ui->user,
+            StringView(c.text.Text("settings.cross_map", "Switch map when cleared")), &settings.crossMap);
+        ui->checkbox(ui->user,
+            StringView(c.text.Text("settings.verify", "Verify with the live entity list")), &settings.verify);
+        ui->slider_float(ui->user,
+            StringView(c.text.Text("settings.cluster_radius", "Cluster radius (m)")),
+            &settings.clusterRadius, 40.f, 200.f);
+        ui->slider_float(ui->user,
+            StringView(c.text.Text("settings.kill_interval", "Kill pass interval (s)")),
+            &settings.killInterval, 0.2f, 2.f);
+        std::uint32_t maxHits = static_cast<std::uint32_t>(settings.maxHits);
+        ui->input_uint32(ui->user,
+            StringView(c.text.Text("settings.max_hits", "Hits per target")), &maxHits, 1, 8);
+        settings.maxHits = static_cast<int>(std::clamp<std::uint32_t>(maxHits, 1, 64));
+        ui->slider_float(ui->user,
+            StringView(c.text.Text("settings.respawn_wait", "Respawn wait (s)")),
+            &settings.respawnWait, 60.f, 900.f);
+        ui->slider_float(ui->user,
+            StringView(c.text.Text("settings.rescan_interval", "Rescan interval (s)")),
+            &settings.rescanInterval, 5.f, 120.f);
+        if (before == settings) return;
+        {
+            std::scoped_lock guard(c.lock);
+            c.settings = settings;
+        }
+        if (!c.config.Queue(Json(settings)))
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
+                c.text.Text("log.save", "Global Extermination settings could not be saved"));
+    } catch (...) {}
+}
+
+// ---------------------------------------------------------------------------
+// Lifecycle
+// ---------------------------------------------------------------------------
+
+CabbirdStatusV1 CABBIRD_CALL CleanupTick(void* raw, const CabbirdIl2CppApiV2* api) noexcept {
+    auto& c = *static_cast<Context*>(raw);
+    try {
+        if (api != nullptr) {
+            try { c.aura.Stop(*api); }
+            catch (const std::exception& error) { ReportError(c, error.what()); }
+            catch (...) { ReportError(c, "aura cleanup failed"); }
+        }
+        return Ok();
+    } catch (...) { return Status(CABBIRD_STATUS_V1_FAILED); }
+}
+
+CabbirdStatusV1 CABBIRD_CALL Cleanup(void* raw) noexcept {
+    auto& c = *static_cast<Context*>(raw);
+    try {
+        if (c.il2cpp != nullptr && c.il2cpp->with_runtime_v2 != nullptr) {
+            const auto status = c.il2cpp->with_runtime_v2(c.il2cpp->user, CleanupTick, &c);
+            if (!Succeeded(status)) return status;
+        }
+        return Ok();
+    } catch (...) { return Status(CABBIRD_STATUS_V1_FAILED); }
+}
+
+std::filesystem::path PluginDirectory(Context& c, CabbirdStatusV1& status) {
+    std::size_t size{};
+    status = c.core->plugin_directory(c.core->user, nullptr, &size);
+    if (!Succeeded(status) && status.code != CABBIRD_STATUS_V1_BUFFER_TOO_SMALL) return {};
+    std::string directory(size, '\0');
+    status = c.core->plugin_directory(c.core->user, directory.data(), &size);
+    if (!Succeeded(status)) return {};
+    while (!directory.empty() && directory.back() == '\0') directory.pop_back();
+    return std::filesystem::u8path(directory);
+}
+
+CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** out) noexcept {
+    if (host == nullptr || out == nullptr) return Status(CABBIRD_STATUS_V1_INVALID_ARGUMENT);
+    *out = nullptr;
+    try {
+        auto context = std::make_unique<Context>(host);
+        context->core = Host(host).Query<CabbirdCoreServiceV1>(CABBIRD_CORE_SERVICE_V1_ID).get();
+        context->ui = Host(host).Query<CabbirdUiServiceV1>(CABBIRD_UI_SERVICE_V1_ID).get();
+        context->windows = Host(host).Query<CabbirdWindowServiceV1>(CABBIRD_WINDOW_SERVICE_V1_ID).get();
+        context->il2cpp = Host(host).Query<CabbirdIl2CppServiceV2>(CABBIRD_IL2CPP_SERVICE_V2_ID, 2).get();
+        context->lifecycle = Host(host).Query<CabbirdGameLifecycleServiceV1>(
+            CABBIRD_GAME_LIFECYCLE_SERVICE_V1_ID).get();
+        context->player = Host(host).Query<CabbirdUnityPlayerServiceV1>(
+            CABBIRD_UNITY_PLAYER_SERVICE_V1_ID).get();
+        context->teleport = Host(host).Query<CabbirdUnityPlayerTeleportServiceV1>(
+            CABBIRD_UNITY_PLAYER_TELEPORT_SERVICE_V1_ID).get();
+        context->motion = Host(host).Query<CabbirdUnityPlayerMotionServiceV1>(
+            CABBIRD_UNITY_PLAYER_MOTION_SERVICE_V1_ID).get();
+        if (context->core == nullptr || context->core->log == nullptr ||
+            context->core->plugin_directory == nullptr || context->ui == nullptr ||
+            context->ui->button == nullptr || context->ui->checkbox == nullptr ||
+            context->ui->slider_float == nullptr || context->ui->input_uint32 == nullptr ||
+            context->ui->separator == nullptr || context->ui->text == nullptr ||
+            context->windows == nullptr || context->windows->register_window == nullptr ||
+            context->windows->release_window == nullptr || context->windows->begin == nullptr ||
+            context->windows->end == nullptr || context->il2cpp == nullptr ||
+            context->il2cpp->with_runtime_v2 == nullptr || context->lifecycle == nullptr ||
+            context->lifecycle->register_stop_cleanup == nullptr ||
+            context->lifecycle->unregister_stop_cleanup == nullptr || context->player == nullptr ||
+            context->player->snapshot == nullptr || context->teleport == nullptr ||
+            context->teleport->teleport == nullptr || context->teleport->state == nullptr)
+            return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
+        const auto status = context->config.Bind(host, "global-extermination-settings", Schema());
+        if (!Succeeded(status)) return status;
+        if (auto saved = context->config.Read()) {
+            try {
+                const auto loaded = saved->get<Settings>();
+                if (Valid(loaded)) context->settings = loaded;
+            } catch (...) {}
+        }
+        const auto ids = LoadProfileIds(host);
+        if (ids) {
+            try {
+                context->aura.Configure({ids->element, ids->formula, 0, 0, 0});
+            } catch (const std::exception& error) {
+                context->auraError = error.what();
+            }
+        } else {
+            context->auraError = "profile/compatibility.profile.json is unavailable";
+        }
+        std::vector<std::uint32_t> protectedPets;
+        if (ids) protectedPets = ids->protectedPets;
+        CabbirdStatusV1 directoryStatus{};
+        const auto directory = PluginDirectory(*context, directoryStatus);
+        if (directory.empty()) return directoryStatus;
+        context->bossTable = LoadBossTable(directory / kBossAsset, protectedPets);
+        context->points = LoadSpawnPoints(directory / kPointsAsset, context->bossTable);
+        if (context->points.empty())
+            Log(*context, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
+                context->text.Text("log.no_points", "The whole-map spawn table is unavailable"));
+        const auto cleanup = context->lifecycle->register_stop_cleanup(
+            context->lifecycle->user, Cleanup, context.get(), &context->cleanup);
+        if (!Succeeded(cleanup)) return cleanup;
+        if (!context->auraError.empty()) ReportError(*context, context->auraError);
+        *out = context.release();
+        return Ok();
+    } catch (...) { return Status(CABBIRD_STATUS_V1_FAILED); }
+}
+
+CabbirdStatusV1 CABBIRD_CALL Start(void* raw) noexcept {
+    auto& c = *static_cast<Context*>(raw);
+    try {
+        const auto title = c.text.Text("window.title", "Global Extermination");
+        CabbirdWindowSpecV1 spec{};
+        spec.struct_size = sizeof(spec);
+        spec.id = StringView("global-extermination");
+        spec.title = StringView(title);
+        spec.initial_width = 480;
+        spec.initial_height = 560;
+        spec.minimum_width = 100;
+        spec.minimum_height = 100;
+        spec.maximum_width = 8192;
+        spec.maximum_height = 8192;
+        spec.default_open = 1;
+        return c.windows->register_window(c.windows->user, &spec, &c.window);
+    } catch (...) { return Status(CABBIRD_STATUS_V1_FAILED); }
+}
+
+CabbirdStatusV1 CABBIRD_CALL Stop(void* raw, std::uint32_t) noexcept {
+    auto& c = *static_cast<Context*>(raw);
+    try {
+        c.running.store(false, std::memory_order_release);
+        c.phase = Phase::Idle;
+        ReleaseHold(c);
+        auto result = c.config.Stop() ? Ok() : Status(CABBIRD_STATUS_V1_FAILED);
+        if (c.window.id != 0) {
+            const auto status = c.windows->release_window(c.windows->user, c.window);
+            if (Succeeded(status) || status.code == CABBIRD_STATUS_V1_NOT_FOUND) c.window = {};
+            else result = status;
+        }
+        if (c.cleanup.id != 0) {
+            const auto status = c.lifecycle->unregister_stop_cleanup(c.lifecycle->user, c.cleanup);
+            if (Succeeded(status) || status.code == CABBIRD_STATUS_V1_NOT_FOUND) c.cleanup = {};
+            else result = status;
+        }
+        return result;
+    } catch (...) { return Status(CABBIRD_STATUS_V1_FAILED); }
+}
+
+void CABBIRD_CALL Unload(void* raw) noexcept {
+    try { delete static_cast<Context*>(raw); } catch (...) {}
+}
+
+} // namespace
+
+CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
+    CabbirdPluginDescriptorV1* descriptor) {
+    if (descriptor == nullptr || descriptor->struct_size < sizeof(*descriptor))
+        return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
+    *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
+        StringView("yandifei.global-extermination"), StringView("Global Extermination"),
+        StringView("yandifei"), StringView("0.0.0"), Load, Start, Stop, Unload, Update, Draw};
+    return {CABBIRD_STATUS_V1_OK, 0, {}};
+}
