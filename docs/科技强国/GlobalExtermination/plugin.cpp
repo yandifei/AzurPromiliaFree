@@ -315,6 +315,7 @@ BossTable LoadBossTable(const std::filesystem::path& file, const std::vector<std
 
 struct SpawnPoint {
     int scene{};
+    char kind{};
     double x{}, y{}, z{};
     std::int32_t petId{};
 };
@@ -340,6 +341,7 @@ std::vector<SpawnPoint> LoadSpawnPoints(const std::filesystem::path& file, BossT
         if (count < 6) continue;
         const int scene = static_cast<int>(std::strtol(cells[0].c_str(), nullptr, 10));
         if (scene != 100 && scene != 101) continue;
+        const char kind = cells[1].empty() ? '?' : cells[1][0];
         const double x = std::strtod(cells[2].c_str(), nullptr);
         const double y = std::strtod(cells[3].c_str(), nullptr);
         const double z = std::strtod(cells[4].c_str(), nullptr);
@@ -347,7 +349,7 @@ std::vector<SpawnPoint> LoadSpawnPoints(const std::filesystem::path& file, BossT
         if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) continue;
         if (petId <= 0 || table.Of(petId) == Category::Protected) continue;
         table.knownPets.insert(petId);
-        points.push_back(SpawnPoint{scene, x, y, z, petId});
+        points.push_back(SpawnPoint{scene, kind, x, y, z, petId});
     }
     return points;
 }
@@ -781,6 +783,7 @@ struct Context {
     bool visitBoss{};
     Stage visitStage{Stage::Lone};
     std::uint64_t visitKillsStart{};
+    std::map<std::int32_t, std::uint64_t> struck;
     int teleportFailures{};
     bool enumLogged{};
     Clock::time_point nextScan{};
@@ -1090,6 +1093,10 @@ std::vector<Visit> RouteModeRoute(Context& c, Runtime& runtime, const Settings& 
     for (const auto& point : c.points) {
         if (point.scene != 100) continue;
         if (!IsRouteSpecies(point.petId)) continue;
+        // Only the fixed enemy spawns are reliable: the wild rows are roaming
+        // origins, and several of them have no butterfly/bat when the player
+        // arrives there.
+        if (point.kind != 'f') continue;
         bool duplicate = false;
         for (const auto& visit : route) {
             const double dx = visit.x - point.x, dz = visit.z - point.z;
@@ -1282,6 +1289,7 @@ void BeginSwitch(Context& c, int scene, Clock::time_point now) {
 
 void FinishScene(Context& c, const Settings& s, Clock::time_point now);
 std::string SceneName(Context& c, int scene);
+bool EntityDead(Runtime& r, std::int32_t id);
 
 void RefreshRuntimePets(Context& c, Runtime& runtime) {
     WorldView view;
@@ -1341,6 +1349,17 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
                const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
     c.travel.active = false;
     ReleaseHold(c);
+    for (const auto& [id, uuid] : c.struck) {
+        (void)uuid;
+        if (EntityDead(runtime, id)) {
+            c.kills.fetch_add(1, std::memory_order_relaxed);
+            if (!c.passKilled) {
+                c.passStarted = now;
+                c.passKilled = true;
+            }
+        }
+    }
+    c.struck.clear();
     if (c.cursor < c.route.size()) {
         c.sweepPositions.push_back({c.route[c.cursor].x, c.route[c.cursor].y, c.route[c.cursor].z});
         c.groupsDone += c.route[c.cursor].groups;
@@ -1509,6 +1528,7 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
             c.visitBoss = visit.boss;
             c.visitStage = visit.stage;
             c.visitKillsStart = c.kills.load(std::memory_order_relaxed);
+            c.struck.clear();
         } else {
             c.visitBoss = false;
         }
@@ -1587,12 +1607,44 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
     }
 }
 
+// EntityManager.IsEntityDead is the same check the exploration tools use to
+// confirm a kill; it is server-driven and lags Strike by at most one pass.
+bool EntityDead(Runtime& r, std::int32_t id) {
+    try {
+        const Method* method = r.TryMethod(kManager, "IsEntityDead", "System.Boolean",
+            {"System.Int32"}, true);
+        if (method == nullptr) return false;
+        auto value = id;
+        auto* boxed = r.Invoke(method, nullptr, {&value});
+        return boxed != nullptr && r.Value<bool>(boxed);
+    } catch (...) {
+        return false;
+    }
+}
+
 void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const Settings& s,
               const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
     if (now < c.nextKill) return;
     c.nextKill = now + std::chrono::milliseconds(static_cast<int>(s.killInterval * 1000.f));
     Access access(runtime, c.bossTable);
     const auto infos = access.Monsters();
+    std::set<std::int32_t> present;
+    for (const auto& info : infos) present.insert(info.id);
+    // Strike's own kill counter only fires when the death is already visible in
+    // the same call. The game settles a death a moment later, so count the
+    // entities this visit has struck once they are dead or no longer loaded.
+    for (auto it = c.struck.begin(); it != c.struck.end();) {
+        if (present.count(it->first) == 0 || EntityDead(runtime, it->first)) {
+            c.kills.fetch_add(1, std::memory_order_relaxed);
+            if (!c.passKilled) {
+                c.passStarted = now;
+                c.passKilled = true;
+            }
+            it = c.struck.erase(it);
+        } else {
+            ++it;
+        }
+    }
     std::vector<std::pair<double, std::int32_t>> targets;
     targets.reserve(infos.size());
     for (const auto& info : infos) {
@@ -1620,13 +1672,15 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
     if (targets.size() > kChunk) targets.resize(kChunk);
     std::vector<std::int32_t> ids;
     ids.reserve(targets.size());
-    for (const auto& target : targets) ids.push_back(target.second);
+    for (const auto& target : targets) {
+        ids.push_back(target.second);
+        c.struck[target.second] = 0;
+    }
     const auto result = c.aura.Strike(api, ids, static_cast<std::uint32_t>(s.maxHits));
     if (result.kills > 0 && !c.passKilled) {
         c.passStarted = now;
         c.passKilled = true;
     }
-    c.kills.fetch_add(result.kills, std::memory_order_relaxed);
     if (!result.error.empty()) ReportError(c, result.error);
     ++c.killRounds;
     const int maxRounds = c.visitBoss ? 120 : 40;
@@ -1912,13 +1966,13 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         ui->separator(ui->user);
         ui->checkbox(ui->user,
             StringView(c.text.Text("settings.ordinary", "Kill ordinary Kibo")), &settings.ordinary);
-        ui->checkbox(ui->user,
-            StringView(c.text.Text("settings.elite", "Kill small bosses")), &settings.elite);
-        ui->checkbox(ui->user,
-            StringView(c.text.Text("settings.boss", "Kill bosses")), &settings.boss);
-        ui->checkbox(ui->user,
-            StringView(c.text.Text("settings.weekly", "Kill weekly bosses")), &settings.weekly);
         if (settings.routeMode == 0) {
+            ui->checkbox(ui->user,
+                StringView(c.text.Text("settings.elite", "Kill small bosses")), &settings.elite);
+            ui->checkbox(ui->user,
+                StringView(c.text.Text("settings.boss", "Kill bosses")), &settings.boss);
+            ui->checkbox(ui->user,
+                StringView(c.text.Text("settings.weekly", "Kill weekly bosses")), &settings.weekly);
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.verify", "Verify with the live entity list")), &settings.verify);
             ui->slider_float(ui->user,
@@ -2110,8 +2164,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.1.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.1.2"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
