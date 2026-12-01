@@ -24,6 +24,7 @@
 #include "cabbird/sdk/services/ui.h"
 #include "cabbird/sdk/services/ui_resources.h"
 #include "cabbird/sdk/services/unity.h"
+#include "cabbird/sdk/services/unity_method_hook.h"
 
 #include <nlohmann/json.hpp>
 
@@ -763,7 +764,12 @@ struct Context {
     const CabbirdUnityPlayerServiceV1* player{};
     const CabbirdUnityPlayerTeleportServiceV1* teleport{};
     const CabbirdUnityPlayerMotionServiceV1* motion{};
+    const CabbirdUnityMethodHookServiceV1* hooks{};
     CabbirdGenerationHandleV1 window{}, cleanup{}, hold{};
+    CabbirdUnityMethodHookInfoV1 deathHook{sizeof(CabbirdUnityMethodHookInfoV1)};
+    std::atomic_bool deathHookActive{};
+    bool hookAttempted{};
+    std::set<std::int32_t> deathCounted;
 
     std::mutex lock;
     Settings settings;
@@ -798,6 +804,7 @@ struct Context {
     int teleportFailures{};
     bool enumLogged{};
     bool stateLogged{};
+    bool probed{};
     Clock::time_point nextScan{};
     Clock::time_point settleAt{}, settleDeadline{}, nextKill{};
     TravelState travel;
@@ -815,6 +822,62 @@ struct Context {
     native::Cache cache;
     native_aura::Aura aura;
 };
+
+std::atomic<Context*> g_context{};
+
+// Death event hook: EntityManager.OnEntityDead(System.Int32, System.Boolean) is
+// the game's own death notification (it also feeds AddOnEntityDeadHandler), so
+// every death of an entity this spot has struck is counted exactly once.
+void __fastcall DeathDetour(std::int32_t id, bool server, const Method* method) noexcept {
+    auto* c = g_context.load(std::memory_order_acquire);
+    if (c == nullptr) return;
+    using Fn = void(__fastcall*)(std::int32_t, bool, const Method*);
+    const auto original = reinterpret_cast<Fn>(c->deathHook.original);
+    CabbirdGenerationHandleV1 lease{};
+    const bool leased = c->hooks != nullptr &&
+        Succeeded(c->hooks->begin_callback(c->hooks->user, c->deathHook.handle, &lease));
+    if (leased) {
+        try {
+            if (c->running.load(std::memory_order_acquire) &&
+                c->deathHookActive.load(std::memory_order_acquire) &&
+                c->struck.find(id) != c->struck.end() && c->deathCounted.insert(id).second) {
+                c->kills.fetch_add(1, std::memory_order_relaxed);
+                if (!c->passKilled) {
+                    c->passStarted = Clock::now();
+                    c->passKilled = true;
+                }
+            }
+        } catch (...) {}
+    }
+    try {
+        if (original != nullptr) original(id, server, method);
+    } catch (...) {}
+    if (leased) static_cast<void>(c->hooks->end_callback(c->hooks->user, lease));
+}
+
+bool InstallDeathHook(Context& c, Runtime& r) {
+    if (c.hooks == nullptr || c.deathHook.handle.id != 0) return c.deathHookActive.load();
+    try {
+        auto* cls = r.Class("Lens.Gameplay.Modules.BigWorld.EntityManager");
+        const Method* method = r.TryMethod(cls, "OnEntityDead", "System.Void",
+            {"System.Int32", "System.Boolean"}, true);
+        if (method == nullptr) return false;
+        CabbirdStringViewV1 args[]{StringView("System.Int32"), StringView("System.Boolean")};
+        CabbirdUnityMethodHookRequestV1 request{sizeof(request)};
+        request.method = {sizeof(request.method), CABBIRD_UNITY_METHOD_V1_STATIC,
+            StringView("GameAssembly.dll"), StringView("Lens.Gameplay.Modules.BigWorld.EntityManager"),
+            StringView("OnEntityDead"), StringView("System.Void"), args, 2};
+        request.detour = reinterpret_cast<void*>(&DeathDetour);
+        request.passthrough = &c.deathHook.original;
+        request.label = StringView("global-extermination-death");
+        c.deathHook = CabbirdUnityMethodHookInfoV1{sizeof(CabbirdUnityMethodHookInfoV1)};
+        if (!Succeeded(c.hooks->create(c.hooks->user, &request, &c.deathHook))) return false;
+        c.deathHookActive.store(true);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
 
 void Log(Context& c, std::uint32_t level, const std::string& message) {
     if (c.core != nullptr && c.core->log != nullptr)
@@ -1682,6 +1745,9 @@ bool EntityDead(Runtime& r, std::int32_t id) {
 // it had when the first hit landed. The baseline is read from the entity, so
 // no assumption is made about which enum value means "alive".
 void SettleStruck(Context& c, Runtime& runtime, Clock::time_point now) {
+    // When the game's death event is hooked, that event is the only counter;
+    // the aliveState fallback would double count.
+    if (c.deathHookActive.load(std::memory_order_acquire)) return;
     for (auto it = c.struck.begin(); it != c.struck.end();) {
         const int state = AliveStateOf(runtime, it->first);
         if (state < 0) {
@@ -1830,11 +1896,128 @@ void TickSwitch(Context& c, Runtime& runtime, Clock::time_point now) {
     }
 }
 
+bool HasAny(std::string_view text, std::initializer_list<const char*> keys) {
+    for (const auto* key : keys)
+        if (text.find(key) != std::string_view::npos) return true;
+    return false;
+}
+
+// One-shot IL2CPP probe: dump the methods of the entity/death chain and every
+// class whose name mentions death, so the exact death callback can be found
+// instead of guessing from aliveState.
+void ProbeApi(Context& c, Runtime& r) {
+    const auto& api = r.Api();
+    const auto& v = api.v1;
+    int lines = 0;
+    const int limit = 3000;
+    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "PROBE begin");
+    const auto dumpMethods = [&](Class* cls, const std::string& label, bool filter) {
+        if (cls == nullptr || lines >= limit) return;
+        void* iterator{};
+        while (const auto* method = v.il2cpp_class_get_methods(cls, &iterator)) {
+            if (lines >= limit) return;
+            const char* name = v.il2cpp_method_get_name(method);
+            if (name == nullptr) continue;
+            if (filter && !HasAny(name, {"Dead", "Death", "Die", "Kill", "Alive", "add_", "remove_"}))
+                continue;
+            std::string signature;
+            const auto params = v.il2cpp_method_get_param_count(method);
+            for (std::uint32_t i = 0; i < params; ++i) {
+                if (i != 0) signature += ',';
+                signature += r.TypeName(v.il2cpp_method_get_param(method, i));
+            }
+            std::uint32_t implementation{};
+            const bool isStatic = (v.il2cpp_method_get_flags(method, &implementation) & 0x10U) != 0;
+            const auto* returns = v.il2cpp_method_get_return_type(method);
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "PROBE " + label + " " + name + "(" + signature + ") -> " +
+                    (returns ? r.TypeName(returns) : "?") + (isStatic ? " static" : ""));
+            ++lines;
+        }
+    };
+    const auto dumpFields = [&](Class* cls, const std::string& label) {
+        if (cls == nullptr) return;
+        for (const char* name : {"m_onDead", "onDead", "OnDead", "m_onDeath", "onDeath", "OnDeath",
+                 "deadEvent", "m_deadEvent", "m_deadAction", "OnDeadEvent", "m_onKill", "onKill"}) {
+            auto* field = v.il2cpp_class_get_field_from_name(cls, name);
+            if (field == nullptr) continue;
+            auto* type = v.il2cpp_field_get_type(field);
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "PROBE " + label + " field " + name + " : " + (type ? r.TypeName(type) : "?"));
+        }
+    };
+    try {
+        const char* known[] = {
+            "Lens.Gameplay.Modules.BigWorld.EntityManager",
+            "Lens.Gameplay.Modules.BigWorld.Entity",
+            "Lens.Gameplay.Modules.BigWorld.EntityHandle",
+            "Lens.Gameplay.Modules.BigWorld.BaseData",
+            "Lens.Gameplay.Modules.BigWorld.MonsterData",
+            "Lens.Gameplay.Modules.BigWorld.AliveData",
+            "Lens.Gameplay.Modules.BigWorld.AliveProperty",
+            "Lens.Gameplay.Modules.BigWorld.DamageElement",
+            "Lens.Gameplay.Modules.Azur.EnemyUnit",
+        };
+        for (const char* name : known) {
+            try {
+                auto* cls = r.Class(name);
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "PROBE known class " + std::string(name));
+                dumpMethods(cls, std::string("known ") + name, false);
+                dumpFields(cls, std::string("known ") + name);
+            } catch (...) {
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "PROBE known class missing " + std::string(name));
+            }
+        }
+        auto* domain = v.il2cpp_domain_get();
+        std::size_t assemblyCount{};
+        const auto** assemblies = domain ? v.il2cpp_domain_get_assemblies(domain, &assemblyCount) : nullptr;
+        if (assemblies != nullptr && assemblyCount <= 4096) {
+            for (std::size_t i = 0; i < assemblyCount && lines < limit; ++i) {
+                auto* image = v.il2cpp_assembly_get_image(assemblies[i]);
+                const char* imageName = image ? v.il2cpp_image_get_name(image) : nullptr;
+                if (imageName == nullptr || std::string_view(imageName) != "Assembly-CSharp.dll") continue;
+                const auto classCount = api.il2cpp_image_get_class_count(image);
+                for (std::size_t j = 0; j < classCount && lines < limit; ++j) {
+                    auto* cls = api.il2cpp_image_get_class(image, j);
+                    if (cls == nullptr) continue;
+                    const char* className = api.il2cpp_class_get_name(cls);
+                    const char* namespaze = api.il2cpp_class_get_namespace(cls);
+                    const std::string full = std::string(namespaze ? namespaze : "") + "." +
+                        (className ? className : "");
+                    if (!HasAny(full, {"Dead", "Death", "Kill", "Alive", "Monster", "Entity", "Damage"}))
+                        continue;
+                    dumpMethods(cls, "scan " + full, true);
+                }
+            }
+        }
+    } catch (...) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "PROBE aborted by an exception");
+    }
+    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "PROBE end lines=" + std::to_string(lines));
+}
+
 CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noexcept {
     auto& c = *static_cast<Context*>(raw);
     try {
         if (api == nullptr || api->struct_size < sizeof(*api) || api->api_version != 2)
             return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
+        if (!c.probed) {
+            c.probed = true;
+            try {
+                Runtime probe(*api, &c.cache);
+                const bool developer = c.ui != nullptr && c.ui->developer_mode_enabled != nullptr &&
+                    c.ui->developer_mode_enabled(c.ui->user) != 0;
+                if (developer) ProbeApi(c, probe);
+                c.hookAttempted = true;
+                if (c.hooks != nullptr) {
+                    const bool active = InstallDeathHook(c, probe);
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        active ? "death event hook active" : "death event hook unavailable, using aliveState fallback");
+                }
+            } catch (...) {
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING, "PROBE failed");
+            }
+        }
         if (!c.running.load(std::memory_order_acquire)) return Ok();
         if (!c.auraError.empty()) {
             ReportError(c, c.auraError);
@@ -1862,6 +2045,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     c.sweepPositions.clear();
                     c.passStarted = now;
                     c.passKilled = false;
+                    c.deathCounted.clear();
                     c.phase = Phase::Scan;
                 }
                 return Ok();
@@ -1961,6 +2145,7 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 c.sweepPositions.clear();
                 c.passStarted = Clock::now();
                 c.passKilled = false;
+                c.deathCounted.clear();
                 c.phase = Phase::Scan;
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                     c.text.Text("log.started", "Global Extermination started"));
@@ -2096,6 +2281,11 @@ CabbirdStatusV1 CABBIRD_CALL CleanupTick(void* raw, const CabbirdIl2CppApiV2* ap
     auto& c = *static_cast<Context*>(raw);
     try {
         if (api != nullptr) {
+            if (c.hooks != nullptr && c.deathHook.handle.id != 0) {
+                static_cast<void>(c.hooks->release(c.hooks->user, c.deathHook.handle));
+                c.deathHook = CabbirdUnityMethodHookInfoV1{sizeof(CabbirdUnityMethodHookInfoV1)};
+                c.deathHookActive.store(false);
+            }
             try { c.aura.Stop(*api); }
             catch (const std::exception& error) { ReportError(c, error.what()); }
             catch (...) { ReportError(c, "aura cleanup failed"); }
@@ -2143,6 +2333,8 @@ CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** out) noex
             CABBIRD_UNITY_PLAYER_TELEPORT_SERVICE_V1_ID).get();
         context->motion = Host(host).Query<CabbirdUnityPlayerMotionServiceV1>(
             CABBIRD_UNITY_PLAYER_MOTION_SERVICE_V1_ID).get();
+        context->hooks = Host(host).Query<CabbirdUnityMethodHookServiceV1>(
+            CABBIRD_UNITY_METHOD_HOOK_SERVICE_V1_ID).get();
         if (context->core == nullptr || context->core->log == nullptr ||
             context->core->plugin_directory == nullptr || context->ui == nullptr ||
             context->ui->button == nullptr || context->ui->checkbox == nullptr ||
@@ -2189,6 +2381,7 @@ CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** out) noex
             context->lifecycle->user, Cleanup, context.get(), &context->cleanup);
         if (!Succeeded(cleanup)) return cleanup;
         if (!context->auraError.empty()) ReportError(*context, context->auraError);
+        g_context.store(context.get(), std::memory_order_release);
         *out = context.release();
         return Ok();
     } catch (...) { return Status(CABBIRD_STATUS_V1_FAILED); }
@@ -2235,6 +2428,7 @@ CabbirdStatusV1 CABBIRD_CALL Stop(void* raw, std::uint32_t) noexcept {
 }
 
 void CABBIRD_CALL Unload(void* raw) noexcept {
+    g_context.store(nullptr, std::memory_order_release);
     try { delete static_cast<Context*>(raw); } catch (...) {}
 }
 
@@ -2246,9 +2440,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.1.5"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.1.6"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
