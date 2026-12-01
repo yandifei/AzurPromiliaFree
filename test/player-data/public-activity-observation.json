@@ -1,0 +1,27 @@
+{
+  "observed_at": "2026-12-01T19:46:18+08:00",
+  "page": "https://azurpromilia.manjuu.com/",
+  "session": "fresh browser context, not logged in",
+  "request": {
+    "method": "GET",
+    "endpoint": "https://marketing-grp.manjuu.com/marketing/web/activity/info"
+  },
+  "response": {
+    "http_status": 200,
+    "code": 0,
+    "envelope_keys": [
+      "code",
+      "data",
+      "msg"
+    ],
+    "data": {
+      "startTime": "2026-11-20 20:00:00",
+      "endTime": "2026-12-31 12:00:00",
+      "mode_types": [
+        1,
+        2,
+        3
+      ]
+    }
+  }
+}
