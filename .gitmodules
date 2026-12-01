@@ -1,0 +1,6 @@
+[submodule "AzurLua"]
+	path = docs/游戏模组/AzurLua
+	url = https://github.com/horizon8964/AzurLua.git
+[submodule "AzurLua-TrialParty"]
+	path = docs/游戏模组/AzurLua-TrialParty
+	url = https://github.com/horizon8964/AzurLua-TrialParty.git
