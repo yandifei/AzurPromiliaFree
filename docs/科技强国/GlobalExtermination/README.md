@@ -8,7 +8,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：yandifei
-- 当前版本：0.1.3
+- 当前版本：0.1.4
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -107,6 +107,8 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird\.build\windows-vs2026\RelWithDebIn
 | 0.1.1 | 蝴蝶/蝙蝠路线改为到点全灭并按主区域过滤到雾叶密林、路线选择改成矩形选项卡、路线模式隐藏聚簇半径与 boss 等待 |
 | 0.1.2 | 击杀数改由 `EntityManager.IsEntityDead` + 实体消失确认（参考探索工具），修复「实际击杀了但 UI 显示 0」；蝴蝶/蝙蝠路线只用固定刷新点、隐藏小boss/boss/每周boss 开关 |
 | 0.1.3 | 击杀计数按 entityId + UUID 去重，修复死亡实体留在 `GetAllMonsters` 里被每轮重复计数导致数字飙升；蝴蝶/蝙蝠路线隐藏全部击杀开关，固定只灭杀普通奇波 |
+| 0.1.4 | 击杀判定改为只认 `MonsterData.aliveState != Alive`，移除「从怪物列表消失即击杀」的误判；每次 Strike 后立即结算，并按点打印 `spot kills +N` 方便核对 |
+
 
 
 
