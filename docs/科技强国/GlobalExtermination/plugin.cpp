@@ -107,11 +107,13 @@ struct Settings {
     float aoiScale{1.f};
     int aoiScan{0};
     int createEntities{0};
+    int aoiBenchmark{0};
+    int planACreate{0};
     bool operator==(const Settings&) const = default;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings, ordinary, elite, boss, weekly, verify,
     map100, map101, routeMode, clusterRadius, killInterval, maxHits, respawnWait, rescanInterval,
-    bossWait, aoiScale, aoiScan, createEntities)
+    bossWait, aoiScale, aoiScan, createEntities, aoiBenchmark, planACreate)
 
 Json Toggle() { return {{"type", "integer"}, {"minimum", 0}, {"maximum", 1}}; }
 Json Number(double minimum, double maximum) {
@@ -138,7 +140,9 @@ Json Schema() {
         {"bossWait", Number(5, 60)},
         {"aoiScale", Number(1, 5)},
         {"aoiScan", Toggle()},
-        {"createEntities", Toggle()}};
+        {"createEntities", Toggle()},
+        {"aoiBenchmark", Toggle()},
+        {"planACreate", Toggle()}};
     Json required = Json::array();
     for (const auto& item : properties.items()) required.push_back(item.key());
     return {{"type", "object"},
@@ -156,7 +160,8 @@ bool Valid(const Settings& s) {
         s.respawnWait >= 60.f && s.respawnWait <= 900.f && std::isfinite(s.rescanInterval) &&
         s.rescanInterval >= 5.f && s.rescanInterval <= 120.f && std::isfinite(s.bossWait) &&
         s.bossWait >= 5.f && s.bossWait <= 60.f && std::isfinite(s.aoiScale) &&
-        s.aoiScale >= 1.f && s.aoiScale <= 5.f && toggle(s.aoiScan) && toggle(s.createEntities);
+        s.aoiScale >= 1.f && s.aoiScale <= 5.f && toggle(s.aoiScan) && toggle(s.createEntities) &&
+        toggle(s.aoiBenchmark) && toggle(s.planACreate);
 }
 
 CabbirdStatusV1 Status(std::uint32_t code) noexcept { return {code, 0, {}}; }
@@ -196,7 +201,7 @@ public:
     bool Stop() noexcept { return queue_.Flush(); }
 
 private:
-    static constexpr std::uint32_t kSchemaVersion = 4;
+    static constexpr std::uint32_t kSchemaVersion = 5;
     const CabbirdConfigServiceV1* config_{};
     std::string id_;
     ConfigSaveQueue queue_;
@@ -791,7 +796,17 @@ struct Context {
     Vector3 aoiTarget{};
     bool aoiTargetValid{};
     Clock::time_point aoiRefreshAt{};
+    bool benchActive{};
+    bool benchDone{};
+    int benchIndex{};
+    int benchBest{1};
+    Clock::time_point benchSwitchAt{};
+    Clock::time_point benchLastTick{};
+    double benchMs{};
+    int benchFrames{};
+    long long benchEntities{};
     bool snapshotAttempted{};
+    bool planAAttempted{};
     Clock::time_point hookRetryAt{};
     bool forcedProbeDone{};
     float aoiOriginalScale{1.f};
@@ -941,6 +956,62 @@ std::string Format(Context& c, const char* key, const char* english,
 // AOI loading radius multiplier. WorldAOIMgr.AOIRangeScale is a static float
 // the streaming system multiplies its create range by; raising it loads more
 // entities around the player, lowering it restores the original value.
+void SetAoiScale(Runtime& r, float scale) {
+    try {
+        auto* cls = r.Class("Lens.Gameplay.Modules.Azur.WorldAOIMgr");
+        const Method* set = r.TryMethod(cls, "set_AOIRangeScale", "System.Void",
+            {"System.Single"}, true);
+        if (set == nullptr) return;
+        float value = scale;
+        r.Invoke(set, nullptr, {&value});
+    } catch (...) {}
+}
+
+void TickAoiBenchmark(Context& c, Runtime& r, const Settings& s, Clock::time_point now) {
+    if (s.aoiBenchmark == 0 || c.benchDone) return;
+    if (!c.benchActive) {
+        c.benchActive = true;
+        c.benchIndex = 1;
+        c.benchBest = 1;
+        c.benchSwitchAt = now + std::chrono::seconds(10);
+        c.benchLastTick = now;
+        SetAoiScale(r, 1.f);
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "aoi bench start at scale 1");
+        return;
+    }
+    const double delta = std::chrono::duration<double, std::milli>(now - c.benchLastTick).count();
+    c.benchLastTick = now;
+    if (delta > 0.0 && delta < 1000.0) {
+        c.benchMs += delta;
+        ++c.benchFrames;
+    }
+    if (const Method* countMethod = r.TryMethod(kManager, "GetAllMonsters", kMonsterList, {}, true)) {
+        auto* list = r.Invoke(countMethod, nullptr);
+        if (list != nullptr) c.benchEntities += static_cast<long long>(r.Items(list).size());
+    }
+    if (now < c.benchSwitchAt) return;
+    const double fps = c.benchFrames > 0 ? 1000.0 / (c.benchMs / c.benchFrames) : 0.0;
+    const double entities = c.benchFrames > 0
+        ? static_cast<double>(c.benchEntities) / c.benchFrames : 0.0;
+    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+        "aoi bench scale=" + std::to_string(c.benchIndex) + " fps=" +
+            std::to_string(fps) + " entities=" + std::to_string(entities));
+    if (fps >= 30.0) c.benchBest = c.benchIndex;
+    c.benchMs = 0;
+    c.benchFrames = 0;
+    c.benchEntities = 0;
+    ++c.benchIndex;
+    if (c.benchIndex > 5) {
+        SetAoiScale(r, static_cast<float>(c.benchBest));
+        c.benchDone = true;
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "aoi bench chosen scale=" + std::to_string(c.benchBest));
+        return;
+    }
+    SetAoiScale(r, static_cast<float>(c.benchIndex));
+    c.benchSwitchAt = now + std::chrono::seconds(10);
+}
+
 void ApplyAoiScale(Context& c, Runtime& r, float scale) {
     try {
         auto* cls = r.Class("Lens.Gameplay.Modules.Azur.WorldAOIMgr");
@@ -1132,6 +1203,84 @@ void TrySnapshotCreate(Context& c, Runtime& r, const WorldView& view, int scene,
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, std::string("snapshot exception: ") + error.what());
     } catch (...) {
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "snapshot exception");
+    }
+}
+
+// Plan A: build CreateMonsterData from an exact field dump and ask the game to
+// create the monster directly. Every offset comes from probe_CreateMonsterData.txt.
+void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene) {
+    try {
+        auto* mapClass = r.Api().v1.il2cpp_object_get_class(view.map);
+        const Method* getIds = r.TryMethod(mapClass, "GetObjectsIdByType", "@ref",
+            {"System.Int32", "Lens.Gameplay.Modules.Azur.EWorldObjectType"}, false);
+        const Method* getDynamic = r.TryMethod(mapClass, "GetDynamicData", "@ref",
+            {"System.Int32"});
+        if (getIds == nullptr || getDynamic == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA unavailable");
+            return;
+        }
+        int type{};
+        try { type = r.Enum("Lens.Gameplay.Modules.Azur.EWorldObjectType", "FixedEnemies"); }
+        catch (...) { return; }
+        auto sceneArg = scene;
+        auto typeArg = type;
+        Object* list = r.Invoke(getIds, view.map, {&sceneArg, &typeArg});
+        if (list == nullptr) { Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA no list"); return; }
+        const auto items = r.Items(list);
+        if (items.empty()) { Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA empty"); return; }
+        auto id = r.Value<std::int32_t>(items[0]);
+        Object* cfg = r.Invoke(getDynamic, view.map, {&id});
+        if (cfg == nullptr) { Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA no config"); return; }
+        auto* cfgClass = r.Api().v1.il2cpp_object_get_class(cfg);
+        int expandId = 0;
+        int spawnerId = 0;
+        Vector3 point{};
+        if (auto* field = r.TryField(cfgClass, "expandId", "System.Int32"))
+            expandId = r.Read<std::int32_t>(cfg, field);
+        if (auto* field = r.TryField(cfgClass, "spawnerId", "System.Int32"))
+            spawnerId = r.Read<std::int32_t>(cfg, field);
+        if (auto* field = r.TryField(cfgClass, "pos", "UnityEngine.Vector3"))
+            point = r.Read<Vector3>(cfg, field);
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "planA object=" + std::to_string(id) + " expand=" + std::to_string(expandId) +
+                " spawner=" + std::to_string(spawnerId));
+        if (expandId <= 0) { Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA no config id"); return; }
+        std::array<std::uint8_t, 0xB0> data{};
+        std::memcpy(data.data() + 0, &expandId, sizeof(expandId));
+        std::memcpy(data.data() + 4, &point, sizeof(point));
+        const float one = 1.f;
+        std::memcpy(data.data() + 16 + 12, &one, sizeof(one));  // Quaternion.w
+        const int level = 1;
+        std::memcpy(data.data() + 40, &level, sizeof(level));
+        std::memcpy(data.data() + 48, &spawnerId, sizeof(spawnerId));
+        data[113] = 1;  // isWorldMonster
+        const Method* create = r.TryMethod(kManager, "CreateMonsterEntity", "System.Int32",
+            {"Lens.Gameplay.Modules.BigWorld.EntityManager.CreateMonsterData",
+             "System.Action<Lens.Gameplay.Modules.BigWorld.EntityHandle>",
+             "Lens.Gameplay.Modules.BigWorld.ExternalManager.ELoadMode",
+             "System.Action<Lens.Gameplay.Modules.BigWorld.MonsterData>",
+             "YooAsset.LoadPriority"}, true);
+        if (create == nullptr) { Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA method missing"); return; }
+        const Method* countMethod = r.TryMethod(kManager, "GetAllMonsters", kMonsterList, {}, true);
+        const auto count = [&]() -> int {
+            auto* monsters = countMethod ? r.Invoke(countMethod, nullptr) : nullptr;
+            return monsters ? static_cast<int>(r.Items(monsters).size()) : -1;
+        };
+        const int before = count();
+        void* nullArg = nullptr;
+        int loadMode = 0;
+        int priority = 0;
+        Object* result = r.Invoke(create, nullptr,
+            {data.data(), &nullArg, &loadMode, &nullArg, &priority});
+        const int created = result ? r.Value<std::int32_t>(result) : 0;
+        const int after = count();
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "planA create result=" + std::to_string(created) + " monsters " +
+                std::to_string(before) + " -> " + std::to_string(after));
+    } catch (const std::exception& error) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, std::string("planA exception: ") + error.what());
+    } catch (...) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA exception");
     }
 }
 
@@ -1961,6 +2110,10 @@ void TickScan(Context& c, Runtime& runtime, const Settings& s,
         c.snapshotAttempted = true;
         TrySnapshotCreate(c, runtime, view, scene, s);
     }
+    if (s.planACreate != 0 && !c.planAAttempted) {
+        c.planAAttempted = true;
+        TryPlanACreate(c, runtime, view, scene);
+    }
     {
         std::string line = "scan scene " + std::to_string(scene) + " runtime=" +
             (c.runtimeOk ? "ok" : "fail") + " pets=" + std::to_string(c.runtimePets.size()) +
@@ -2536,6 +2689,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         const auto now = Clock::now();
         if (c.running.load(std::memory_order_acquire) && !c.aoiScaleApplied && settings.aoiScale != 1.f)
             ApplyAoiScale(c, runtime, settings.aoiScale);
+        if (c.running.load(std::memory_order_acquire)) TickAoiBenchmark(c, runtime, settings, now);
         if (c.hooks != nullptr && !c.deathHookActive.load(std::memory_order_acquire) &&
             now >= c.hookRetryAt) {
             c.hookRetryAt = now + std::chrono::seconds(5);
@@ -2775,6 +2929,12 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.create_entities", "Create entities from the map snapshot")),
                 &settings.createEntities);
+            ui->checkbox(ui->user,
+                StringView(c.text.Text("settings.aoi_benchmark", "AOI limit benchmark 1 to 5")),
+                &settings.aoiBenchmark);
+            ui->checkbox(ui->user,
+                StringView(c.text.Text("settings.plan_a", "Plan A: create monsters from map snapshot")),
+                &settings.planACreate);
         }
         ui->slider_float(ui->user,
             StringView(c.text.Text("settings.kill_interval", "Kill pass interval (s)")),
@@ -2986,9 +3146,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.3.9"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.4.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
