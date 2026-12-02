@@ -21,12 +21,12 @@
     "stage.route": "路线点",
     "status.phase": "阶段 {0}",
     "status.map": "地图 {0}",
-    "status.route": "传送点 {0}/{1} 已清组 {2}",
+    "status.route": "传送点 {0}/{1} 已覆盖刷新组 {2}",
     "status.stage": "清扫阶段 {0}",
     "status.kills": "击杀 {0}",
     "status.scan": "扫描 来源 {0} 刷新组 {1} 实体 {2} 目标 {3}",
     "status.verify": "保底复核 剩余 {0} 个目标",
-    "status.wait": "{0} 秒后重新扫描全图",
+    "status.wait": "{0} 秒后重新扫描全图（刷新冷却）",
     "status.switching": "正在切换到 {0}",
     "settings.route": "路线",
     "settings.route_full": "全图路线",
@@ -54,6 +54,9 @@
     "log.pass_done": "已选地图全部清空 等待刷新",
     "log.no_points": "全图点位数据不可用",
     "log.save": "全图灭绝计划设置保存失败",
-    "status.species": "蝴蝶 {0} 蝙蝠 {1} 其他 {2}"
+    "status.species": "蝴蝶 {0} 蝙蝠 {1} 其他 {2}",
+    "hint.no_switch": "没有启用任何击杀目标",
+    "hint.no_weekly": "所选地图没有每周boss",
+    "hint.no_targets": "所选地图没有可清扫的目标"
   }
 }

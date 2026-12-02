@@ -1080,6 +1080,9 @@ std::vector<Group> CollectGroups(Context& c, int scene, const Settings& s) {
     if (groups.empty()) {
         for (const auto& point : c.points) {
             if (point.scene != scene) continue;
+            // Full route: fixed spawn points and boss spawn points only. The
+            // wild roaming rows are unreliable origins and are dropped.
+            if (point.kind != 'f' && point.kind != 'b') continue;
             const auto category = c.bossTable.Of(point.petId);
             if (category == Category::Protected || !Enabled(s, category)) continue;
             AddGroup(groups, scene, point.x, point.y, point.z, category);
@@ -1423,6 +1426,9 @@ void RouteExhausted(Context& c, Runtime& runtime, const Settings& s,
         RefreshRuntimePets(c, runtime);
         if (c.runtimeOk) {
             auto verify = BuildVerifyRoute(c, c.routeScene, s);
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "verify list pets=" + std::to_string(c.runtimePets.size()) + " visits=" +
+                    std::to_string(verify.size()));
             if (!verify.empty()) {
                 c.verifying = true;
                 c.route = std::move(verify);
@@ -1493,6 +1499,25 @@ void FinishScene(Context& c, const Settings& s, Clock::time_point now) {
         c.text.Text("log.pass_done", "Both maps cleared, waiting for respawn"));
 }
 
+bool SceneHasTargets(const Context& c, int scene, const Settings& s) {
+    for (const auto& point : c.points) {
+        if (point.scene != scene) continue;
+        if (point.kind != 'f' && point.kind != 'b') continue;
+        const auto category = c.bossTable.Of(point.petId);
+        if (category == Category::Protected || !Enabled(s, category)) continue;
+        return true;
+    }
+    return false;
+}
+
+std::string EmptyRouteHint(Context& c, const Settings& s) {
+    if (s.ordinary == 0 && s.elite == 0 && s.boss == 0 && s.weekly == 0)
+        return c.text.Text("hint.no_switch", "No kill target is enabled");
+    if (s.ordinary == 0 && s.elite == 0 && s.boss == 0 && s.weekly != 0)
+        return c.text.Text("hint.no_weekly", "The selected maps have no weekly boss");
+    return c.text.Text("hint.no_targets", "The selected maps have no enabled target");
+}
+
 void StartScene(Context& c, Runtime& runtime, const Settings& s,
                 const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now, int scene) {
     c.routeScene = scene;
@@ -1510,6 +1535,18 @@ void StartScene(Context& c, Runtime& runtime, const Settings& s,
     c.groupsDone = 0;
     c.cursor = 0;
     if (c.route.empty()) {
+        bool anyTargets = false;
+        for (const int selected : SelectedScenes(s))
+            if (SceneHasTargets(c, selected, s)) anyTargets = true;
+        if (!anyTargets) {
+            const auto hint = EmptyRouteHint(c, s);
+            c.current = hint;
+            ReportError(c, hint);
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, hint);
+            c.running.store(false, std::memory_order_release);
+            c.phase = Phase::Idle;
+            return;
+        }
         FinishScene(c, s, now);
         return;
     }
@@ -2468,9 +2505,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.1.9"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.2.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 

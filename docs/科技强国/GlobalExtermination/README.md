@@ -8,7 +8,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：yandifei
-- 当前版本：0.1.9
+- 当前版本：0.2.0
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -41,7 +41,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 ## 数据来源
 
 1. **运行时清单（主）**：`AzurWorld.get_MapMgr()` → `MapManager.GetMapStore()` → `MapStore.m_specialPets`，坐标用 `AzurWorld.get_WorldMapMgr()` → `WorldMapMgr.GetWorldMapCreatePos(objId)`。当前场景带坐标条目 ≥ 20 时使用。
-2. **静态点位表（兜底）**：`assets/data/kibo_points.tsv`，场景 100/101 共 2032 行（含首领刷新点）。
+2. **静态点位表（主，全图路线）**：`assets/data/kibo_points.tsv`，场景 100/101 共 2032 行；全图路线只取固定刷新点 `f` 与首领刷新点 `b`，去掉野生漫游 `w` 和随机 `r`，4 米去重后再聚簇。
 
 界面上的「来源」会显示本轮实际用的那条。0.1.0 修正了 0.0.0 把 `get_WorldMapMgr` 当成 store 管理器导致 `GetMapStore` 返回 null 的问题。
 
@@ -114,6 +114,8 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird\.build\windows-vs2026\RelWithDebIn
 | 0.1.7 | 死亡事件按 `petId` 拆分为蝴蝶/蝙蝠/其它三个计数，界面与按点日志可直接和肉眼统计对账 |
 | 0.1.8 | 物种分类改用命中前记录在 `struck` 里的 `petId`，修复死亡回调里读不到实体导致全部落到「其它」；物种行只在蝴蝶/蝙蝠路线显示 |
 | 0.1.9 | 蝴蝶/蝙蝠/其它计数移到「蝴蝶/蝙蝠路线」选项卡内容里；实测总账 59 = 蝴蝶 26 + 蝙蝠 11 + 其它 22，蝙蝠与肉眼完全一致 |
+| 0.2.0 | 全图路线只取固定/首领刷新点并去重；空路线时提示「没有每周boss/没有目标」而不是进入倒计时；新增 [击杀计数方案](docs/击杀计数.md) |
+
 
 
 
