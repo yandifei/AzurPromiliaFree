@@ -1502,6 +1502,90 @@ std::vector<Visit> BuildVerifyRoute(Context& c, int scene, const Settings& s) {
     return route;
 }
 
+// Level-3 verify from the client map snapshot: every fixed/random enemy object
+// in the scene, filtered by the server data state (active and not complete).
+// This is the whole-map source MapStore does not provide.
+std::vector<Visit> BuildSnapshotVerifyRoute(Context& c, Runtime& r, const WorldView& view,
+                                            int scene, const Settings& s) {
+    std::vector<Visit> route;
+    try {
+        auto* mapClass = r.Api().v1.il2cpp_object_get_class(view.map);
+        const Method* getIds = r.TryMethod(mapClass, "GetObjectsIdByType", "@ref",
+            {"System.Int32", "Lens.Gameplay.Modules.Azur.EWorldObjectType"}, false);
+        const Method* getServer = r.TryMethod(mapClass, "GetServerData", "@ref", {"System.Int32"});
+        if (getIds == nullptr) return route;
+        const double skip = std::max(60.0, static_cast<double>(s.clusterRadius) * 0.75);
+        for (const char* typeName : {"FixedEnemies", "RandomEnemies"}) {
+            int type{};
+            try {
+                type = r.Enum("Lens.Gameplay.Modules.Azur.EWorldObjectType", typeName);
+            } catch (...) {
+                continue;
+            }
+            auto sceneArg = scene;
+            auto typeArg = type;
+            Object* list = r.Invoke(getIds, view.map, {&sceneArg, &typeArg});
+            if (list == nullptr) continue;
+            const auto items = r.Items(list);
+            int considered = 0;
+            int added = 0;
+            for (auto* item : items) {
+                auto id = r.Value<std::int32_t>(item);
+                Object* data = getServer ? r.Invoke(getServer, view.map, {&id}) : nullptr;
+                if (data == nullptr) continue;
+                auto* dataClass = r.Api().v1.il2cpp_object_get_class(data);
+                bool active = true;
+                bool complete = false;
+                if (auto* field = r.TryField(dataClass, "active", "System.Boolean"))
+                    active = r.Read<bool>(data, field);
+                if (auto* field = r.TryField(dataClass, "complete", "System.Boolean"))
+                    complete = r.Read<bool>(data, field);
+                if (!active || complete) continue;
+                ++considered;
+                Object* manager = view.worldManager ? view.worldManager : view.storeManager;
+                if (manager == nullptr) continue;
+                const Method* pos = r.TryMethod(r.Api().v1.il2cpp_object_get_class(manager),
+                    "GetWorldMapCreatePos", "System.Boolean",
+                    {"System.Int32", "UnityEngine.Vector3&"});
+                if (pos == nullptr) continue;
+                Vector3 point{};
+                auto* boxed = r.Invoke(pos, manager, {&id, &point});
+                if (boxed == nullptr || !r.Value<bool>(boxed)) continue;
+                const double dx = point.x, dz = point.z;
+                bool duplicate = false;
+                for (const auto& visit : route) {
+                    const double vx = visit.x - dx, vz = visit.z - dz;
+                    if (vx * vx + vz * vz <= 400.0) { duplicate = true; break; }
+                }
+                if (duplicate) continue;
+                double nearest = std::numeric_limits<double>::max();
+                for (const auto& sweep : c.sweepPositions) {
+                    const double sx = sweep[0] - dx, sz = sweep[2] - dz;
+                    nearest = std::min(nearest, sx * sx + sz * sz);
+                }
+                if (std::sqrt(nearest) <= skip) continue;
+                Visit visit;
+                visit.scene = scene;
+                visit.x = point.x;
+                visit.y = point.y;
+                visit.z = point.z;
+                visit.groups = 1;
+                visit.stage = Stage::Verify;
+                route.push_back(visit);
+                ++added;
+            }
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                std::string("verify snapshot ") + typeName + " objects=" +
+                    std::to_string(items.size()) + " alive=" + std::to_string(considered) +
+                    " visits=" + std::to_string(added));
+        }
+    } catch (const std::exception& error) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, std::string("verify snapshot exception: ") + error.what());
+    } catch (...) {}
+    if (route.size() > 2000) route.resize(2000);
+    return route;
+}
+
 // ---------------------------------------------------------------------------
 // Teleport and map transfer
 // ---------------------------------------------------------------------------
@@ -1641,6 +1725,19 @@ bool StartCurrent(Context& c, const Settings& s, const CabbirdUnityPlayerSnapsho
 void RouteExhausted(Context& c, Runtime& runtime, const Settings& s,
                     const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
     if (s.routeMode == 0 && !c.verifying && s.verify != 0) {
+        WorldView view;
+        std::string detail;
+        if (OpenWorld(runtime, view, detail)) {
+            auto snapshot = BuildSnapshotVerifyRoute(c, runtime, view, c.routeScene, s);
+            if (!snapshot.empty()) {
+                c.verifying = true;
+                c.route = std::move(snapshot);
+                c.cursor = 0;
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "verify route from map snapshot visits=" + std::to_string(c.route.size()));
+                if (StartCurrent(c, s, player, now)) return;
+            }
+        }
         // The verify pass is the "read the live entity list" step: read it
         // again after the sweep, then go to whatever still exists outside the
         // radius the sweep already covered. It belongs to this map: the next
@@ -2849,9 +2946,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.3.6"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.3.7"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
