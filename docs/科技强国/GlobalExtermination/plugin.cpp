@@ -792,6 +792,8 @@ struct Context {
     bool aoiTargetValid{};
     Clock::time_point aoiRefreshAt{};
     bool snapshotAttempted{};
+    Clock::time_point hookRetryAt{};
+    bool forcedProbeDone{};
     float aoiOriginalScale{1.f};
 
     std::mutex lock;
@@ -1532,14 +1534,15 @@ std::vector<Visit> BuildSnapshotVerifyRoute(Context& c, Runtime& r, const WorldV
             for (auto* item : items) {
                 auto id = r.Value<std::int32_t>(item);
                 Object* data = getServer ? r.Invoke(getServer, view.map, {&id}) : nullptr;
-                if (data == nullptr) continue;
-                auto* dataClass = r.Api().v1.il2cpp_object_get_class(data);
                 bool active = true;
                 bool complete = false;
-                if (auto* field = r.TryField(dataClass, "active", "System.Boolean"))
-                    active = r.Read<bool>(data, field);
-                if (auto* field = r.TryField(dataClass, "complete", "System.Boolean"))
-                    complete = r.Read<bool>(data, field);
+                if (data != nullptr) {
+                    auto* dataClass = r.Api().v1.il2cpp_object_get_class(data);
+                    if (auto* field = r.TryField(dataClass, "active", "System.Boolean"))
+                        active = r.Read<bool>(data, field);
+                    if (auto* field = r.TryField(dataClass, "complete", "System.Boolean"))
+                        complete = r.Read<bool>(data, field);
+                }
                 if (!active || complete) continue;
                 ++considered;
                 Object* manager = view.worldManager ? view.worldManager : view.storeManager;
@@ -1776,6 +1779,10 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
                 std::to_string(c.batKills.load(std::memory_order_relaxed)) + " other=" +
                 std::to_string(c.otherKills.load(std::memory_order_relaxed)) + " total=" +
                 std::to_string(c.kills.load(std::memory_order_relaxed)));
+    }
+    if (!c.struck.empty()) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "spot end alive-left=" + std::to_string(c.struck.size()));
     }
     c.struck.clear();
     c.killedIds.clear();
@@ -2162,6 +2169,14 @@ void SettleStruck(Context& c, Runtime& runtime, Clock::time_point now) {
     // When the game's death event is hooked, that event is the only counter;
     // the aliveState fallback would double count.
     if (c.deathHookActive.load(std::memory_order_acquire)) return;
+    const auto classify = [&](std::int32_t petId) {
+        if (std::find(kButterflyPets.begin(), kButterflyPets.end(), petId) != kButterflyPets.end())
+            c.butterflyKills.fetch_add(1, std::memory_order_relaxed);
+        else if (std::find(kBatPets.begin(), kBatPets.end(), petId) != kBatPets.end())
+            c.batKills.fetch_add(1, std::memory_order_relaxed);
+        else
+            c.otherKills.fetch_add(1, std::memory_order_relaxed);
+    };
     for (auto it = c.struck.begin(); it != c.struck.end();) {
         const int state = AliveStateOf(runtime, it->first);
         if (state < 0) {
@@ -2169,6 +2184,7 @@ void SettleStruck(Context& c, Runtime& runtime, Clock::time_point now) {
             // an entity that merely left the loaded area does not.
             if (EntityDead(runtime, it->first)) {
                 c.kills.fetch_add(1, std::memory_order_relaxed);
+                classify(it->second.petId);
                 if (!c.passKilled) {
                     c.passStarted = now;
                     c.passKilled = true;
@@ -2179,6 +2195,7 @@ void SettleStruck(Context& c, Runtime& runtime, Clock::time_point now) {
             it = c.struck.erase(it);
         } else if (state != it->second.state) {
             c.kills.fetch_add(1, std::memory_order_relaxed);
+            classify(it->second.petId);
             if (!c.passKilled) {
                 c.passStarted = now;
                 c.passKilled = true;
@@ -2380,6 +2397,10 @@ void ProbeApi(Context& c, Runtime& r) {
             "Lens.Gameplay.Modules.BigWorld.ExternalManager",
             "Lens.Gameplay.Modules.BigWorld.PreloadMonsterComponent",
             "Lens.Gameplay.Modules.BigWorld.EntityManager.CreateMonsterData",
+            "Lens.Gameplay.Modules.BigWorld.AffixBossEntity",
+            "Lens.Gameplay.Modules.BigWorld.WeeklyBossEntity",
+            "Lens.Gameplay.Modules.BigWorld.BossEntity",
+            "Azur.Gameplay.World.BossManager",
         };
         for (const char* name : known) {
             try {
@@ -2407,7 +2428,7 @@ void ProbeApi(Context& c, Runtime& r) {
                     const char* namespaze = api.il2cpp_class_get_namespace(cls);
                     const std::string full = std::string(namespaze ? namespaze : "") + "." +
                         (className ? className : "");
-                    if (!HasAny(full, {"Dead", "Death", "Kill", "Alive", "Monster", "Entity", "Damage", "AOI"}))
+                    if (!HasAny(full, {"Dead", "Death", "Kill", "Alive", "Monster", "Entity", "Damage", "AOI", "Boss"}))
                         continue;
                     dumpMethods(cls, "scan " + full, true);
                 }
@@ -2473,7 +2494,10 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                 Runtime probe(*api, &c.cache);
                 const bool developer = c.ui != nullptr && c.ui->developer_mode_enabled != nullptr &&
                     c.ui->developer_mode_enabled(c.ui->user) != 0;
-                if (developer) ProbeApi(c, probe);
+                if (developer || !c.forcedProbeDone) {
+                    c.forcedProbeDone = true;
+                    ProbeApi(c, probe);
+                }
                 c.hookAttempted = true;
                 if (c.hooks != nullptr) {
                     const bool active = InstallDeathHook(c, probe);
@@ -2503,6 +2527,13 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         const auto now = Clock::now();
         if (c.running.load(std::memory_order_acquire) && !c.aoiScaleApplied && settings.aoiScale != 1.f)
             ApplyAoiScale(c, runtime, settings.aoiScale);
+        if (c.hooks != nullptr && !c.deathHookActive.load(std::memory_order_acquire) &&
+            now >= c.hookRetryAt) {
+            c.hookRetryAt = now + std::chrono::seconds(5);
+            Runtime hookRuntime(*api, &c.cache);
+            if (InstallDeathHook(c, hookRuntime))
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "death event hook active (retry)");
+        }
         // A map transfer unloads the controlling hero for a while, so the
         // switch and the respawn wait do not need a readable player.
         switch (c.phase) {
@@ -2946,9 +2977,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.3.7"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.3.8"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
