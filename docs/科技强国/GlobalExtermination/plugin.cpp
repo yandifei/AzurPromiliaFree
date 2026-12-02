@@ -105,11 +105,13 @@ struct Settings {
     float rescanInterval{10.f};
     float bossWait{30.f};
     float aoiScale{1.f};
+    int aoiScan{0};
+    int createEntities{0};
     bool operator==(const Settings&) const = default;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings, ordinary, elite, boss, weekly, verify,
     map100, map101, routeMode, clusterRadius, killInterval, maxHits, respawnWait, rescanInterval,
-    bossWait, aoiScale)
+    bossWait, aoiScale, aoiScan, createEntities)
 
 Json Toggle() { return {{"type", "integer"}, {"minimum", 0}, {"maximum", 1}}; }
 Json Number(double minimum, double maximum) {
@@ -134,7 +136,9 @@ Json Schema() {
         {"respawnWait", Number(60, 900)},
         {"rescanInterval", Number(5, 120)},
         {"bossWait", Number(5, 60)},
-        {"aoiScale", Number(1, 5)}};
+        {"aoiScale", Number(1, 5)},
+        {"aoiScan", Toggle()},
+        {"createEntities", Toggle()}};
     Json required = Json::array();
     for (const auto& item : properties.items()) required.push_back(item.key());
     return {{"type", "object"},
@@ -152,7 +156,7 @@ bool Valid(const Settings& s) {
         s.respawnWait >= 60.f && s.respawnWait <= 900.f && std::isfinite(s.rescanInterval) &&
         s.rescanInterval >= 5.f && s.rescanInterval <= 120.f && std::isfinite(s.bossWait) &&
         s.bossWait >= 5.f && s.bossWait <= 60.f && std::isfinite(s.aoiScale) &&
-        s.aoiScale >= 1.f && s.aoiScale <= 5.f;
+        s.aoiScale >= 1.f && s.aoiScale <= 5.f && toggle(s.aoiScan) && toggle(s.createEntities);
 }
 
 CabbirdStatusV1 Status(std::uint32_t code) noexcept { return {code, 0, {}}; }
@@ -192,7 +196,7 @@ public:
     bool Stop() noexcept { return queue_.Flush(); }
 
 private:
-    static constexpr std::uint32_t kSchemaVersion = 3;
+    static constexpr std::uint32_t kSchemaVersion = 4;
     const CabbirdConfigServiceV1* config_{};
     std::string id_;
     ConfigSaveQueue queue_;
@@ -777,6 +781,9 @@ struct Context {
     bool hookAttempted{};
     std::set<std::int32_t> deathCounted;
     bool aoiScaleApplied{};
+    bool aoiMoved{};
+    bool aoiPending{};
+    bool snapshotAttempted{};
     float aoiOriginalScale{1.f};
 
     std::mutex lock;
@@ -956,6 +963,112 @@ void RestoreAoiScale(Context& c, Runtime& r) {
         }
     } catch (...) {}
     c.aoiScaleApplied = false;
+}
+
+bool MoveAoi(Context& c, Runtime& r, double x, double y, double z) {
+    try {
+        auto* worldClass = r.Class(kWorldClass);
+        const Method* get = r.TryMethod(worldClass, "get_AOI", "@ref", {}, true);
+        Object* aoi = get ? r.Invoke(get) : nullptr;
+        if (aoi == nullptr) return false;
+        const Method* update = r.TryMethod(r.Api().v1.il2cpp_object_get_class(aoi), "UpdateAOI",
+            "System.Void", {"UnityEngine.Vector3"}, false);
+        if (update == nullptr) return false;
+        Vector3 position{static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)};
+        r.Invoke(update, aoi, {&position});
+        c.aoiMoved = true;
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+// Read-only map snapshot probe plus one guarded create attempt. Everything is
+// logged, and the create attempt is capped to a single object.
+void TrySnapshotCreate(Context& c, Runtime& r, const WorldView& view, int scene,
+                       const Settings& s) {
+    try {
+        auto* mapClass = r.Api().v1.il2cpp_object_get_class(view.map);
+        const Method* getIds = r.TryMethod(mapClass, "GetObjectsIdByType", "@ref",
+            {"System.Int32", "Lens.Gameplay.Modules.Azur.EWorldObjectType"}, false);
+        if (getIds == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "snapshot: GetObjectsIdByType unavailable");
+            return;
+        }
+        int firstId = 0;
+        for (const char* name : {"FixedEnemies", "RandomEnemies", "AffixBoss"}) {
+            int type{};
+            try {
+                type = r.Enum("Lens.Gameplay.Modules.Azur.EWorldObjectType", name);
+            } catch (...) {
+                continue;
+            }
+            auto sceneArg = scene;
+            auto typeArg = type;
+            Object* list = r.Invoke(getIds, view.map, {&sceneArg, &typeArg});
+            if (list == nullptr) {
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, std::string("snapshot ") + name + " null");
+                continue;
+            }
+            const auto items = r.Items(list);
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                std::string("snapshot ") + name + " count=" + std::to_string(items.size()));
+            for (std::size_t i = 0; i < items.size() && i < 3; ++i) {
+                auto id = r.Value<std::int32_t>(items[i]);
+                if (firstId == 0) firstId = id;
+                Object* manager = view.worldManager ? view.worldManager : view.storeManager;
+                bool hasPosition = false;
+                if (manager != nullptr) {
+                    const Method* pos = r.TryMethod(r.Api().v1.il2cpp_object_get_class(manager),
+                        "GetWorldMapCreatePos", "System.Boolean",
+                        {"System.Int32", "UnityEngine.Vector3&"});
+                    if (pos != nullptr) {
+                        Vector3 point{};
+                        auto* boxed = r.Invoke(pos, manager, {&id, &point});
+                        hasPosition = boxed != nullptr && r.Value<bool>(boxed);
+                    }
+                }
+                bool hasServer = false;
+                if (const Method* server = r.TryMethod(mapClass, "GetServerData", "@ref",
+                        {"System.Int32"})) {
+                    hasServer = r.Invoke(server, view.map, {&id}) != nullptr;
+                }
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    std::string("snapshot sample ") + name + " id=" + std::to_string(id) +
+                        " pos=" + (hasPosition ? "yes" : "no") +
+                        " server=" + (hasServer ? "yes" : "no"));
+            }
+        }
+        if (s.createEntities == 0 || firstId == 0) return;
+        auto* worldClass = r.Class(kWorldClass);
+        const Method* getAoi = r.TryMethod(worldClass, "get_AOI", "@ref", {}, true);
+        Object* aoi = getAoi ? r.Invoke(getAoi) : nullptr;
+        if (aoi == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "snapshot create: AOI manager unavailable");
+            return;
+        }
+        const Method* create = r.TryMethod(r.Api().v1.il2cpp_object_get_class(aoi),
+            "CreateEnemeyEntity", "System.Void", {"System.Int32"});
+        if (create == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "snapshot create: CreateEnemeyEntity unavailable");
+            return;
+        }
+        const Method* countMethod = r.TryMethod(kManager, "GetAllMonsters", kMonsterList, {}, true);
+        const auto count = [&]() -> int {
+            auto* list = countMethod ? r.Invoke(countMethod, nullptr) : nullptr;
+            return list ? static_cast<int>(r.Items(list).size()) : -1;
+        };
+        const int before = count();
+        r.Invoke(create, aoi, {&firstId});
+        const int after = count();
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "snapshot create id=" + std::to_string(firstId) + " monsters " +
+                std::to_string(before) + " -> " + std::to_string(after));
+    } catch (const std::exception& error) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, std::string("snapshot exception: ") + error.what());
+    } catch (...) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "snapshot exception");
+    }
 }
 
 void ReleaseHold(Context& c) {
@@ -1443,9 +1556,14 @@ void RefreshRuntimePets(Context& c, Runtime& runtime) {
         if ((pet.mapId == 0 || pet.mapId == scene) && pet.hasPosition) ++c.runtimeScenePets;
 }
 
-bool StartCurrent(Context& c, const CabbirdUnityPlayerSnapshotV1& player,
+bool StartCurrent(Context& c, const Settings& s, const CabbirdUnityPlayerSnapshotV1& player,
                   Clock::time_point now) {
     while (c.cursor < c.route.size()) {
+        if (s.aoiScan != 0 && !c.route[c.cursor].boss) {
+            c.aoiPending = true;
+            c.phase = Phase::Travel;
+            return true;
+        }
         StartTravel(c, c.route[c.cursor], player, now);
         if (c.travel.active) {
             c.phase = Phase::Travel;
@@ -1475,7 +1593,7 @@ void RouteExhausted(Context& c, Runtime& runtime, const Settings& s,
                 c.verifying = true;
                 c.route = std::move(verify);
                 c.cursor = 0;
-                if (StartCurrent(c, player, now)) return;
+                if (StartCurrent(c, s, player, now)) return;
             }
         }
     }
@@ -1507,7 +1625,7 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
         c.groupsDone += c.route[c.cursor].groups;
         ++c.cursor;
     }
-    if (StartCurrent(c, player, now)) return;
+    if (StartCurrent(c, s, player, now)) return;
     RouteExhausted(c, runtime, s, player, now);
 }
 
@@ -1599,7 +1717,7 @@ void StartScene(Context& c, Runtime& runtime, const Settings& s,
             (s.routeMode == 1 ? "route" : "full") + " source=" +
             (c.lastSource == 1 ? "runtime" : "static") + " groups=" + std::to_string(groupCount) +
             " visits=" + std::to_string(c.route.size()));
-    if (!StartCurrent(c, player, now)) RouteExhausted(c, runtime, s, player, now);
+    if (!StartCurrent(c, s, player, now)) RouteExhausted(c, runtime, s, player, now);
 }
 
 // ---------------------------------------------------------------------------
@@ -1663,6 +1781,10 @@ void TickScan(Context& c, Runtime& runtime, const Settings& s,
             if ((pet.mapId == 0 || pet.mapId == scene) && pet.hasPosition) ++c.runtimeScenePets;
     }
     if (c.runtimeScenePets == 0) c.lastSource = 0;
+    if (s.createEntities != 0 && !c.snapshotAttempted) {
+        c.snapshotAttempted = true;
+        TrySnapshotCreate(c, runtime, view, scene, s);
+    }
     {
         std::string line = "scan scene " + std::to_string(scene) + " runtime=" +
             (c.runtimeOk ? "ok" : "fail") + " pets=" + std::to_string(c.runtimePets.size()) +
@@ -1675,6 +1797,32 @@ void TickScan(Context& c, Runtime& runtime, const Settings& s,
 
 void TickTravel(Context& c, Runtime& runtime, const Settings& s,
                 const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
+    if (c.aoiPending) {
+        c.aoiPending = false;
+        if (c.cursor < c.route.size()) {
+            const auto& visit = c.route[c.cursor];
+            if (MoveAoi(c, runtime, visit.x, visit.y, visit.z)) {
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "AOI scan moved to " + std::to_string(visit.x) + "," +
+                        std::to_string(visit.z));
+                c.visitBoss = false;
+                c.visitStage = visit.stage;
+                c.visitKillsStart = c.kills.load(std::memory_order_relaxed);
+                c.struck.clear();
+                c.killedIds.clear();
+                c.killedUuids.clear();
+                c.settleAt = now + std::chrono::milliseconds(400);
+                c.settleDeadline = now + std::chrono::milliseconds(3500);
+                c.killRounds = 0;
+                c.emptyRounds = 0;
+                c.phase = Phase::Settle;
+                return;
+            }
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING, "AOI scan move failed");
+        }
+        NextVisit(c, runtime, s, player, now);
+        return;
+    }
     if (!c.travel.active) {
         NextVisit(c, runtime, s, player, now);
         return;
@@ -2367,6 +2515,12 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             ui->slider_float(ui->user,
                 StringView(c.text.Text("settings.aoi_scale", "AOI load scale")),
                 &settings.aoiScale, 1.f, 5.f);
+            ui->checkbox(ui->user,
+                StringView(c.text.Text("settings.aoi_scan", "AOI scan without teleport")),
+                &settings.aoiScan);
+            ui->checkbox(ui->user,
+                StringView(c.text.Text("settings.create_entities", "Create entities from the map snapshot")),
+                &settings.createEntities);
         }
         ui->slider_float(ui->user,
             StringView(c.text.Text("settings.kill_interval", "Kill pass interval (s)")),
@@ -2403,6 +2557,13 @@ CabbirdStatusV1 CABBIRD_CALL CleanupTick(void* raw, const CabbirdIl2CppApiV2* ap
             try {
                 Runtime runtime(*api, &c.cache);
                 RestoreAoiScale(c, runtime);
+                if (c.aoiMoved) {
+                    const auto player = ReadPlayer(c.player);
+                    if (PlayerValid(player))
+                        MoveAoi(c, runtime, player.position[0], player.position[1],
+                            player.position[2]);
+                    c.aoiMoved = false;
+                }
             } catch (...) {}
             if (c.hooks != nullptr && c.deathHook.handle.id != 0) {
                 static_cast<void>(c.hooks->release(c.hooks->user, c.deathHook.handle));
@@ -2563,9 +2724,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.2.2"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.3.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 

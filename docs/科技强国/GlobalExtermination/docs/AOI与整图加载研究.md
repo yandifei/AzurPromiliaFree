@@ -132,3 +132,81 @@ IsEntityCreated(System.Int32)
 - 新增「AOI 加载倍率」设置（1–5），开始应用、停止恢复，日志 `AOI range scale X -> Y` / `AOI range scale restored to X`。
 - 探针扩展：导出 `WorldAOIMgr`、`MapService/LocalMap/ServerMap`、`ExternalManager`、`CreateMonsterData` 的方法签名（开发者模式）。
 - 本文档记录全部结论，供后续实现第三级补漏 / AOI 中心扫描时直接使用。
+
+## 7. 给后端工程师的通俗解释
+
+### 7.1 GM 是什么
+
+游戏里每次造成伤害，客户端都要给这次伤害附一张「来源证明」：
+
+- 普通技能：证明 = 技能 ID + 施法者 + 目标，客户端会检查冷却、距离、目标是否合法；
+- `SkillVerifyTypeGM`：证明 = 「这是 GM 授权的伤害」，客户端跳过上述检查。
+
+它不是服务器管理员账号，只是一个**校验类型枚举**。战斗工具的杀戮光环就是伪造这张 GM 证明，把伤害交给游戏自己的结算逻辑，所以能打任意已加载的奇波。
+
+用 Python 伪代码理解：
+
+```python
+target = entity_manager.get_entity(entity_id)      # 拿到实体
+damage = DamageElement(config, source, verify=GM)  # 造一次 GM 伤害
+damage.formula = FormulaUtility.calculate(...)     # 估算伤害/段数
+target.execute(damage)                             # 走游戏自己的扣血、死亡、掉落、事件
+```
+
+死亡后游戏会调用 `EntityManager.OnEntityDead(id, server)`，我们 hook 这个函数做击杀计数。
+
+### 7.2 AOI 是什么
+
+**AOI = Area of Interest（兴趣区域）**。
+
+游戏不会把整张地图的怪物、宝箱、地形都放进内存，而是以玩家（或相机）为中心维护一个「窗口」：窗口内的对象才创建（实例化），窗口外的卸载。相当于后端的「分页/懒加载 + LRU 缓存」，只不过缓存的是 3D 对象。
+
+`WorldAOIMgr` 就是这个窗口的管理器：
+
+| 方法 | 作用 |
+| --- | --- |
+| `UpdateAOI(Vector3)` | 移动窗口中心（CameraTools 自由相机就是每帧把中心移到相机） |
+| `get/set_AOIRangeScale(float)` | 缩放窗口半径（0.2.2 的倍率滑条） |
+| `SetDefaultVisibleRange(int)` | 设置窗口可见距离 |
+| `IsAllLoadDone()` | 本窗口是否加载完成 |
+| `ForceCompleteLoadingAOI()` | 强制完成加载 |
+| `CreateEnemy(...)` / `CreateEnemyEntity(int)` | 在窗口里创建敌人实体 |
+
+所以「未加载的奇波打不了」不是伤害距离限制，而是**它根本不在 `EntityManager` 的列表里**，没有 `EntityHandle` 可以交给 `Execute`。
+
+客户端有地图的「配置表 + 服务器状态」（`MapService.GetObjectsIdByType` 像一次数据库查询，返回整图对象 id），但没有对应的「对象实例」；实例由 AOI 按窗口创建。
+
+## 8. 0.3.0 的三个最小验证（一次测试全覆盖）
+
+打开全图路线，设置区底部新增三项：
+
+### 8.1 AOI 加载倍率（滑条 1–5）
+
+- 开始循环时日志：`AOI range scale 1 -> 2`；
+- 对比 `route scene 100 ... visits=N`、击杀数和帧率；
+- 停止/卸载自动恢复：`AOI range scale restored to 1`。
+
+预期：倍率越高，单个传送点加载范围越大、传送点越少；如果日志显示倍率变了但 visits 不变，说明创建半径被服务器/AOI 质量策略钳制，下一步改用 `SetDefaultVisibleRange`。
+
+### 8.2 AOI 中心扫描（不传送）
+
+- 勾选后不再传送玩家，而是每个点调用 `UpdateAOI(point)` 移动加载窗口；
+- 日志：`AOI scan moved to x,z`，然后照常 `spot kills +N`；
+- 风险：玩家离开 AOI 可能掉地形/被服务器拉回；远处实体伤害可能被服务器拒绝；
+- 收益：如果服务器接受，传送时间完全省掉，是最大的提速。
+
+### 8.3 按地图快照创建实体（采样）
+
+- 勾选后首次扫描会执行：
+  - `MapService.GetObjectsIdByType(scene, FixedEnemies/RandomEnemies/AffixBoss)` 打印整图对象数量；
+  - 采样 3 个对象：id、是否有坐标、是否有服务器数据；
+  - 取第一个对象尝试 `WorldAOIMgr.CreateEnemeyEntity(id)`，打印 `monsters before -> after`。
+- 日志关键字：`snapshot FixedEnemies count=N`、`snapshot sample ...`、`snapshot create id=... monsters X -> Y`。
+- 如果 `before -> after` 增加，说明「按快照 + 游戏创建函数加载远处实体」可行；如果不变或报 exception，说明这个入口需要更多参数（`CreateEnemy` 的 `EnemyUnitKey` 等），再换下一个入口。
+
+## 9. 测试顺序建议
+
+1. 先只开「AOI 加载倍率 2」，跑全图路线，确认不崩、帧率可接受、visits 是否下降；
+2. 再单独开「AOI 中心扫描」，观察玩家是否掉地形、击杀数是否增长（远端伤害是否生效）；
+3. 最后开「按地图快照创建实体」，只看日志的 before/after，不要求真的杀怪；
+4. 三项日志都拿到后，再决定产品化路线（AOI 中心扫描 or 快照创建 or 只保留倍率）。
