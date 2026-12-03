@@ -1382,8 +1382,8 @@ void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene, Cl
             "planA object=" + std::to_string(id) + " worldMap=" + std::to_string(worldMapId) +
                 " map=" + std::to_string(mapId) + " expand=" + std::to_string(expandId) +
                 " spawner=" + std::to_string(spawnerId));
-        // First try the AOI brief-item route: no configID is needed because the
-        // item's m_UserData already carries WorldInstanceCreationData.
+        // Only when the table has no configID do we fall back to the AOI brief-item route.
+        if (expandId <= 0) {
         if (auto* worldClass = r.Class(kWorldClass)) {
             const Method* getAoi = r.TryMethod(worldClass, "get_AOI", "@ref", {}, true);
             Object* aoi = getAoi ? r.Invoke(getAoi) : nullptr;
@@ -1421,6 +1421,7 @@ void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene, Cl
                     }
                 }
             }
+        }
         }
         if (expandId <= 0) { Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA no config id"); return; }
         std::array<std::uint8_t, 0xB0> data{};
@@ -3530,9 +3531,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.6.2"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.6.3"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
