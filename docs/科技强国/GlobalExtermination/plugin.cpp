@@ -1349,10 +1349,15 @@ void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene) {
                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                         "planA brief item=" + std::to_string(itemId));
                     if (itemId > 0) {
+                        if (const Method* process = r.TryMethod(aoiClass,
+                                "ProcessBriefItemCreateQueue", "System.Void"))
+                            r.Invoke(process, aoi);
                         if (const Method* getItem = r.TryMethod(aoiClass, "GetAOIItem", "@ref",
                                 {"System.Int32"})) {
                             auto probe = itemId;
                             Object* item = r.Invoke(getItem, aoi, {&probe});
+                            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                                std::string("planA item=") + (item ? "yes" : "no"));
                             if (item != nullptr) {
                                 Object* userData = r.Read<Object*>(item, "m_UserData",
                                     "Azur.Gameplay.Units.World.WorldInstanceCreationData");
@@ -3369,9 +3374,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.4.8"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.4.9"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
