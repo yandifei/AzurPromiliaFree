@@ -810,6 +810,10 @@ struct Context {
     long long benchEntities{};
     bool snapshotAttempted{};
     bool planAAttempted{};
+    int planAItemId{};
+    bool planAItemPending{};
+    int planARetries{};
+    Clock::time_point planAItemAt{};
     Clock::time_point hookRetryAt{};
     bool forcedProbeDone{};
     float aoiOriginalScale{1.f};
@@ -1270,7 +1274,7 @@ void TrySnapshotCreate(Context& c, Runtime& r, const WorldView& view, int scene,
 
 // Plan A: build CreateMonsterData from an exact field dump and ask the game to
 // create the monster directly. Every offset comes from probe_CreateMonsterData.txt.
-void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene) {
+void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene, Clock::time_point now) {
     try {
         auto* mapClass = r.Api().v1.il2cpp_object_get_class(view.map);
         const Method* getIds = r.TryMethod(mapClass, "GetObjectsIdByType", "@ref",
@@ -1349,36 +1353,11 @@ void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene) {
                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                         "planA brief item=" + std::to_string(itemId));
                     if (itemId > 0) {
-                        if (const Method* process = r.TryMethod(aoiClass,
-                                "ProcessBriefItemCreateQueue", "System.Void"))
-                            r.Invoke(process, aoi);
-                        if (const Method* getItem = r.TryMethod(aoiClass, "GetAOIItem", "@ref",
-                                {"System.Int32"})) {
-                            auto probe = itemId;
-                            Object* item = r.Invoke(getItem, aoi, {&probe});
-                            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                                std::string("planA item=") + (item ? "yes" : "no"));
-                            if (item != nullptr) {
-                                Object* userData = r.Read<Object*>(item, "m_UserData",
-                                    "Azur.Gameplay.Units.World.WorldInstanceCreationData");
-                                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                                    std::string("planA userData=") + (userData ? "yes" : "no"));
-                                if (userData != nullptr) {
-                                    if (const Method* createWorld = r.TryMethod(kManager,
-                                            "CreateWorldEntity", "System.Int32",
-                                            {"Azur.Gameplay.Units.World.WorldInstanceCreationData",
-                                             "YooAsset.LoadPriority"}, true)) {
-                                        int priority = 0;
-                                        auto* created = r.Invoke(createWorld, nullptr,
-                                            {&userData, &priority});
-                                        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                                            "planA CreateWorldEntity result=" +
-                                                std::to_string(created
-                                                    ? r.Value<std::int32_t>(created) : 0));
-                                    }
-                                }
-                            }
-                        }
+                        c.planAItemId = itemId;
+                        c.planAItemPending = true;
+                        c.planAItemAt = now + std::chrono::milliseconds(300);
+                        c.planARetries = 0;
+                        return;
                     }
                 }
             }
@@ -2325,8 +2304,9 @@ void TickScan(Context& c, Runtime& runtime, const Settings& s,
     }
     if ((s.planACreate != 0 || s.planATestOnly != 0) && !c.planAAttempted) {
         c.planAAttempted = true;
-        TryPlanACreate(c, runtime, view, scene);
+        TryPlanACreate(c, runtime, view, scene, now);
     }
+    if (s.planATestOnly != 0 && c.planAItemPending) return;
     if (s.planATestOnly != 0) {
         c.running.store(false, std::memory_order_release);
         c.phase = Phase::Idle;
@@ -2866,6 +2846,63 @@ void TickFieldDumps(Context& c) {
     c.dumpPending = true;
 }
 
+void TickPlanAItem(Context& c, Runtime& r, const Settings& s, Clock::time_point now) {
+    if (!c.planAItemPending || now < c.planAItemAt) return;
+    try {
+        auto* worldClass = r.Class(kWorldClass);
+        const Method* getAoi = r.TryMethod(worldClass, "get_AOI", "@ref", {}, true);
+        Object* aoi = getAoi ? r.Invoke(getAoi) : nullptr;
+        if (aoi == nullptr) {
+            c.planAItemPending = false;
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA item: AOI unavailable");
+        } else {
+            auto* aoiClass = r.Api().v1.il2cpp_object_get_class(aoi);
+            const Method* getItem = r.TryMethod(aoiClass, "GetAOIItem", "@ref",
+                {"System.Int32"});
+            auto probe = c.planAItemId;
+            Object* item = getItem ? r.Invoke(getItem, aoi, {&probe}) : nullptr;
+            if (item == nullptr && c.planARetries < 20) {
+                ++c.planARetries;
+                c.planAItemAt = now + std::chrono::milliseconds(250);
+                return;
+            }
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                std::string("planA item=") + (item ? "yes" : "no"));
+            if (item != nullptr) {
+                Object* userData = r.Read<Object*>(item, "m_UserData",
+                    "Azur.Gameplay.Units.World.WorldInstanceCreationData");
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    std::string("planA userData=") + (userData ? "yes" : "no"));
+                if (userData != nullptr) {
+                    if (const Method* createWorld = r.TryMethod(kManager, "CreateWorldEntity",
+                            "System.Int32",
+                            {"Azur.Gameplay.Units.World.WorldInstanceCreationData",
+                             "YooAsset.LoadPriority"}, true)) {
+                        int priority = 0;
+                        auto* created = r.Invoke(createWorld, nullptr, {&userData, &priority});
+                        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                            "planA CreateWorldEntity result=" +
+                                std::to_string(created ? r.Value<std::int32_t>(created) : 0));
+                    }
+                }
+            }
+            c.planAItemPending = false;
+        }
+    } catch (const std::exception& error) {
+        c.planAItemPending = false;
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            std::string("planA item exception: ") + error.what());
+    } catch (...) {
+        c.planAItemPending = false;
+    }
+    if (s.planATestOnly != 0) {
+        c.running.store(false, std::memory_order_release);
+        c.phase = Phase::Idle;
+        c.current = "planA test done";
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA test finished, loop stopped");
+    }
+}
+
 CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noexcept {
     auto& c = *static_cast<Context*>(raw);
     try {
@@ -2909,6 +2946,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         { std::scoped_lock guard(c.lock); settings = c.settings; }
         Runtime runtime(*api, &c.cache);
         const auto now = Clock::now();
+        TickPlanAItem(c, runtime, settings, now);
         if (c.running.load(std::memory_order_acquire) && !c.aoiScaleApplied && settings.aoiScale != 1.f)
             ApplyAoiScale(c, runtime, settings.aoiScale);
         if (c.running.load(std::memory_order_acquire)) TickAoiBenchmark(c, runtime, settings, now);
@@ -3031,6 +3069,9 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 c.passKilled = false;
                 c.deathCounted.clear();
                 c.planAAttempted = false;
+                c.planAItemPending = false;
+                c.planAItemId = 0;
+                c.planARetries = 0;
                 c.snapshotAttempted = false;
                 c.verifying = false;
                 c.route.clear();
@@ -3374,9 +3415,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.4.9"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.5.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
