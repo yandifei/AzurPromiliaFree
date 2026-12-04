@@ -947,7 +947,7 @@ bool InstallDeathHook(Context& c, Runtime& r) {
 void Log(Context& c, std::uint32_t level, const std::string& message) {
     if (c.core != nullptr && c.core->log != nullptr) {
         std::string_view view(message);
-        if (view.size() > 1024) view = view.substr(0, 1024);
+        if (view.size() > 256) view = view.substr(0, 256);
         c.core->log(c.core->user, level, StringView(view));
     }
 }
@@ -1478,6 +1478,28 @@ void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene, Cl
                     "System.Void", {}, true)) {
                 r.Invoke(pump, nullptr);
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA preload pump");
+            }
+            if (const Method* getComponent = r.TryMethod(kManager, "GetPreloadComponent",
+                    "@ref", {"System.Int32"}, true)) {
+                int componentArg = created;
+                Object* component = r.Invoke(getComponent, nullptr, {&componentArg});
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    std::string("planA preload component=") + (component ? "yes" : "no"));
+                if (component != nullptr) {
+                    if (const Method* task = r.TryMethod(kManager, "CreateMonsterEntityTask",
+                            "@ref",
+                            {"Lens.Gameplay.Modules.BigWorld.PreloadMonsterComponent",
+                             "System.Int32",
+                             "Lens.Gameplay.Modules.BigWorld.EntityManager.CreateMonsterData",
+                             "System.Action<Lens.Gameplay.Modules.BigWorld.EntityHandle>",
+                             "System.Action<Lens.Gameplay.Modules.BigWorld.MonsterData>"}, true)) {
+                        void* nullTaskArg = nullptr;
+                        int taskArg = created;
+                        r.Invoke(task, nullptr,
+                            {&component, &taskArg, data.data(), &nullTaskArg, &nullTaskArg});
+                        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA task started");
+                    }
+                }
             }
             c.planACreatedId = created;
             c.planAEntityPending = true;
@@ -2895,7 +2917,7 @@ void ProbeApi(Context& c, Runtime& r) {
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "PROBE end lines=" + std::to_string(lines));
 }
 
-constexpr const char* kDumpFilters[] = {"TDWorldmap"};
+constexpr const char* kDumpFilters[] = {"PreloadMonsterComponent"};
 
 void TickFieldDumps(Context& c) {
     if (c.dump == nullptr || c.dump->run == nullptr || c.dump->state == nullptr ||
@@ -3605,9 +3627,14 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.6.8"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.7.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
+
+
+
+
 
 
 
