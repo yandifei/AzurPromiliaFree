@@ -8,7 +8,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：yandifei
-- 当前版本：0.7.4
+- 当前版本：0.7.5
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -124,6 +124,7 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird\.build\windows-vs2026\RelWithDebIn
 | 0.3.5 | 修复 dump 写插件目录导致宿主无限热重载（点击开始无反应）；移除无效的 AOI 倍率 UI |
 | 0.3.6 | AOI 倍率改整数输入；AOI 扫描期间每 0.5 秒刷新中心；brief item 创建后补 ProcessBriefItemCreateQueue + IsEntityCreated 诊断 |
 | 0.3.7 | 第三级补漏改用 `MapService.GetObjectsIdByType + GetServerData + GetWorldMapCreatePos` 的整图快照；实测 AOI 中心扫描 + 倍率 3 约 5 分钟清 1103 个普通奇波 |
+
 
 
 
