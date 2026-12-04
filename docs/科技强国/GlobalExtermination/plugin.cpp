@@ -1275,6 +1275,7 @@ void TrySnapshotCreate(Context& c, Runtime& r, const WorldView& view, int scene,
 
 // Plan A: build CreateMonsterData from an exact field dump and ask the game to
 // create the monster directly. Every offset comes from probe_CreateMonsterData.txt.
+void SettleStruck(Context& c, Runtime& r, Clock::time_point now);
 void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene, Clock::time_point now) {
     try {
         auto* mapClass = r.Api().v1.il2cpp_object_get_class(view.map);
@@ -1456,6 +1457,24 @@ void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene, Cl
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "planA create result=" + std::to_string(created) + " monsters " +
                 std::to_string(before) + " -> " + std::to_string(after));
+        if (created > 0) {
+            const Method* getEntity = r.TryMethod(kManager, "GetEntity", "@ref",
+                {"System.Int32"}, true);
+            if (getEntity == nullptr)
+                getEntity = r.TryMethod(kManager, "GetEntity", "@ref",
+                    {"System.Int32"});
+            int createdArg = created;
+            Object* entity = getEntity ? r.Invoke(getEntity, nullptr, {&createdArg}) : nullptr;
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                std::string("planA entity=") + (entity ? "yes" : "no"));
+            std::vector<std::int32_t> ids{created};
+            const auto strike = c.aura.Strike(r.Api(), ids, 32);
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "planA strike error=" + (strike.error.empty() ? "none" : strike.error));
+            SettleStruck(c, r, now);
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "planA kills=" + std::to_string(c.kills.load(std::memory_order_relaxed)));
+        }
     } catch (const std::exception& error) {
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, std::string("planA exception: ") + error.what());
     } catch (...) {
@@ -3531,9 +3550,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.6.3"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.6.4"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
