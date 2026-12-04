@@ -815,6 +815,9 @@ struct Context {
     int planARetries{};
     Clock::time_point planAItemAt{};
     int planACreatedId{};
+    int planAObjectId{};
+    int planAConfig{};
+    Vector3 planAPos{};
     bool planAEntityPending{};
     int planAEntityRetries{};
     Clock::time_point planAEntityAt{};
@@ -1309,6 +1312,7 @@ void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene, Cl
         const auto items = r.Items(list);
         if (items.empty()) { Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA empty"); return; }
         auto id = r.Value<std::int32_t>(items[0]);
+        c.planAObjectId = id;
         Object* cfg = r.Invoke(getDynamic, view.map, {&id});
         if (cfg == nullptr) { Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA no config"); return; }
         auto* cfgClass = r.Api().v1.il2cpp_object_get_class(cfg);
@@ -1327,6 +1331,7 @@ void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene, Cl
             spawnerId = r.Read<std::int32_t>(cfg, field);
         if (auto* field = r.TryField(cfgClass, "pos", "UnityEngine.Vector3"))
             point = r.Read<Vector3>(cfg, field);
+        c.planAPos = point;
         // The real row lives in TDWorldmapTable; its get_expandId() is the enemy config.
         try {
             auto* tableClass = r.Class("Azur.Gameplay.Table.TDWorldmapTable");
@@ -1386,6 +1391,7 @@ void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene, Cl
                 }
             }
         }
+        c.planAConfig = expandId;
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "planA object=" + std::to_string(id) + " worldMap=" + std::to_string(worldMapId) +
                 " map=" + std::to_string(mapId) + " expand=" + std::to_string(expandId) +
@@ -2895,7 +2901,7 @@ void ProbeApi(Context& c, Runtime& r) {
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "PROBE end lines=" + std::to_string(lines));
 }
 
-constexpr const char* kDumpFilters[] = {"ELoadMode"};
+constexpr const char* kDumpFilters[] = {"FightObjType", "EnemyUnit"};
 
 void TickFieldDumps(Context& c) {
     if (c.dump == nullptr || c.dump->run == nullptr || c.dump->state == nullptr ||
@@ -3605,9 +3611,11 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.7.5"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.7.6"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
+
 
 
 
