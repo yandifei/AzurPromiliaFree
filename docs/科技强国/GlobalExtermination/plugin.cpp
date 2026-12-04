@@ -945,8 +945,11 @@ bool InstallDeathHook(Context& c, Runtime& r) {
 }
 
 void Log(Context& c, std::uint32_t level, const std::string& message) {
-    if (c.core != nullptr && c.core->log != nullptr)
-        c.core->log(c.core->user, level, StringView(message));
+    if (c.core != nullptr && c.core->log != nullptr) {
+        std::string_view view(message);
+        if (view.size() > 1024) view = view.substr(0, 1024);
+        c.core->log(c.core->user, level, StringView(view));
+    }
 }
 void ReportError(Context& c, const std::string& error) {
     if (error == c.lastError) return;
@@ -1470,6 +1473,11 @@ void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene, Cl
                 int activateArg = created;
                 r.Invoke(activate, nullptr, {&activateArg});
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA activate=" + std::to_string(created));
+            }
+            if (const Method* pump = r.TryMethod(kManager, "PreloadAndCreateEntity",
+                    "System.Void", {}, true)) {
+                r.Invoke(pump, nullptr);
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA preload pump");
             }
             c.planACreatedId = created;
             c.planAEntityPending = true;
@@ -3597,9 +3605,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.6.7"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.6.8"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
