@@ -161,3 +161,58 @@ None / NPC / Item
 - 保留方案B 作为主方案；
 - 方案A 的代码保留在 `planA` 开关下，仅用于未来版本验证或研究；
 - 开源文档里明确写出“客户端无法创建服务器实体”的边界，避免其他人重复踩坑。
+
+---
+
+## 7. 为什么不能“请求服务器按快照生成实体”
+
+你的理解方向是对的：客户端确实有整图**配置/对象快照**，但快照不是“实体实例”。
+
+### 7.1 快照里有什么
+
+`MapService.GetObjectsIdByType(scene, type)` 返回的是 **TDWorldmap 行 id**：
+
+- 它描述“这个位置应该刷什么、刷新器是谁、expandId 是多少”；
+- `GetServerData(objectId)` 返回 `ObjectServerData`：`active / complete / bornPosition / presenceAgents / objIndex`；
+- 它**没有 HP、没有 Entity、没有 AliveData**。
+
+实体是服务器 presence 出现后，由客户端 AOI 按配置实例化出来的运行时对象。
+
+### 7.2 客户端创建函数为什么失败
+
+我们调用的 `CreateMonsterEntity / PreCreateMonsterEntity / CreateEnemy` 都是**客户端本地函数**，它们要么：
+
+- 只登记预创建 id，等资源/服务器 presence 才真正生成；
+- 要么要求 `EnemyUnit.ServerPresenceState` 已经是服务器下发的 `Appear`。
+
+我们传入的快照数据没有服务器 presence 背书，所以客户端只能返回 id，不能生成 Entity。这不是“参数不对”，是缺少服务器状态。
+
+### 7.3 协议里有没有“生成实体”的请求
+
+现有的 `MapService` 方法只有同步/查询，没有“按 objectId 生成怪物”的 C→S 请求：
+
+```text
+RequestRemoteDynamicObjects(scene, callback)   // 查询动态对象列表
+QueryRemoteDynamicObjectsIdByType(...)          // 查询
+ApplyDynamicWorldObject(WorldObj)               // 服务器 -> 客户端
+SyncMapInfoOnEnterScene(WorldMap, ...)          // 进入场景同步
+GetServerData(objectId)                         // 读服务器状态
+```
+
+没有 `RequestSpawnMonster(objectId)` 这类接口。
+
+服务器生成实体的条件通常是：
+
+```text
+玩家/AOI 进入该区域 -> 服务器下发 presence -> 客户端 AOI 创建 EnemyUnit / Entity
+```
+
+所以“请求服务器按快照生成”在当前协议里没有对应入口；能做的只是让 presence 出现，也就是方案B 的 AOI 移动。
+
+### 7.4 方案A 与方案B 的真实关系
+
+- **方案A 的“加载”部分无法独立于服务器**；
+- 让服务器加载 = 移动玩家/AOI，让 presence 出现；
+- 一旦 presence 出现，剩下的就是“如何快速击杀”，这部分方案A 的批量思路仍可优化。
+
+所以方案A 并没有完全作废，只是它的“创建实体”必须退化成方案B 的 AOI 驱动；真正能独立优化的是**加载后的批量击杀**。
