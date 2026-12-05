@@ -3518,15 +3518,8 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.aoi_scan", "AOI scan without teleport")),
                 &settings.aoiScan);
-            ui->checkbox(ui->user,
-                StringView(c.text.Text("settings.plan_a", "Plan A: create monsters from map snapshot")),
-                &settings.planACreate);
-            ui->checkbox(ui->user,
-                StringView(c.text.Text("settings.plan_a_test", "Plan A test only (no travel)")),
-                &settings.planATestOnly);
-            ui->checkbox(ui->user,
-                StringView(c.text.Text("settings.instant_kill", "Instant death (experimental)")),
-                &settings.instantKill);
+            // Plan A controls removed: client-side entity creation is not viable.
+            // Instant-death experiment removed: KillAliveEntity did not produce server deaths.
         }
         ui->slider_float(ui->user,
             StringView(c.text.Text("settings.kill_interval", "Kill pass interval (s)")),
@@ -3738,9 +3731,11 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.8.3"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.8.5"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
+
 
 
 
