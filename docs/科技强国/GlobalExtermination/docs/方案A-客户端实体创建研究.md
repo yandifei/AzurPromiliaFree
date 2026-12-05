@@ -216,3 +216,50 @@ GetServerData(objectId)                         // 读服务器状态
 - 一旦 presence 出现，剩下的就是“如何快速击杀”，这部分方案A 的批量思路仍可优化。
 
 所以方案A 并没有完全作废，只是它的“创建实体”必须退化成方案B 的 AOI 驱动；真正能独立优化的是**加载后的批量击杀**。
+
+---
+
+## 8. 协议 dump：没有 C→S 生成请求
+
+用 `cabbird.unity.dump` 对类名包含 `Spawn / CreateMonster / Monster` 的类做完整 dump：
+
+```text
+dump Spawn          done classes=4 fields=14
+dump CreateMonster  done classes=0
+dump Monster        done classes=0
+```
+
+`Spawn` 只匹配到 Unity/Live2D 的 `ModelSpawner`、`CubeSpawner`、`VFXSpawner`，没有任何 `Protocal.Cs` 的生成请求消息。
+
+结论：**协议层没有“客户端请求服务器按 objectId 生成怪物”的入口。**
+
+---
+
+## 9. “伪造 AOI 进入区域”可行吗
+
+你提出的方向本质上是：
+
+```text
+不移动玩家，只让服务器以为玩家/AOI 进入了目标区域
+  -> 服务器下发 presence
+  -> 客户端 AOI 创建 EnemyUnit / Entity
+```
+
+这就是当前方案B 的 `WorldAOIMgr.UpdateAOI(pos)` 在做的事：
+
+- 它移动 AOI 流式中心，让客户端请求该区域的场景/对象；
+- 服务器 presence 是否下发，取决于该区域是否进入玩家/AOI 的服务器视野；
+- 实测 `UpdateAOI` + AOI 扫描确实能加载并击杀远处奇波，说明 presence 会被触发。
+
+但有两个硬限制：
+
+1. **无法只“伪造 presence”而不加载 3D**：presence 触发后，客户端 AOI 仍要加载对应场景/实体资源；`UpdateAOI` 本身就会移动流式加载窗口。
+2. **无法绕过服务器校验**：如果只发一个“我在某区域”的假位置包，而不真正移动玩家/AOI，服务器可能拒绝或不同步；插件 ABI 也没有直接发协议包的能力。
+
+可以尝试的优化是：
+
+- `WorldAOIMgr.SetAllDisable` / `SetCheckTypeDisable` 关闭部分 AOI 类型的可见性/渲染，只保留 entity 创建；
+- 降低画质/加载优先级，减少 3D 资源开销；
+- 但“完全不加载 3D 就拿到 presence”在当前客户端架构里做不到。
+
+所以“伪造 AOI”不是一条独立新路，它已经包含在方案B 的 AOI 扫描里；能优化的是**加载开销**，不是跳过加载。
