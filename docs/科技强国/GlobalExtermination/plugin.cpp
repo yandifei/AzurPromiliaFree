@@ -2303,6 +2303,40 @@ std::vector<Visit> BuildSnapshotSweepRoute(Context& c, Runtime& r, const WorldVi
     return route;
 }
 
+std::vector<Visit> BuildFixedBossRoute(Context& c, int scene, const Settings& s,
+                                       const CabbirdUnityPlayerSnapshotV1& player) {
+    std::vector<Visit> route;
+    for (const auto& point : c.points) {
+        if (point.scene != scene || point.kind != 'b') continue;
+        const auto category = c.bossTable.Of(point.petId);
+        if (category == Category::Protected || !Enabled(s, category)) continue;
+        bool duplicate = false;
+        for (const auto& visit : route) {
+            const double dx = visit.x - point.x, dz = visit.z - point.z;
+            if (dx * dx + dz * dz < 25.0) { duplicate = true; break; }
+        }
+        if (duplicate) continue;
+        Visit visit;
+        visit.scene = scene;
+        visit.x = point.x;
+        visit.y = point.y;
+        visit.z = point.z;
+        visit.groups = 1;
+        visit.stage = Stage::Route;
+        visit.boss = category == Category::Boss || category == Category::Weekly;
+        route.push_back(visit);
+    }
+    std::sort(route.begin(), route.end(), [&](const Visit& a, const Visit& b) {
+        const double ax = a.x - player.position[0], az = a.z - player.position[2];
+        const double bx = b.x - player.position[0], bz = b.z - player.position[2];
+        return ax * ax + az * az < bx * bx + bz * bz;
+    });
+    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+        "fixed boss route scene " + std::to_string(scene) + " visits=" +
+            std::to_string(route.size()));
+    return route;
+}
+
 void StartScene(Context& c, Runtime& runtime, const Settings& s,
                 const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now, int scene) {
     c.routeScene = scene;
@@ -2310,6 +2344,10 @@ void StartScene(Context& c, Runtime& runtime, const Settings& s,
     int groupCount{};
     if (s.routeMode == 1) {
         c.route = RouteModeRoute(c, runtime, s, player);
+        groupCount = static_cast<int>(c.route.size());
+        c.lastSource = 0;
+    } else if (s.ordinary == 0 && (s.elite != 0 || s.boss != 0 || s.weekly != 0)) {
+        c.route = BuildFixedBossRoute(c, scene, s, player);
         groupCount = static_cast<int>(c.route.size());
         c.lastSource = 0;
     } else {
@@ -3755,9 +3793,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.9.3"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.9.4"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
