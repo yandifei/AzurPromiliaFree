@@ -88,6 +88,8 @@ constexpr auto kBossAsset = "assets/data/boss_categories.json";
 enum class Category : int { Protected = -1, Ordinary = 0, Elite = 1, Boss = 2, Weekly = 3 };
 constexpr int kBossBits = (1 << static_cast<int>(Category::Elite)) |
     (1 << static_cast<int>(Category::Boss)) | (1 << static_cast<int>(Category::Weekly));
+constexpr int kEncounterBits = (1 << static_cast<int>(Category::Boss)) |
+    (1 << static_cast<int>(Category::Weekly));
 
 struct Settings {
     int ordinary{1};
@@ -1751,7 +1753,7 @@ std::vector<Visit> ClusterRoute(const std::vector<Group>& groups, int scene, dou
         visit.y = cluster.sy / cluster.count;
         visit.z = cluster.sz / cluster.count;
         visit.groups = cluster.count;
-        visit.boss = (cluster.mask & kBossBits) != 0;
+        visit.boss = (cluster.mask & kEncounterBits) != 0;
         visit.stage = cluster.count >= 2 ? Stage::Cluster : Stage::Lone;
         if (cluster.count >= 2) clustersRoute.push_back(visit);
         else loneRoute.push_back(visit);
@@ -1884,7 +1886,7 @@ std::vector<Visit> BuildVerifyRoute(Context& c, int scene, const Settings& s) {
         visit.z = group.z;
         visit.groups = 1;
         visit.stage = Stage::Verify;
-        visit.boss = (group.mask & kBossBits) != 0;
+        visit.boss = (group.mask & kEncounterBits) != 0;
         route.push_back(visit);
     }
     if (route.size() > 2000) route.resize(2000);
@@ -3753,9 +3755,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.9.2"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.9.3"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
