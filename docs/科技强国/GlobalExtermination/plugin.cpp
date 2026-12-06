@@ -96,7 +96,7 @@ struct Settings {
     int weekly{0};
     int verify{1};
     int map100{1};
-    int map101{0};
+    int map101{1};
     int routeMode{0};  // 0 = whole map, 1 = butterfly/bat route
     float clusterRadius{120.f};
     float killInterval{0.35f};
@@ -104,14 +104,14 @@ struct Settings {
     float respawnWait{610.f};
     float rescanInterval{10.f};
     float bossWait{30.f};
-    float aoiScale{1.f};
+    float aoiScale{6.f};
     int aoiScan{0};
     int createEntities{0};
     int aoiBenchmark{0};
     int planACreate{0};
     int planATestOnly{0};
     int instantKill{0};
-    int humanize{0};
+    int humanize{1};
     bool operator==(const Settings&) const = default;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings, ordinary, elite, boss, weekly, verify,
@@ -142,7 +142,7 @@ Json Schema() {
         {"respawnWait", Number(60, 900)},
         {"rescanInterval", Number(5, 120)},
         {"bossWait", Number(5, 60)},
-        {"aoiScale", Number(1, 10)},
+        {"aoiScale", Number(1, 16)},
         {"aoiScan", Toggle()},
         {"createEntities", Toggle()},
         {"aoiBenchmark", Toggle()},
@@ -167,7 +167,7 @@ bool Valid(const Settings& s) {
         s.respawnWait >= 60.f && s.respawnWait <= 900.f && std::isfinite(s.rescanInterval) &&
         s.rescanInterval >= 5.f && s.rescanInterval <= 120.f && std::isfinite(s.bossWait) &&
         s.bossWait >= 5.f && s.bossWait <= 60.f && std::isfinite(s.aoiScale) &&
-        s.aoiScale >= 1.f && s.aoiScale <= 10.f && toggle(s.aoiScan) && toggle(s.createEntities) &&
+        s.aoiScale >= 1.f && s.aoiScale <= 16.f && toggle(s.aoiScan) && toggle(s.createEntities) &&
         toggle(s.aoiBenchmark) && toggle(s.planACreate) && toggle(s.planATestOnly) &&
         toggle(s.instantKill) && toggle(s.humanize);
 }
@@ -2697,7 +2697,7 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
               const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
     if (now < c.nextKill) return;
     double interval = s.killInterval;
-    if (s.humanize != 0) interval *= 0.7 + static_cast<double>(std::random_device{}() % 60) / 100.0;
+    interval *= 0.7 + static_cast<double>(std::random_device{}() % 60) / 100.0;
     c.nextKill = now + std::chrono::milliseconds(static_cast<int>(interval * 1000.0));
     SettleStruck(c, runtime, now);
     Access access(runtime, c.bossTable);
@@ -2738,7 +2738,7 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
     }
     std::sort(targets.begin(), targets.end(),
         [](const Target& a, const Target& b) { return a.distance < b.distance; });
-    const std::size_t chunk = s.humanize != 0 ? static_cast<std::size_t>(4 + std::random_device{}() % 4) : 16;
+    const std::size_t chunk = static_cast<std::size_t>(4 + std::random_device{}() % 4);
     if (targets.size() > chunk) targets.resize(chunk);
     std::vector<std::int32_t> ids;
     ids.reserve(targets.size());
@@ -2753,7 +2753,7 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
             "instant kill " + std::to_string(killed) + "/" + std::to_string(ids.size()));
     } else {
     std::uint32_t hits = static_cast<std::uint32_t>(s.maxHits);
-    if (s.humanize != 0) {
+    {
         const std::uint32_t low = std::min<std::uint32_t>(8, hits);
         hits = low + std::random_device{}() % (hits - low + 1);
     }
@@ -3512,6 +3512,8 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 StringView(c.text.Text("settings.boss", "Kill bosses")), &settings.boss);
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.weekly", "Kill weekly bosses")), &settings.weekly);
+            ui->text(ui->user, StringView(c.text.Text(
+                "settings.unimplemented", "small boss / boss / weekly boss: not implemented yet")));
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.verify", "Verify with the live entity list")), &settings.verify);
             // cluster radius hidden in AOI mode; kept in config for non-AOI routes
@@ -3519,17 +3521,14 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 StringView(c.text.Text("settings.boss_wait", "Boss trigger wait (s)")),
                 &settings.bossWait, 5.f, 60.f);
             std::uint32_t aoiScale = static_cast<std::uint32_t>(
-                std::clamp(std::lround(settings.aoiScale), 1L, 10L));
+                std::clamp(std::lround(settings.aoiScale), 1L, 16L));
             if (ui->input_uint32(ui->user,
                     StringView(c.text.Text("settings.aoi_scale", "AOI load scale")),
-                    &aoiScale, 1, 10) != 0)
+                    &aoiScale, 1, 16) != 0)
                 settings.aoiScale = static_cast<float>(aoiScale);
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.aoi_scan", "AOI scan without teleport")),
                 &settings.aoiScan);
-            ui->checkbox(ui->user,
-                StringView(c.text.Text("settings.humanize", "Human-like jitter (experimental)")),
-                &settings.humanize);
             // Plan A controls removed: client-side entity creation is not viable.
             // Instant-death experiment removed: KillAliveEntity did not produce server deaths.
         }
@@ -3654,7 +3653,7 @@ CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** out) noex
                 if (Valid(loaded)) {
                     context->settings = loaded;
                     context->settings.aoiScale = static_cast<float>(
-                        std::clamp(std::lround(context->settings.aoiScale), 1L, 10L));
+                        std::clamp(std::lround(context->settings.aoiScale), 1L, 16L));
                 }
             } catch (...) {}
         }
@@ -3743,9 +3742,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.8.6"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.8.7"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
