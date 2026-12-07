@@ -62,8 +62,8 @@
     "settings.plan_a_test": "方案A 仅测试不传送",
     "settings.aoi_benchmark": "AOI 极限测试 自动1到10",
     "hint.boss_unimplemented": "挑战boss暂未实现，已停止，避免误杀同名普通怪",
-    "settings.elite": "灭杀首领（小boss）",
-    "settings.boss": "灭杀首领（大boss）",
+    "settings.elite": "灭杀小首领",
+    "settings.boss": "灭杀首领",
     "settings.weekly": "灭杀每周首领",
     "settings.unimplemented": "首领：到达刷新点后先触发交互，再击杀"
   }
