@@ -404,3 +404,63 @@ PlayerInteractStatus:
 7. 观察 5/5 是否变化。
 
 在 3 解决之前，不改击杀逻辑，避免再次“杀同名普通怪”。
+
+---
+
+## 11. 0.10.1：点触发交互实现
+
+### 11.1 为什么用 FillAllActiveWorldInteracts
+
+`WorldInteractManager.m_AllWorldInteracts` 是泛型字典，native 枚举麻烦；但管理器有：
+
+```text
+FillAllActiveWorldInteracts(List<WorldInteractObject>)
+```
+
+这是 private，但可以通过方法名直接调用。
+
+我们从 `m_PendingReleaseInteracts` 字段拿到 `List<WorldInteractObject>` 的类型，用 `Runtime::New` 创建一个空 List，调用 fill，然后 `Items(list)` 遍历。
+
+### 11.2 触发流程
+
+```text
+到 b 点 settle
+  -> AzurWorld.get_InteractMgr()
+  -> FillAllActiveWorldInteracts(list)
+  -> 遍历 WorldInteractObject
+  -> 读 WorldInteractData.hostPosition
+  -> 找距离 b 点最近的对象（<=20m）
+  -> GetAction() 类名包含 Boss/Interact
+  -> get_CanTrigger()
+  -> TriggerInteract(PlayerInteractStatus.Default)
+```
+
+日志：
+
+```text
+boss point interact count=N
+boss point interact nearest=...
+boss point interact action=EnterBossFieldAction
+boss point interact triggered
+```
+
+### 11.3 下一轮测试
+
+只勾：
+
+- 新芽山谷
+- 灭杀小boss
+- Boss interact (experimental)
+
+看是否出现：
+
+```text
+boss point interact count=...
+boss point interact nearest=...
+boss point interact action=...
+boss point interact triggered
+```
+
+如果 `fill missing` 或 `count=0`，说明 Active interact 列表为空，需要改为 `m_AllWorldInteracts` 或先 `TryAddWorldInteractComponent`。
+
+如果 `action` 不是 Boss 类，需要 dump 实际 action 类名再判断。

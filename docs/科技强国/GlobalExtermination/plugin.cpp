@@ -850,6 +850,7 @@ struct Context {
     Clock::time_point hookRetryAt{};
     bool forcedProbeDone{};
     bool tableProbed{};
+    bool interactTried{};
     float aoiOriginalScale{1.f};
 
     std::mutex lock;
@@ -2101,6 +2102,7 @@ void RefreshRuntimePets(Context& c, Runtime& runtime) {
 
 bool StartCurrent(Context& c, const Settings& s, const CabbirdUnityPlayerSnapshotV1& player,
                   Clock::time_point now) {
+    c.interactTried = false;
     if (s.planATestOnly != 0) return false;
     while (c.cursor < c.route.size()) {
         if (s.aoiScan != 0 && !c.route[c.cursor].boss) {
@@ -2163,6 +2165,7 @@ void RouteExhausted(Context& c, Runtime& runtime, const Settings& s,
 void NextVisit(Context& c, Runtime& runtime, const Settings& s,
                const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
     c.travel.active = false;
+    c.interactTried = false;
     c.aoiTargetValid = false;
     ReleaseHold(c);
     SettleStruck(c, runtime, now);
@@ -2645,9 +2648,92 @@ bool TryBossInteract(Context& c, Runtime& r, int entityId) {
     return false;
 }
 
+void TryBossPointInteract(Context& c, Runtime& r, double x, double z) {
+    try {
+        const Method* getMgr = r.TryMethod(kWorldClass, "get_InteractMgr", "@ref", {}, true);
+        Object* mgr = getMgr ? r.Invoke(getMgr) : nullptr;
+        if (mgr == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "boss point interact: manager null");
+            return;
+        }
+        const auto& v = r.Api().v1;
+        auto* mgrClass = v.il2cpp_object_get_class(mgr);
+        auto* field = v.il2cpp_class_get_field_from_name(mgrClass, "m_PendingReleaseInteracts");
+        if (field == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "boss point interact: list field missing");
+            return;
+        }
+        auto* listClass = r.Api().il2cpp_class_from_type(v.il2cpp_field_get_type(field));
+        if (listClass == nullptr) return;
+        Object* list = r.New(listClass);
+        const Method* fill = r.TryMethod(mgrClass, "FillAllActiveWorldInteracts", "System.Void",
+            {"System.Collections.Generic.List<Azur.Gameplay.World.WorldInteract.WorldInteractObject>"});
+        if (fill == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "boss point interact: fill missing");
+            return;
+        }
+        r.Invoke(fill, mgr, {&list});
+        const auto items = r.Items(list);
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "boss point interact count=" + std::to_string(items.size()));
+        double best = std::numeric_limits<double>::max();
+        Object* bestObject = nullptr;
+        for (auto* item : items) {
+            const Method* getData = r.TryMethod(v.il2cpp_object_get_class(item), "GetData",
+                "@ref", {});
+            Object* data = getData ? r.Invoke(getData, item) : nullptr;
+            if (data == nullptr) continue;
+            const auto point = r.Read<Vector3>(data, "hostPosition", "UnityEngine.Vector3");
+            const double dx = point.x - x, dz = point.z - z;
+            const double distance = std::sqrt(dx * dx + dz * dz);
+            if (distance < best) {
+                best = distance;
+                bestObject = item;
+            }
+        }
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "boss point interact nearest=" + std::to_string(best));
+        if (bestObject == nullptr || best > 20.0) return;
+        auto* objectClass = v.il2cpp_object_get_class(bestObject);
+        const Method* getAction = r.TryMethod(objectClass, "GetAction", "@ref", {});
+        Object* action = getAction ? r.Invoke(getAction, bestObject) : nullptr;
+        std::string actionName = "none";
+        if (action != nullptr) {
+            auto* actionClass = v.il2cpp_object_get_class(action);
+            if (const char* name = r.Api().il2cpp_class_get_name(actionClass)) actionName = name;
+        }
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "boss point interact action=" + actionName);
+        if (actionName.find("Boss") == std::string::npos &&
+            actionName.find("Interact") == std::string::npos)
+            return;
+        const Method* can = r.TryMethod(objectClass, "get_CanTrigger", "System.Boolean", {});
+        if (can != nullptr) {
+            auto* boxed = r.Invoke(can, bestObject);
+            if (!boxed || !r.Value<bool>(boxed)) {
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "boss point interact can=false");
+                return;
+            }
+        }
+        const Method* trigger = r.TryMethod(objectClass, "TriggerInteract", "System.Void",
+            {"Azur.Gameplay.World.WorldInteract.PlayerInteractStatus"});
+        if (trigger == nullptr) return;
+        int status = r.Enum("Azur.Gameplay.World.WorldInteract.PlayerInteractStatus", "Default");
+        r.Invoke(trigger, bestObject, {&status});
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "boss point interact triggered");
+    } catch (const std::exception& error) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            std::string("boss point interact exception: ") + error.what());
+    } catch (...) {}
+}
+
 void TickSettle(Context& c, Runtime& runtime, const Settings& s,
                 const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
     if (now < c.settleAt) return;
+    if (s.bossInteract != 0 && !c.interactTried && !c.route.empty() &&
+        c.route[c.cursor].stage == Stage::Route) {
+        c.interactTried = true;
+        TryBossPointInteract(c, runtime, c.route[c.cursor].x, c.route[c.cursor].z);
+    }
     if (c.aoiTargetValid && now >= c.aoiRefreshAt) {
         MoveAoi(c, runtime, c.aoiTarget.x, c.aoiTarget.y, c.aoiTarget.z);
         c.aoiRefreshAt = now + std::chrono::milliseconds(500);
@@ -3857,9 +3943,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.10.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.10.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
