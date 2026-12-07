@@ -188,3 +188,70 @@ Protocal.Cs.BossRefreshInfo:
 5. 在挑战内击杀 boss。
 
 当前插件只做了“走到 b 点 + AOI 加载”，没有触发 `WorldInteractObject`，所以挑战次数不变、挑战boss 不出现。
+
+---
+
+## 8. 找到的交互触发链（0.10.0）
+
+### 8.1 管理器与入口
+
+```text
+AzurWorld.get_InteractMgr() -> WorldInteractManager
+WorldInteractManager.GetInteractSidWithConfigId(EntityHandle, configId) -> int
+WorldInteractManager.TryTriggerButtonClick(int interactSid) -> bool
+WorldInteractManager.TryTrackInteraction(int interactSid)
+WorldInteractObject.TriggerInteract(PlayerInteractStatus)
+```
+
+`WorldInteractManager` 由 `AzurWorld.get_InteractMgr()` 静态获取，不需要手动找场景对象。
+
+### 8.2 0.10.0 实验
+
+新增「Boss interact (experimental)」开关：
+
+```text
+Boss 点位加载到目标后：
+  GetEntity(entityId) -> EntityHandle
+  读 data.config.id -> configId
+  GetInteractSidWithConfigId(handle, configId) -> sid
+  TryTriggerButtonClick(sid)
+```
+
+日志：
+
+```text
+boss interact entity=... config=... sid=...
+boss interact click=true/false
+```
+
+### 8.3 7 个 boss 与 elite 的入口差异
+
+分类仍是：
+
+```text
+boss:   巨刺凶鸟、角斗蜥、铁鬃霸主、森彩灵蝶、怯影之翼、炎鬃霸主、雷冠牦
+elite:  其他首领（菜鸡、菇噜噜、雷雷云……）
+weekly: 阿玛尔蒂亚、柯瑞夏
+```
+
+它们都走 `WorldInteractManager`，但：
+- boss 可能是大世界/每日挑战入口；
+- elite 可能是地图挑战点；
+- 需要看 `sid` 和 `TryTriggerButtonClick` 的真实返回。
+
+### 8.4 下一轮测试
+
+只勾：
+
+- 新芽山谷
+- 灭杀小boss
+- Boss interact (experimental)
+
+看：
+
+```text
+boss interact entity=... config=... sid=...
+boss interact click=...
+```
+
+如果 `sid>0` 且 `click=true`，再观察 5/5 是否变化、挑战是否进入。
