@@ -1,0 +1,280 @@
+# BossKibo 调研：Boss 交互触发与星结卡捕捉
+
+> 作者：yandifei
+> 日期：2026-12-13
+> 调研对象：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\BossKibo`（作者 Sakuya，AGPL-3.0）
+> 参考：`RouteCapture`（同作者）、Cabbird 官方 API 文档
+> 说明：BossKibo/RouteCapture 只提供 `plugin.dll`，没有源码；以下是从 DLL 字符串、IL2CPP dump 和现有插件代码中还原的调用链。
+
+---
+
+## 1. 结论先行
+
+1. **Boss 交互触发不需要自己造**。BossKibo 使用：
+   ```text
+   AzurWorld.get_InteractMgr()
+   WorldInteractManager.GetAllWorldInteracts(List<WorldInteractObject>&)
+   ```
+   拿到世界交互对象列表后，按 `WorldInteractData.hostPosition` 找 Boss 点附近的对象，再调 `WorldInteractObject.TriggerInteract`。
+
+2. **我们的 0.10.2 已改成同样的入口**：`GetAllWorldInteracts(List<WorldInteractObject>&)`，不再用私有 `FillAllActiveWorldInteracts`。
+
+3. **星结卡捕捉**是完整的“选卡 → 发卡 → 服务器返回 catchKey → 发捕捉 → 播放结束”协议链，BossKibo 和 RouteCapture 都实现了；我们目前只做击杀，没有接捕捉。
+
+---
+
+## 2. Boss 交互触发链路（BossKibo）
+
+### 2.1 管理器
+
+```text
+AzurWorld.get_InteractMgr() -> WorldInteractManager
+```
+
+### 2.2 拿交互对象列表
+
+DLL 字符串中明确出现：
+
+```text
+System.Collections.Generic.List<Azur.Gameplay.World.WorldInteract.WorldInteractObject>&
+GetAllWorldInteracts
+```
+
+IL2CPP dump 确认签名：
+
+```text
+WorldInteractManager.GetAllWorldInteracts(List<WorldInteractObject>&) -> Void
+```
+
+参数是 **List 的引用**，调用时传一个已创建的 `List<WorldInteractObject>` 对象指针。
+
+### 2.3 交互对象
+
+```text
+WorldInteractObject:
+  GetData() -> WorldInteractData
+  GetAction() -> WorldInteractActionBase
+  GetHost() -> WorldInteractHost
+  get_CanTrigger() -> bool
+  TriggerInteract(PlayerInteractStatus)
+  AbortInteract()
+```
+
+```text
+WorldInteractData:
+  sId
+  Config (TDWorldInteract)
+  hostPosition  // Vector3
+  hostForward
+  allowBattleInteract
+  ...
+```
+
+```text
+WorldInteractActionBase
+  └─ HitCollectionAction
+  └─ EnterBossFieldAction（Boss 入口）
+```
+
+### 2.4 BossKibo 的触发方式
+
+从字符串和 dump 推断：
+
+```text
+GetAllWorldInteracts(list)
+  -> 遍历 WorldInteractObject
+  -> 读 Data.hostPosition，找 Boss 刷新点附近的对象
+  -> 判断 Action 是否为 Boss/交互类
+  -> TriggerInteract(PlayerInteractStatus.Default)
+```
+
+BossKibo 还额外处理：
+
+- `Boss is not catchable; weakening`：先削弱再捕捉；
+- `boss.linger`：Boss 有多管血时停留等待下一管；
+- `boss.stall`：HP 不下降就放弃；
+- `boss.daily`：地图每日 Boss。
+
+这些是“进入战斗后”的逻辑，触发入口仍然是 `WorldInteractObject.TriggerInteract`。
+
+---
+
+## 3. Boss 分类与挑战次数
+
+```text
+boss:   巨刺凶鸟、角斗蜥、铁鬃霸主、森彩灵蝶、怯影之翼、炎鬃霸主、雷冠牦
+elite:  其他首领（菜鸡、菇噜噜、雷雷云……）
+weekly: 阿玛尔蒂亚、柯瑞夏
+```
+
+服务器次数：
+
+```text
+Protocal.Cs.BossRefreshInfo:
+  bossId / refreshCount / lastRefreshTime
+
+MapBossRefreshInfo:
+  GetRefreshCount(scene, bossId)
+  TryGetRefreshCount(scene, bossId, out count)
+  IsRefreshCountExhausted(scene, bossId)
+```
+
+地图 5/5 是 `refreshCount`，只有服务器开始/完成挑战才会变。
+
+---
+
+## 4. 星结卡捕捉流程（BossKibo + RouteCapture）
+
+### 4.1 相关类
+
+```text
+Lens.Gameplay.Modules.BigWorld.PetCatchManager
+  get_PetCatchManagerMgr
+  CanMonsterBeCatch(...)
+  GetCurrentCatchBallId()
+
+Lens.Gameplay.UI.PetStore
+  get_m_PetStore
+  GetOwnPetDic() -> Dictionary<ulong, PetData>
+
+Azur.Gameplay.PlayerModule.PetManager
+  get_petMgr
+  getPetList()
+
+Azur.Gameplay.Table.TDPet / TDPetTable
+  petId / petrare
+```
+
+### 4.2 捕捉协议
+
+```text
+Protocal.Cs.CSCatchPetCard
+Protocal.Cs.SCCatchPetCard
+Protocal.Cs.CSCatchPet
+Protocal.Cs.SCCatchPet
+Protocal.Cs.CSCatchPetPlayOver
+```
+
+流程：
+
+```text
+1. 目标可捕捉（CanMonsterBeCatch / catchable）
+2. 选择卡（GetCurrentCatchBallId / 卡 ID）
+3. 发 CSCatchPetCard
+4. 收 SCCatchPetCard，拿到 catchKey
+5. 发 CSCatchPet（带 catchKey）
+6. 收 SCCatchPet
+7. 发 CSCatchPetPlayOver，播放结束
+```
+
+BossKibo 字符串中的错误：
+
+```text
+card_rejected
+Capture-card response type mismatch
+Capture-card response has no credentials
+```
+
+说明 `catchKey` 必须从 `SCCatchPetCard` 原样带回，类型/凭据不匹配会被拒绝。
+
+### 4.3 卡片
+
+```text
+1000001 Ordinary
+1000002 Curious
+1000003 Precious
+1000004 Shining
+1000005 Gilded
+1000006 Superb
+1000007 Exquisite
+1000008 Outstanding
+1000009 Card 1000009
+1000091 Prismatic
+```
+
+BossKibo 逻辑：
+
+- 按目标选择卡；
+- 卡用完提示 `No allowed capture card`；
+- 普通闪光先用 prismatic（实验性）；
+- 月卡奖励页 `pageMonthCardDailyReward` 可跳过。
+
+### 4.4 制作卡
+
+RouteCapture/BossKibo 字符串：
+
+```text
+req_CSProtoSimpleProductStart
+Protocal.Cs.laborInfo
+ore.starglow
+```
+
+流程：
+
+```text
+检查卡数量 -> 低于阈值 -> 检查配方/材料
+  -> req_CSProtoSimpleProductStart
+  -> 服务器开始制作
+```
+
+失败提示：
+
+```text
+This card cannot be quick-produced
+The recipe of this card is locked
+Not enough materials for cards
+```
+
+### 4.5 星界/星结识别
+
+```text
+special.astral
+special.shiny_astral
+petrare
+```
+
+BossKibo 会区分：
+
+- 普通
+- Shiny（闪光）
+- Astral（星界）
+- Shiny Astral
+- Colorful / 异色
+
+捕捉时优先保留特殊，普通可击杀/放生。
+
+---
+
+## 5. 可抄/可借鉴的代码结构
+
+| 模块 | BossKibo 做法 | 我们可复用 |
+| --- | --- | --- |
+| Boss 交互 | `GetAllWorldInteracts` + hostPosition + TriggerInteract | **直接复用** |
+| Boss 血量/多管血 | `boss.linger` 等待下一管 | 后续 |
+| 捕捉卡协议 | CSCatchPetCard → catchKey → CSCatchPet | 需要新增 |
+| 卡选择 | 卡 ID 表 + 自动选择 | 需要新增 |
+| 卡制作 | SimpleProductStart + 材料检查 | 可选 |
+| 特殊识别 | petrare / special type | 已有部分 |
+| 放生/仓库 | PetStore / PetManager | 可选 |
+
+---
+
+## 6. 我们的下一步
+
+1. 用 `GetAllWorldInteracts` 完成 Boss 点交互触发（0.10.2 代码已切换）；
+2. 测试 `TriggerInteract` 是否能扣 5/5；
+3. 如果成功，接捕捉协议：
+   - `CanMonsterBeCatch`
+   - `CSCatchPetCard` / `SCCatchPetCard` catchKey
+   - `CSCatchPet` / `SCCatchPet`
+   - `CSCatchPetPlayOver`
+4. 星界/闪光识别、卡选择、卡制作可参考 BossKibo/RouteCapture 的字符串流程逐步实现。
+
+---
+
+## 7. 参考
+
+- BossKibo manifest：AGPL-3.0-only，作者 Sakuya，描述“Boss patrol… captures shiny/color variant/astral bosses”。
+- RouteCapture manifest：同作者，捕捉/击杀路线。
+- DLL 字符串（已提取到 `docs/IL2CPP导出` 之外的调研笔记）。
+- IL2CPP dump：`WorldInteractManager`、`WorldInteractObject`、`WorldInteractData`、`PetCatchManager` 等。
