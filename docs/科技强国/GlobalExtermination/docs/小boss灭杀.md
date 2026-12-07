@@ -255,3 +255,66 @@ boss interact click=...
 ```
 
 如果 `sid>0` 且 `click=true`，再观察 5/5 是否变化、挑战是否进入。
+
+---
+
+## 9. 0.10.0 实测：交互代码没有执行
+
+### 9.1 日志
+
+```text
+19:51:04 fixed boss route scene 100 visits=10
+19:51:09 settle timeout entities=6 targets=0 nearby=500932/t14/c0 500932/t14/c0
+19:51:15 spot kills +1
+19:51:21 spot kills +6
+19:51:33 spot kills +1
+19:51:48 spot kills +1
+19:51:53 地图 新芽山谷 已清空 累计击杀 9
+```
+
+没有出现任何：
+
+```text
+boss interact entity=... config=... sid=...
+```
+
+说明 `TryBossInteract` 根本没被调用。
+
+### 9.2 原因
+
+交互代码写在：
+
+```cpp
+if (targets > 0) {
+    if (s.bossInteract) TryBossInteract(...);
+    phase = Kill;
+}
+```
+
+但 b 点加载到的都是 `c0` 普通怪，`targets=0`，所以：
+
+- 不会进入交互分支；
+- 不会调用 `TryBossInteract`；
+- 只会继续用普通过滤逻辑，偶尔杀几个 c0；
+- 9 个击杀都是开放世界普通怪，不是挑战boss。
+
+### 9.3 结论
+
+0.10.0 的交互“写了但没跑到”，不是 sid 错，而是入口位置错：
+
+```text
+交互必须在到达 b 点时触发
+不能等 targets>0
+因为挑战boss 本身不在开放世界实体列表里
+```
+
+### 9.4 下一步
+
+改为“点触发”：
+
+1. 到达 b 点后，直接从 `WorldInteractManager.m_AllWorldInteracts` 里找距离最近的世界交互对象；
+2. 读 `WorldInteractObject.GetAction()`，判断是否 `EnterBossFieldAction`；
+3. 调 `TriggerInteract(PlayerInteractStatus)`；
+4. 再等待服务器扣次数/进入挑战。
+
+不再依赖 `GetAllMonsters` 里是否存在小boss。
