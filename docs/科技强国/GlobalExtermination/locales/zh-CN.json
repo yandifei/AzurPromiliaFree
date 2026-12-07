@@ -64,6 +64,7 @@
     "settings.plan_a": "方案A 快照直接创建奇波",
     "settings.plan_a_test": "方案A 仅测试不传送",
     "settings.aoi_benchmark": "AOI 极限测试 自动1到10",
-    "settings.unimplemented": "boss / 每周boss 暂未实现"
+    "settings.unimplemented": "boss / 每周boss 暂未实现",
+    "hint.boss_unimplemented": "挑战boss暂未实现，已停止，避免误杀同名普通怪"
   }
 }
