@@ -848,6 +848,7 @@ struct Context {
     Clock::time_point hookRetryAt{};
     bool forcedProbeDone{};
     bool tableProbed{};
+    bool interactTried{};
     float aoiOriginalScale{1.f};
 
     std::mutex lock;
@@ -2100,6 +2101,7 @@ void RefreshRuntimePets(Context& c, Runtime& runtime) {
 bool StartCurrent(Context& c, const Settings& s, const CabbirdUnityPlayerSnapshotV1& player,
                   Clock::time_point now) {
     if (s.planATestOnly != 0) return false;
+    c.interactTried = false;
     while (c.cursor < c.route.size()) {
         if (s.aoiScan != 0 && !c.route[c.cursor].boss) {
             c.aoiPending = true;
@@ -2161,6 +2163,7 @@ void RouteExhausted(Context& c, Runtime& runtime, const Settings& s,
 void NextVisit(Context& c, Runtime& runtime, const Settings& s,
                const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
     c.travel.active = false;
+    c.interactTried = false;
     c.aoiTargetValid = false;
     ReleaseHold(c);
     SettleStruck(c, runtime, now);
@@ -2205,6 +2208,7 @@ void FinishScene(Context& c, const Settings& s, Clock::time_point now) {
         Format(c, "log.scene_done", "Map {0} cleared, {1} kills so far",
             {sceneName, std::to_string(c.kills.load(std::memory_order_relaxed))}));
     c.travel.active = false;
+    c.interactTried = false;
     ReleaseHold(c);
     for (const int scene : SelectedScenes(s)) {
         const int other = SceneIndex(scene);
@@ -2303,22 +2307,108 @@ std::vector<Visit> BuildSnapshotSweepRoute(Context& c, Runtime& r, const WorldVi
     return route;
 }
 
+std::vector<Visit> BuildBossRoute(Context& c, int scene, const Settings& s,
+                                  const CabbirdUnityPlayerSnapshotV1& player) {
+    std::vector<Visit> route;
+    for (const auto& point : c.points) {
+        if (point.scene != scene || point.kind != 'b') continue;
+        const auto category = c.bossTable.Of(point.petId);
+        if (category == Category::Protected || !Enabled(s, category)) continue;
+        bool duplicate = false;
+        for (const auto& visit : route) {
+            const double dx = visit.x - point.x, dz = visit.z - point.z;
+            if (dx * dx + dz * dz < 25.0) { duplicate = true; break; }
+        }
+        if (duplicate) continue;
+        Visit visit;
+        visit.scene = scene;
+        visit.x = point.x;
+        visit.y = point.y;
+        visit.z = point.z;
+        visit.groups = 1;
+        visit.stage = Stage::Route;
+        visit.boss = true;
+        route.push_back(visit);
+    }
+    std::sort(route.begin(), route.end(), [&](const Visit& a, const Visit& b) {
+        const double ax = a.x - player.position[0], az = a.z - player.position[2];
+        const double bx = b.x - player.position[0], bz = b.z - player.position[2];
+        return ax * ax + az * az < bx * bx + bz * bz;
+    });
+    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+        "boss route scene " + std::to_string(scene) + " visits=" +
+            std::to_string(route.size()));
+    return route;
+}
+
+void TryBossInteractAt(Context& c, Runtime& r, double x, double z) {
+    try {
+        const Method* getMgr = r.TryMethod(kWorldClass, "get_InteractMgr", "@ref", {}, true);
+        Object* mgr = getMgr ? r.Invoke(getMgr) : nullptr;
+        if (mgr == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "boss interact: manager null");
+            return;
+        }
+        const auto& v = r.Api().v1;
+        auto* mgrClass = v.il2cpp_object_get_class(mgr);
+        auto* field = v.il2cpp_class_get_field_from_name(mgrClass, "m_PendingReleaseInteracts");
+        if (field == nullptr) return;
+        auto* listClass = r.Api().il2cpp_class_from_type(v.il2cpp_field_get_type(field));
+        Object* list = r.New(listClass);
+        const Method* all = r.TryMethod(mgrClass, "GetAllWorldInteracts", "System.Void",
+            {"System.Collections.Generic.List<Azur.Gameplay.World.WorldInteract.WorldInteractObject>&"});
+        if (all == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "boss interact: GetAllWorldInteracts missing");
+            return;
+        }
+        r.Invoke(all, mgr, {&list});
+        Object* best = nullptr;
+        double bestDistance = 1e9;
+        for (auto* item : r.Items(list)) {
+            const Method* getData = r.TryMethod(v.il2cpp_object_get_class(item), "GetData", "@ref", {});
+            Object* data = getData ? r.Invoke(getData, item) : nullptr;
+            if (data == nullptr) continue;
+            const auto point = r.Read<Vector3>(data, "hostPosition", "UnityEngine.Vector3");
+            const double dx = point.x - x, dz = point.z - z;
+            const double distance = std::sqrt(dx * dx + dz * dz);
+            if (distance < bestDistance) { bestDistance = distance; best = item; }
+        }
+        if (best == nullptr || bestDistance > 20.0) return;
+        auto* objectClass = v.il2cpp_object_get_class(best);
+        const Method* getAction = r.TryMethod(objectClass, "GetAction", "@ref", {});
+        Object* action = getAction ? r.Invoke(getAction, best) : nullptr;
+        std::string actionName = "none";
+        if (action != nullptr) {
+            if (const char* name = r.Api().il2cpp_class_get_name(v.il2cpp_object_get_class(action)))
+                actionName = name;
+        }
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "boss interact nearest=" + std::to_string(bestDistance) + " action=" + actionName);
+        if (actionName.find("HitCollection") == std::string::npos &&
+            actionName.find("Boss") == std::string::npos)
+            return;
+        const Method* trigger = r.TryMethod(objectClass, "TriggerInteract", "System.Void",
+            {"Azur.Gameplay.World.WorldInteract.PlayerInteractStatus"});
+        if (trigger == nullptr) return;
+        int status = r.Enum("Azur.Gameplay.World.WorldInteract.PlayerInteractStatus", "Default");
+        r.Invoke(trigger, best, {&status});
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "boss interact triggered");
+    } catch (const std::exception& error) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            std::string("boss interact exception: ") + error.what());
+    } catch (...) {}
+}
+
 void StartScene(Context& c, Runtime& runtime, const Settings& s,
                 const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now, int scene) {
     c.routeScene = scene;
     c.verifying = false;
     int groupCount{};
     if (s.routeMode == 0 && s.ordinary == 0 && (s.elite != 0 || s.boss != 0 || s.weekly != 0)) {
-        const auto hint = c.text.Text("hint.boss_unimplemented",
-            "Challenge bosses are not implemented yet");
-        c.current = hint;
-        ReportError(c, hint);
-        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, hint);
-        c.running.store(false, std::memory_order_release);
-        c.phase = Phase::Idle;
-        return;
-    }
-    if (s.routeMode == 1) {
+        c.route = BuildBossRoute(c, scene, s, player);
+        groupCount = static_cast<int>(c.route.size());
+        c.lastSource = 0;
+    } else if (s.routeMode == 1) {
         c.route = RouteModeRoute(c, runtime, s, player);
         groupCount = static_cast<int>(c.route.size());
         c.lastSource = 0;
@@ -2566,6 +2656,11 @@ std::string NearbySummary(Context& c, Runtime& runtime, const CabbirdUnityPlayer
 void TickSettle(Context& c, Runtime& runtime, const Settings& s,
                 const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
     if (now < c.settleAt) return;
+    if (!c.interactTried && s.ordinary == 0 && !c.route.empty() &&
+        c.route[c.cursor].stage == Stage::Route) {
+        c.interactTried = true;
+        TryBossInteractAt(c, runtime, c.route[c.cursor].x, c.route[c.cursor].z);
+    }
     if (c.aoiTargetValid && now >= c.aoiRefreshAt) {
         MoveAoi(c, runtime, c.aoiTarget.x, c.aoiTarget.y, c.aoiTarget.z);
         c.aoiRefreshAt = now + std::chrono::milliseconds(500);
@@ -2963,7 +3058,7 @@ void ProbeApi(Context& c, Runtime& r) {
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "PROBE end lines=" + std::to_string(lines));
 }
 
-constexpr const char* kDumpFilters[] = {"AzurWorld"};
+constexpr const char* kDumpFilters[] = {"HitCollectionAction"};
 
 void TickFieldDumps(Context& c) {
     if (c.dump == nullptr || c.dump->run == nullptr || c.dump->state == nullptr ||
@@ -3765,11 +3860,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.11.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.12.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
-
 
 
 
