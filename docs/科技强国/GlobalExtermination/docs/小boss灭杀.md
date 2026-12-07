@@ -127,3 +127,64 @@ EnemyUnit.GetKiboBossCreateData()
 4. 如果找到入口，再实现“走到入口 → 交互 → 进入挑战 → 击杀”。
 
 在找到入口之前，继续在开放世界 b 点找同名怪不会改变 5/5。
+
+---
+
+## 7. 更正：目标是「挑战boss」，不是开放世界同名怪
+
+用户确认：真正要打的是**挑战boss**，地图上的 5/5 就是挑战次数。
+
+### 7.1 7 个点名的 boss 和其他挑战boss
+
+目前观察：
+
+- 7 个点名 boss（巨刺凶鸟、角斗蜥、铁鬃霸主、森彩灵蝶、怯影之翼、炎鬃霸主、雷冠牦）属于 `boss` 分类；
+- 其他首领属于 `elite`（小boss）；
+- 两类都可能有挑战入口，但入口/场景可能不同：7 个 boss 更像大世界/每日boss，其他小boss 更像地图挑战点。
+
+这一点需要用 `EnterBossFieldAction` / `BossRefreshInfo.bossId` 进一步确认，不能只靠静态表。
+
+### 7.2 已 dump 的交互接口
+
+```text
+WorldInteractObject:
+  get_CanTrigger()
+  get_HasInteractionAction()
+  GetAction()
+  TriggerInteract(PlayerInteractStatus)
+  AbortInteract()
+  RefreshInteract()
+
+EnterBossFieldAction : WorldInteractActionBase
+  InitAction(WorldInteractObject)
+  CanTrigger(bool, WorldInteractData)
+  OnTriggerInteract(InteractReason)
+```
+
+说明挑战入口是一个 **世界交互对象**，不是直接调用 `StartBossChallenge()`。
+
+### 7.3 服务器次数
+
+```text
+MapBossRefreshInfo:
+  HasRefreshData(scene, bossId)
+  GetRefreshCount(scene, bossId)
+  TryGetRefreshCount(scene, bossId, out count)
+  ShouldApplyRefreshLimit(enemyPackId)
+  IsRefreshCountExhausted(scene, bossId)
+
+Protocal.Cs.BossRefreshInfo:
+  bossId / refreshCount / lastRefreshTime
+```
+
+地图 5/5 就是 `GetRefreshCount` 的结果，只有服务器开始/完成挑战才会变。
+
+### 7.4 下一步
+
+1. 找到 boss 刷新点附近的 `WorldInteractObject`；
+2. 读取 `GetAction()` 是否为 `EnterBossFieldAction`；
+3. 调 `TriggerInteract(PlayerInteractStatus)`；
+4. 等服务器扣次数并进入挑战；
+5. 在挑战内击杀 boss。
+
+当前插件只做了“走到 b 点 + AOI 加载”，没有触发 `WorldInteractObject`，所以挑战次数不变、挑战boss 不出现。
