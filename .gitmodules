@@ -4,3 +4,6 @@
 [submodule "AzurLua-TrialParty"]
 	path = docs/游戏模组/AzurLua-TrialParty
 	url = https://github.com/horizon8964/AzurLua-TrialParty.git
+[submodule "Cabbird"]
+	path = docs/科技强国/Cabbird
+	url = https://github.com/CabbirdAP/Cabbird.git
