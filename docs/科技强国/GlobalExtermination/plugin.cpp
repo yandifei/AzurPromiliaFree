@@ -2345,6 +2345,7 @@ std::vector<Visit> BuildBossRoute(Context& c, int scene, const Settings& s,
 std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const Settings& s,
                                       const CabbirdUnityPlayerSnapshotV1& player) {
     std::vector<Visit> route;
+    std::vector<Visit> fallback;
     WorldView view;
     std::string detail;
     if (!OpenWorld(r, view, detail)) {
@@ -2365,12 +2366,20 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
         int sceneArg = scene;
         auto* list = r.Invoke(getIds, view.map, {&sceneArg, &type});
         if (list == nullptr) return route;
-        const auto ids = r.Items(list);
+        std::vector<int> ids;
+        for (auto* item : r.Items(list)) ids.push_back(r.Value<std::int32_t>(item));
+        if (ids.empty()) {
+            if (const Method* getIdsAll = r.TryMethod(mapClass, "GetObjectsIdByType", "@ref",
+                    {"Lens.Gameplay.Modules.Azur.EWorldObjectType"})) {
+                auto* all = r.Invoke(getIdsAll, view.map, {&type});
+                if (all != nullptr)
+                    for (auto* item : r.Items(all)) ids.push_back(r.Value<std::int32_t>(item));
+            }
+        }
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "live boss ids=" + std::to_string(ids.size()));
         int sample{};
-        for (auto* item : ids) {
-            const int id = r.Value<std::int32_t>(item);
+        for (const int id : ids) {
             if (id <= 0) continue;
             int idArg = id;
             auto* done = r.Invoke(complete, view.map, {&idArg});
@@ -2382,7 +2391,25 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
             Vector3 point{};
             if (cfgClass != nullptr)
                 if (auto* field = r.TryField(cfgClass, "pos", "UnityEngine.Vector3"))
-                point = r.Read<Vector3>(cfg, field);
+                    point = r.Read<Vector3>(cfg, field);
+            if (point.x == 0 && point.y == 0 && point.z == 0) {
+                try {
+                    auto* tableClass = r.Class("Azur.Gameplay.Table.TDWorldmapTable");
+                    const Method* getRow = tableClass ? r.TryMethod(tableClass, "GetData",
+                        "Azur.Gameplay.Table.TDWorldmap",
+                        {"System.Int32", "System.Int32"}, true) : nullptr;
+                    if (getRow != nullptr) {
+                        auto* row = r.Invoke(getRow, nullptr, {&idArg, &sceneArg});
+                        if (row != nullptr) {
+                            const Method* getPos = r.TryMethod(
+                                r.Api().v1.il2cpp_object_get_class(row), "get_Position",
+                                "UnityEngine.Vector3");
+                            auto* boxed = getPos ? r.Invoke(getPos, row) : nullptr;
+                            if (boxed != nullptr) point = r.Value<Vector3>(boxed, "UnityEngine.Vector3");
+                        }
+                    }
+                } catch (...) {}
+            }
             if (sample < 5) {
                 ++sample;
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
@@ -2391,7 +2418,7 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
                         " cfg=" + (cfg ? "1" : "0") + " pos=" + std::to_string(point.x) +
                         "," + std::to_string(point.z));
             }
-            if (isDone || !isActive || cfg == nullptr) continue;
+            if (isDone || !isActive) continue;
             if (point.x == 0 && point.y == 0 && point.z == 0) continue;
             Category category = Category::Ordinary;
             double best = 1e9;
@@ -2410,12 +2437,21 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
             visit.groups = 1;
             visit.stage = Stage::Route;
             visit.boss = true;
-            route.push_back(visit);
+            if (isDone || !isActive) {
+                fallback.push_back(visit);
+            } else {
+                route.push_back(visit);
+            }
         }
     } catch (const std::exception& error) {
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             std::string("live boss exception: ") + error.what());
     } catch (...) {}
+    if (route.empty() && !fallback.empty()) {
+        route = std::move(fallback);
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "live boss fallback (presence unknown)=" + std::to_string(route.size()));
+    }
     std::sort(route.begin(), route.end(), [&](const Visit& a, const Visit& b) {
         const double ax = a.x - player.position[0], az = a.z - player.position[2];
         const double bx = b.x - player.position[0], bz = b.z - player.position[2];
@@ -3149,7 +3185,7 @@ void ProbeApi(Context& c, Runtime& r) {
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "PROBE end lines=" + std::to_string(lines));
 }
 
-constexpr const char* kDumpFilters[] = {"HitCollectionAction"};
+constexpr const char* kDumpFilters[] = {"WorldMapObjCfgData", "TDWorldmap"};
 
 void TickFieldDumps(Context& c) {
     if (c.dump == nullptr || c.dump->run == nullptr || c.dump->state == nullptr ||
@@ -3951,9 +3987,12 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.13.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.13.6"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
+
+
 
 
 
