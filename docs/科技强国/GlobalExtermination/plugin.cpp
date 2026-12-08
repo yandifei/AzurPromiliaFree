@@ -2342,6 +2342,78 @@ std::vector<Visit> BuildBossRoute(Context& c, int scene, const Settings& s,
     return route;
 }
 
+std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const Settings& s,
+                                      const CabbirdUnityPlayerSnapshotV1& player) {
+    std::vector<Visit> route;
+    WorldView view;
+    std::string detail;
+    if (!OpenWorld(r, view, detail)) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "live boss map unavailable: " + detail);
+        return route;
+    }
+    try {
+        auto* mapClass = r.Api().v1.il2cpp_object_get_class(view.map);
+        const Method* getIds = r.TryMethod(mapClass, "GetObjectsIdByType", "@ref",
+            {"System.Int32", "Lens.Gameplay.Modules.Azur.EWorldObjectType"});
+        if (getIds == nullptr) return route;
+        const Method* getDynamic = r.TryMethod(mapClass, "GetDynamicData", "@ref", {"System.Int32"});
+        const Method* complete = r.TryMethod(mapClass, "IsObjectComplete", "System.Boolean", {"System.Int32"});
+        const Method* active = r.TryMethod(mapClass, "IsDynamicObjectActive", "System.Boolean",
+            {"System.Int32", "System.Int32"});
+        if (complete == nullptr || active == nullptr) return route;
+        int type = r.Enum("Lens.Gameplay.Modules.Azur.EWorldObjectType", "FixedEnemies");
+        int sceneArg = scene;
+        auto* list = r.Invoke(getIds, view.map, {&sceneArg, &type});
+        if (list == nullptr) return route;
+        for (auto* item : r.Items(list)) {
+            const int id = r.Value<std::int32_t>(item);
+            if (id <= 0) continue;
+            int idArg = id;
+            auto* done = r.Invoke(complete, view.map, {&idArg});
+            if (!done || r.Value<bool>(done)) continue;
+            auto* enabled = r.Invoke(active, view.map, {&sceneArg, &idArg});
+            if (!enabled || !r.Value<bool>(enabled)) continue;
+            Object* cfg = getDynamic ? r.Invoke(getDynamic, view.map, {&idArg}) : nullptr;
+            if (cfg == nullptr) continue;
+            auto* cfgClass = r.Api().v1.il2cpp_object_get_class(cfg);
+            Vector3 point{};
+            if (auto* field = r.TryField(cfgClass, "pos", "UnityEngine.Vector3"))
+                point = r.Read<Vector3>(cfg, field);
+            if (point.x == 0 && point.y == 0 && point.z == 0) continue;
+            Category category = Category::Ordinary;
+            double best = 1e9;
+            for (const auto& p : c.points) {
+                if (p.scene != scene || p.kind != 'b') continue;
+                const double dx = p.x - point.x, dz = p.z - point.z;
+                const double d = dx * dx + dz * dz;
+                if (d < best) { best = d; category = c.bossTable.Of(p.petId); }
+            }
+            if (best > 81.0 || category == Category::Protected || !Enabled(s, category)) continue;
+            Visit visit;
+            visit.scene = scene;
+            visit.x = point.x;
+            visit.y = point.y;
+            visit.z = point.z;
+            visit.groups = 1;
+            visit.stage = Stage::Route;
+            visit.boss = true;
+            route.push_back(visit);
+        }
+    } catch (const std::exception& error) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            std::string("live boss exception: ") + error.what());
+    } catch (...) {}
+    std::sort(route.begin(), route.end(), [&](const Visit& a, const Visit& b) {
+        const double ax = a.x - player.position[0], az = a.z - player.position[2];
+        const double bx = b.x - player.position[0], bz = b.z - player.position[2];
+        return ax * ax + az * az < bx * bx + bz * bz;
+    });
+    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+        "live boss route scene " + std::to_string(scene) + " visits=" +
+            std::to_string(route.size()));
+    return route;
+}
+
 void TryBossInteractAt(Context& c, Runtime& r, double x, double z) {
     try {
         const Method* getMgr = r.TryMethod(kWorldClass, "get_InteractMgr", "@ref", {}, true);
@@ -2415,7 +2487,8 @@ void StartScene(Context& c, Runtime& runtime, const Settings& s,
     c.verifying = false;
     int groupCount{};
     if (s.routeMode == 0 && s.ordinary == 0 && (s.elite != 0 || s.boss != 0 || s.weekly != 0)) {
-        c.route = BuildBossRoute(c, scene, s, player);
+        c.route = BuildLiveBossRoute(c, runtime, scene, s, player);
+        if (c.route.empty()) c.route = BuildBossRoute(c, scene, s, player);
         groupCount = static_cast<int>(c.route.size());
         c.lastSource = 0;
     } else if (s.routeMode == 1) {
@@ -3873,10 +3946,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.12.3"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.13.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
 
 
 
