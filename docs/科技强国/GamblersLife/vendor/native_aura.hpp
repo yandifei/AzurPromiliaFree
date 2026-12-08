@@ -33,6 +33,9 @@ struct Options {
     // KiBoBoss, rareOnly selects shiny/variant and special-species targets, and
     // holdLocks keeps HP locks from another pass alive.
     bool scanAll{}, includeBoss{}, rareOnly{}, holdLocks{};
+    // Hard cap on entity invocations in one pass (0 = unlimited). Keeps a pass
+    // from stalling the game thread when many monsters are loaded.
+    std::uint64_t hitBudget{};
     // HP lock floors in 1/10000 of maximum HP. 1 = 0.01% (about one hit point on
     // a 5,000 pool); 100 = 1% for protected species such as 星云伊欧.
     std::int32_t keepPercent{1}, speciesKeepPercent{100};
@@ -328,6 +331,7 @@ private:
         std::stable_sort(candidates.begin(),candidates.end(),[](const Candidate& a,const Candidate& b){return a.squared<b.squared;});
         std::uint32_t selected{};
         for (const auto& target:candidates) {
+            if (options.hitBudget!=0 && result.hits>=options.hitBudget) break;
             if (selected>=options.targets) break;
             const auto found=recent_.find(target.identity);
             if (found!=recent_.end() && now-found->second < .25) continue;
@@ -348,6 +352,7 @@ private:
                 Hit(r,me,self,current,kit->damageType,kit->config,kit->source,kit->collision,kit->formula,0);
                 ++result.hits;
                 for (std::uint32_t hit=2;hit<=options.maxHits;++hit) {
+                    if (options.hitBudget!=0 && result.hits>=options.hitBudget) break;
                     auto* next = Lookup(r,target.identity.id);
                     auto* nextData = Data(r,next);
                     if (!Fresh(r,nextData,target.identity,options) || Left(Hp(r,nextData),total)<=floor ||
