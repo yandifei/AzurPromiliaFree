@@ -337,3 +337,38 @@ BuildLiveBossRoute:
 ### 8.5 每日首领
 
 BossKibo 还会读 `AffixBoss` + `GetObjectsIdByTypeFromRebornPos` 补当日首领；0.13.0 先做 FixedEnemies，后续再补。
+
+---
+
+## 9. 更正：BossKibo 会扣次数，靠的是服务器认可的伤害
+
+之前说“即使击杀 5/5 也可能不变”是错的。
+
+BossKibo 的 `native_aura.hpp::Hit`：
+
+```text
+SkillVerifyTypeGM
+Parse(element config, SkillSourceStruct, CustomBattleVerifyInfo)
+Entity.Execute(DamageElement)
+```
+
+它通过游戏自己的伤害元素执行，服务器收到 SkillVerify 后按正常战斗结算；首领死亡会走服务器挑战计数，所以 5/5 会扣。
+
+我们插件里的 `aura.Strike` 也是同一套：
+
+```text
+ClassManager.Get(DamageElement)
+SetExecutor(me, target, me)
+Parse(..., CustomBattleVerifyInfo)
+Entity.Execute(element)
+```
+
+不是客户端伪造死亡，也没有绕过服务器。
+
+之前次数不变，是因为：
+
+- 目标是 `targets=0` / 普通怪；
+- 没有真正打中 `c1` 小首领；
+- 不是服务器不认伤害。
+
+0.13.7 起 `Wanted` 只用插件分类，`500024/c1` 会进入目标，Strike 后服务器应按正常首领死亡扣次数。
