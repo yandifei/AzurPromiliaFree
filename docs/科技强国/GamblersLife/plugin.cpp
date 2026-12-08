@@ -31,6 +31,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <mutex>
 #include <optional>
 #include <set>
@@ -408,6 +409,8 @@ bool ProbeKeyword(const char* name) {
     return false;
 }
 
+void ProbeSignatures(Runtime& runtime, std::vector<std::string>& lines);
+
 // Read-only reconnaissance: the method names that look like spawn/refresh APIs.
 std::vector<std::string> ProbeApis(Runtime& runtime) {
     const auto& api = runtime.Api();
@@ -492,7 +495,63 @@ std::vector<std::string> ProbeApis(Runtime& runtime) {
         if (line.size() > 1800) line.resize(1800);
         lines.push_back(std::move(line));
     } catch (...) {}
+    ProbeSignatures(runtime, lines);
     return lines;
+}
+
+void ProbeSignatures(Runtime& runtime, std::vector<std::string>& lines) {
+    struct Target { const char* type; const char* method; };
+    static constexpr Target kTargets[] = {
+        {"Lens.Gameplay.Modules.Azur.WorldHud.SpecialMonsterHudManager", "OnSpecialMonsterDataAdd"},
+        {"Lens.Gameplay.Modules.Azur.WorldHud.SpecialMonsterHudManager", "OnSpecialMonsterDataRemove"},
+        {"Lens.Gameplay.Modules.Azur.WorldHud.SpecialMonsterHudManager", "OnKibossMonsterRefreshPos"},
+        {"Lens.Gameplay.Modules.Azur.WorldHud.SpecialMonsterHudManager", "TriggerHud"},
+        {"Lens.Gameplay.Modules.Azur.WorldHud.SpecialMonsterHudManager", "TryBindEntity"},
+        {"Lens.Gameplay.Modules.Azur.WorldHud.SpecialMonsterHudManager", "RefreshTargetPosition"},
+        {"Lens.Gameplay.UI.MapStore", "SetSpecialMonsterPos"},
+        {"Lens.Gameplay.UI.MapStore", "SyncMarkInfosSpecial"},
+        {"Lens.Gameplay.UI.MapStore", "UpsertSpecialMonsterFromMail"},
+        {"Lens.Gameplay.UI.MapStore", "ReqWorldMapMarkAdd"},
+        {"Lens.Gameplay.UI.MapStore", "ReqWorldMapMarkTracePointSet"},
+        {"Lens.Gameplay.UI.MapStore", "SyncMarkInfos"},
+        {"Lens.Gameplay.Modules.BigWorld.EntityManager", "CreateKiBoEntity"},
+        {"Lens.Gameplay.Modules.BigWorld.EntityManager", "CreateSummonKiBoMonsterEntity"},
+        {"Lens.Gameplay.Modules.BigWorld.EntityManager", "OnServerSyncMonster"},
+        {"Azur.Gameplay.World.Service.Map.MapService", "RequestRemoteDynamicObjects"},
+        {"Azur.Gameplay.World.Service.Map.MapService", "RequestDynamicMapObjectIds"},
+        {"Azur.Gameplay.World.Service.Map.MapService", "RefreshMapObjectState"},
+        {"Azur.Gameplay.World.Service.Map.MapService", "RefreshMapInfo"},
+        {"Azur.Gameplay.World.Service.Map.MapService", "ApplyDynamicWorldObject"},
+        {"Azur.Gameplay.World.Service.Map.ServerMap", "UpdateObjectRefreshTime"},
+        {"Azur.Gameplay.World.Service.Map.ServerMap", "ResetObjectServerData"},
+        {"Azur.Gameplay.World.Service.Map.ServerMap", "CreateServerData"},
+        {"Azur.Gameplay.World.WorldMapMgr", "RefreshAllMapObjectState"},
+        {"Azur.Gameplay.World.WorldMapMgr", "CreateUnit"},
+        {"Azur.Gameplay.World.WorldMapMgr", "CreateDynamicUnit"},
+        {"Azur.Gameplay.World.WorldMapMgr", "GetAllEnemyGroupWorldUnitInfoForDebug"},
+        {"Lens.Gameplay.Modules.Azur.EnemyGroupManager", "CreateEnemyGroupUnit"},
+        {"Lens.Gameplay.Modules.Azur.EnemyGroupManager", "CreateDynamicEmenyGroupUnit"},
+        {"Lens.Gameplay.Modules.Azur.EnemyGroupManager", "AddServerDataDynamic"},
+        {"Lens.Gameplay.Modules.Azur.EnemyGroupManager", "ServerAddUnit"}};
+    const auto& api = runtime.Api();
+    for (const auto& target : kTargets) {
+        try {
+            auto* klass = runtime.Class(target.type);
+            void* iterator{};
+            while (const auto* method = api.v1.il2cpp_class_get_methods(klass, &iterator)) {
+                const char* name = api.v1.il2cpp_method_get_name(method);
+                if (name == nullptr || std::strcmp(name, target.method) != 0) continue;
+                std::string line = std::string("sig ") + target.type + "." + target.method + "(";
+                const auto count = api.v1.il2cpp_method_get_param_count(method);
+                for (std::uint32_t index = 0; index < count; ++index) {
+                    if (index != 0) line += ", ";
+                    line += runtime.TypeName(api.v1.il2cpp_method_get_param(method, index));
+                }
+                line += ") -> " + runtime.TypeName(api.v1.il2cpp_method_get_return_type(method));
+                lines.push_back(std::move(line));
+            }
+        } catch (...) {}
+    }
 }
 
 std::int32_t MonsterCount(Runtime& runtime) {
@@ -1056,6 +1115,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.9.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.0.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
