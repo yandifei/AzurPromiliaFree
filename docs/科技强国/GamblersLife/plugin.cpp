@@ -217,26 +217,34 @@ Object* MainPlayer(Runtime& runtime) {
         runtime.Method(manager, "get_MainPlayer", kHandle, {}, true)));
 }
 
+struct CooldownSnapshot {
+    float time{}, remaining{};
+    float afterTime{}, afterRemaining{};
+    bool cleared{};
+};
+
 // PlayerData is the local catch-cooldown owner; this is CombatTools' validated
 // field route, kept as data so the cooldown never blocks a capture.
-bool ClearCaptureCooldown(Runtime& runtime, float* observedTime = nullptr,
-                          float* observedCooldown = nullptr) {
+bool ClearCaptureCooldown(Runtime& runtime, CooldownSnapshot* snapshot = nullptr) {
     auto* data = MainPlayer(runtime);
     if (data == nullptr) return false;
-    const auto time = runtime.Read<float>(data, "<catchCdTime>k__BackingField", "System.Single");
-    const auto cooldown = runtime.Read<float>(data, "m_catchCoolDown", "System.Single");
-    if (observedTime != nullptr) *observedTime = time;
-    if (observedCooldown != nullptr) *observedCooldown = cooldown;
+    CooldownSnapshot observed;
+    observed.time = runtime.Read<float>(data, "<catchCdTime>k__BackingField", "System.Single");
+    observed.remaining = runtime.Read<float>(data, "m_catchCoolDown", "System.Single");
     runtime.Set(data, "CatchCDBreakUpdate", "System.Boolean", false);
-    if (time > 0.001f || cooldown > 0.001f) {
-        float elapsed = std::max(time, cooldown) + 100.0f;
+    if (observed.time > 0.001f || observed.remaining > 0.001f) {
+        observed.cleared = true;
+        float elapsed = std::max(observed.time, observed.remaining) + 100.0f;
         runtime.Invoke(
             runtime.Method(runtime.Api().v1.il2cpp_object_get_class(data), "UpdateCatchCoolDown",
                 "System.Void", {"System.Single"}),
             data, {&elapsed});
         runtime.Set(data, "<catchCdTime>k__BackingField", "System.Single", 0.0f);
         runtime.Set(data, "m_catchCoolDown", "System.Single", 0.0f);
+        observed.afterTime = runtime.Read<float>(data, "<catchCdTime>k__BackingField", "System.Single");
+        observed.afterRemaining = runtime.Read<float>(data, "m_catchCoolDown", "System.Single");
     }
+    if (snapshot != nullptr) *snapshot = observed;
     return true;
 }
 
@@ -289,8 +297,8 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
     auto* world = runtime.Invoke(runtime.Method(worldClass, "get_Instance",
         "Lens.Gameplay.Modules.Azur.AzurWorld", {}, true));
     if (world == nullptr) { error = "AzurWorld instance unavailable"; return false; }
-    const auto* getMapMgr = runtime.TryMethod(worldClass, "get_MapMgr", "@ref");
-    auto* manager = getMapMgr ? runtime.Invoke(getMapMgr, world) : nullptr;
+    const auto* getMapMgr = runtime.TryMethod(worldClass, "get_MapMgr", "@ref", {}, true);
+    auto* manager = getMapMgr ? runtime.Invoke(getMapMgr) : nullptr;
     if (manager == nullptr) { error = "MapManager unavailable"; return false; }
     auto* managerClass = api.v1.il2cpp_object_get_class(manager);
     Object* store = nullptr;
@@ -343,11 +351,17 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
             if (!read("get_objId", objectId)) continue;
             if (!read("get_specialType", specialType)) continue;
             read("get_petId", petId);
-            if (specialType <= 0 || !seen.insert(objectId).second) continue;
+            if (!seen.insert(objectId).second) continue;
             MapSpecial special;
             special.petId = petId;
             special.specialType = specialType;
-            special.label = SpecialLabel(petId, specialType);
+            if (specialType > 0) {
+                special.label = SpecialLabel(petId, specialType);
+            } else if (petId == 500220 || petId == 500313) {
+                special.label = SpecialLabel(petId, 0);
+            } else {
+                special.label = "奇波";
+            }
             if (createPos != nullptr) {
                 Vec3f position{};
                 std::int32_t id = objectId;
@@ -406,8 +420,7 @@ struct Context {
     std::vector<Marker> markers;
     std::vector<MapSpecial> mapSpecials;
     std::string auraError;
-    bool captureLogged{};
-    Clock::time_point nextScan{}, nextCapture{};
+    Clock::time_point nextScan{}, nextCapture{}, nextCaptureLog{};
     std::string lastError;
 };
 
@@ -438,16 +451,18 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         const auto now = Clock::now();
         if (settings.captureNoCooldown != 0 && now >= c.nextCapture) {
             c.nextCapture = now + std::chrono::milliseconds(100);
-            float cooldownTime{}, cooldownValue{};
+            CooldownSnapshot snapshot;
             try {
-                if (!ClearCaptureCooldown(runtime, &cooldownTime, &cooldownValue)) {
+                if (!ClearCaptureCooldown(runtime, &snapshot)) {
                     ReportError(c, "capture cooldown: player data is unavailable");
-                } else if (!c.captureLogged) {
-                    c.captureLogged = true;
-                    const std::string_view args[]{std::to_string(cooldownTime),
-                        std::to_string(cooldownValue)};
+                } else if (snapshot.cleared && now >= c.nextCaptureLog) {
+                    c.nextCaptureLog = now + std::chrono::milliseconds(2000);
+                    const std::string_view args[]{
+                        std::to_string(snapshot.time), std::to_string(snapshot.remaining),
+                        std::to_string(snapshot.afterTime), std::to_string(snapshot.afterRemaining)};
                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                        c.text.Format("log.capture", "Capture cooldown: time={0} remaining={1}", args));
+                        c.text.Format("log.capture_clear",
+                            "Capture cooldown cleared: {0}/{1} -> {2}/{3}", args));
                 }
             }
             catch (const std::exception& e) { ReportError(c, e.what()); }
@@ -637,27 +652,38 @@ std::string DistanceText(float meters) {
     return buffer;
 }
 
-// On-screen icons for the MapStore list: visible even when the pet is far away
-// or not loaded at all.
-void DrawSpecialsOverlay(Context& c, const CabbirdUiServiceV1* ui) {
-    if (ui->overlay_text == nullptr || ui->overlay_rect_filled == nullptr ||
-        ui->overlay_viewport_size == nullptr)
+// World-anchored icon + distance for the MapStore list, matching the shape of
+// the game's own special-pet markers.
+void DrawSpecialsWorld(Context& c, const CabbirdUiServiceV1* ui) {
+    if (ui->draw_entity_label == nullptr || ui->draw_entity_box3d == nullptr ||
+        c.entities == nullptr || c.entities->camera == nullptr)
         return;
     std::vector<MapSpecial> specials;
     { std::scoped_lock guard(c.markerLock); specials = c.mapSpecials; }
     if (specials.empty()) return;
-    float width{}, height{};
-    ui->overlay_viewport_size(ui->user, &width, &height);
-    if (!(width > 0.f) || !(height > 0.f)) return;
-    const auto color = CABBIRD_RGBA_V1(255, 160, 60, 255);
-    float y = 28.f;
+    CabbirdEspCameraV1 camera{sizeof(camera)};
+    if (!Succeeded(c.entities->camera(c.entities->user, &camera))) return;
     int shown{};
     for (const auto& special : specials) {
-        if (shown++ >= 6) break;
-        ui->overlay_rect_filled(ui->user, 24.f, y, 6.f, 6.f, color, 1.f);
+        if (shown++ >= 12) break;
+        if (std::fabs(special.position[0]) + std::fabs(special.position[1]) +
+            std::fabs(special.position[2]) < 0.001)
+            continue;
+        CabbirdEspEntityBoundsV1 bounds{sizeof(bounds)};
+        bounds.center[0] = special.position[0];
+        bounds.center[1] = special.position[1] + 1.1;
+        bounds.center[2] = special.position[2];
+        bounds.extent[0] = 0.25;
+        bounds.extent[1] = 0.25;
+        bounds.extent[2] = 0.25;
+        CabbirdEspBoxStyleV1 style{sizeof(style)};
+        style.color_rgba = special.specialType > 0 ? CABBIRD_RGBA_V1(255, 120, 40, 255)
+                                                   : CABBIRD_RGBA_V1(120, 200, 255, 255);
+        style.thickness = 1.2f;
+        static_cast<void>(ui->draw_entity_box3d(ui->user, &camera, &bounds, &style));
         const std::string text = special.label + "  " + DistanceText(special.distance);
-        ui->overlay_text(ui->user, 36.f, y - 4.f, StringView(text), color, 0.f);
-        y += 18.f;
+        static_cast<void>(ui->draw_entity_label(ui->user, &camera, &bounds,
+            StringView(text), style.color_rgba));
     }
 }
 
@@ -666,7 +692,7 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
     try {
         if (ui == nullptr) return;
         DrawMarkers(c, ui);
-        DrawSpecialsOverlay(c, ui);
+        DrawSpecialsWorld(c, ui);
         if (c.windows == nullptr || c.window.id == 0) return;
         std::int32_t visible{};
         if (!Succeeded(c.windows->begin(c.windows->user, c.window, 0, &visible))) return;
@@ -865,6 +891,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.6.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.6.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
