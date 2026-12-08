@@ -1,6 +1,6 @@
 # 赌狗的命（Gambler's Life）
 
-Cabbird 独立插件 1.9.1，插件 ID `research.gamblers-life`。
+Cabbird 独立插件 1.10.0，插件 ID `research.gamblers-life`。
 
 ## 版本校正
 
