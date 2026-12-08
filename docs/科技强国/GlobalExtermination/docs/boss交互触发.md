@@ -372,3 +372,54 @@ Entity.Execute(element)
 - 不是服务器不认伤害。
 
 0.13.7 起 `Wanted` 只用插件分类，`500024/c1` 会进入目标，Strike 后服务器应按正常首领死亡扣次数。
+
+---
+
+## 10. BossKibo 全源码复核：没有“触发节点函数”
+
+已下载 Cabbird 源码包并检查 BossKibo / RouteCapture 全部文件：
+
+```text
+plugins/BossKibo/
+  boss_live.hpp   // 读取实时 FixedEnemies / 每日 AffixBoss
+  boss_plan.hpp   // 只做点位选择、轮数、无敌
+  boss_ui.hpp
+  plugin.cpp      // #include "../RouteCapture/capture.cpp"
+plugins/RouteCapture/
+  native_route.hpp
+  native_transfer.hpp
+  native_mining.hpp
+  capture.cpp
+```
+
+全文件搜索 `Interact / Trigger / Breakable / WorldInteract`：
+
+- `native_mining.hpp` 有 `WorldInteractObject + HitCollectionAction + BreakableItem.OnDamageToDestroy`；
+- 但这是**采矿/破坏物**，没有被 Boss 流程调用；
+- `boss_live.hpp` 只读 `MapService`，没有 `TriggerInteract`；
+- `native_route.hpp` 的 Boss 流程是：
+  ```text
+  传送/到达首领点
+  -> 扫描实体
+  -> aura_.HitTarget(...)
+  ```
+
+所以 BossKibo 没有“触发节点函数”。它靠的是：
+
+```text
+native_aura.hpp::Hit
+  ClassManager.Get(DamageElement)
+  SetExecutor(...)
+  Parse(..., CustomBattleVerifyInfo, SkillVerifyTypeGM)
+  Entity.Execute(element)
+```
+
+服务器收到 SkillVerify 后按正常战斗结算，Boss 死亡后扣 5/5。
+
+## 11. 我们插件现在也是同一条路
+
+`aura.Strike` 与 BossKibo `HitTarget` 使用同一套 `DamageElement + SkillVerifyTypeGM + Entity.Execute`。
+
+之前不扣次数，是因为 `targets=0`，没有对 `c1` 首领执行伤害，不是缺触发函数。
+
+0.13.7 起 `Wanted` 只用插件分类，`500024/c1` 会作为目标进入 `aura.Strike`。
