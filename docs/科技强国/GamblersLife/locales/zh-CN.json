@@ -10,6 +10,7 @@
     "settings.capture_cd": "捕捉无冷却",
     "settings.keep_rare": "保护闪光、异色、星彩（不杀）",
     "settings.map_scan": "超视距奇波（地图列表）",
+    "settings.api_probe": "实验：导出地图 API（诊断）",
     "markers.teleport_special": "传送到 {0}（{1}）",
     "settings.include_boss": "包含首领",
     "settings.avoid_mimics": "跳过宝箱怪",
