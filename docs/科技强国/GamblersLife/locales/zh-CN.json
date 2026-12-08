@@ -12,6 +12,7 @@
     "settings.map_scan": "超视距奇波（地图列表）",
     "settings.api_probe": "实验：导出地图 API（诊断）",
     "settings.refresh_probe": "实验：强制刷新地图对象",
+    "settings.hud_probe": "实验：HUD 标记测试",
     "markers.teleport_special": "传送到 {0}（{1}）",
     "settings.include_boss": "包含首领",
     "settings.avoid_mimics": "跳过宝箱怪",
@@ -22,6 +23,8 @@
     "stats.unavailable": "光环配置不可用，查看日志",
     "log.pass": "赌狗的命：击杀 {0}，压血 {1}",
     "log.capture_clear": "捕捉冷却清除：{0}/{1} -> {2}/{3}",
+    "log.respawn_probe": "重生实验 {0}：怪物 {1} -> {2}",
+    "log.hud_probe": "HUD 实验：条目 {0} -> {1} 触发={2}",
     "log.special": "特殊奇波（不杀）：{0}",
     "log.error": "赌狗的命：{0}",
     "log.save": "赌狗的命设置保存失败"
