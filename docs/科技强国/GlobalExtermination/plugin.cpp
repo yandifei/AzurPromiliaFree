@@ -2365,20 +2365,33 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
         int sceneArg = scene;
         auto* list = r.Invoke(getIds, view.map, {&sceneArg, &type});
         if (list == nullptr) return route;
-        for (auto* item : r.Items(list)) {
+        const auto ids = r.Items(list);
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "live boss ids=" + std::to_string(ids.size()));
+        int sample{};
+        for (auto* item : ids) {
             const int id = r.Value<std::int32_t>(item);
             if (id <= 0) continue;
             int idArg = id;
             auto* done = r.Invoke(complete, view.map, {&idArg});
-            if (!done || r.Value<bool>(done)) continue;
+            const bool isDone = done && r.Value<bool>(done);
             auto* enabled = r.Invoke(active, view.map, {&sceneArg, &idArg});
-            if (!enabled || !r.Value<bool>(enabled)) continue;
+            const bool isActive = enabled && r.Value<bool>(enabled);
             Object* cfg = getDynamic ? r.Invoke(getDynamic, view.map, {&idArg}) : nullptr;
-            if (cfg == nullptr) continue;
-            auto* cfgClass = r.Api().v1.il2cpp_object_get_class(cfg);
+            auto* cfgClass = cfg ? r.Api().v1.il2cpp_object_get_class(cfg) : nullptr;
             Vector3 point{};
-            if (auto* field = r.TryField(cfgClass, "pos", "UnityEngine.Vector3"))
+            if (cfgClass != nullptr)
+                if (auto* field = r.TryField(cfgClass, "pos", "UnityEngine.Vector3"))
                 point = r.Read<Vector3>(cfg, field);
+            if (sample < 5) {
+                ++sample;
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "live boss sample id=" + std::to_string(id) + " done=" +
+                        (isDone ? "1" : "0") + " active=" + (isActive ? "1" : "0") +
+                        " cfg=" + (cfg ? "1" : "0") + " pos=" + std::to_string(point.x) +
+                        "," + std::to_string(point.z));
+            }
+            if (isDone || !isActive || cfg == nullptr) continue;
             if (point.x == 0 && point.y == 0 && point.z == 0) continue;
             Category category = Category::Ordinary;
             double best = 1e9;
@@ -2739,14 +2752,6 @@ std::string NearbySummary(Context& c, Runtime& runtime, const CabbirdUnityPlayer
 void TickSettle(Context& c, Runtime& runtime, const Settings& s,
                 const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
     if (now < c.settleAt) return;
-    if (!c.interactTried && s.ordinary == 0 && !c.route.empty() &&
-        c.route[c.cursor].stage == Stage::Route) {
-        c.interactTried = true;
-        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-            "boss settle at " + std::to_string(c.route[c.cursor].x) + "," +
-                std::to_string(c.route[c.cursor].z));
-        TryBossInteractAt(c, runtime, c.route[c.cursor].x, c.route[c.cursor].z);
-    }
     if (c.aoiTargetValid && now >= c.aoiRefreshAt) {
         MoveAoi(c, runtime, c.aoiTarget.x, c.aoiTarget.y, c.aoiTarget.z);
         c.aoiRefreshAt = now + std::chrono::milliseconds(500);
@@ -3946,10 +3951,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.13.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.13.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
 
 
 
