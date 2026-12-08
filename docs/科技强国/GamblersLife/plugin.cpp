@@ -50,7 +50,7 @@ constexpr auto kAuraContract = "research.gamblers-life.aura.v1";
 struct Settings {
     int enabled{1}, captureNoCooldown{1}, keepRare{1}, includeBoss{}, avoidMimics{1}, mapScan{1};
     int apiProbe{}, refreshProbe{}, hudProbe{};
-    int hudRangeOn{1};
+    int hudRangeOn{};
     float hudRange{2000.f};
     float interval{1.f};
     // HP floor kept on protected targets, in percent of their maximum HP.
@@ -329,10 +329,17 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
             store = runtime.Invoke(get, manager);
     if (store == nullptr) { error = "MapStore unavailable"; return false; }
     std::int32_t count{};
-    Object* list = SpecialListOf(runtime, store, &count, nullptr);
-    if (list == nullptr) { error = "MapStore special pet list is empty"; return false; }
-    if (count < 0 || count > 4096) { error = "special pet list size invalid"; return false; }
+    Object* list = nullptr;
+    if (runtime.TryField(api.v1.il2cpp_object_get_class(store), "m_specialPets", "@ref"))
+        list = runtime.Ref(store, "m_specialPets", "@ref");
+    if (list == nullptr &&
+        runtime.TryField(api.v1.il2cpp_object_get_class(store), "m_specialPets_sunc", "@ref"))
+        list = runtime.Ref(store, "m_specialPets_sunc", "@ref");
+    if (list == nullptr) { error = "MapStore.m_specialPets is null"; return false; }
     auto* listClass = api.v1.il2cpp_object_get_class(list);
+    count = runtime.Value<std::int32_t>(
+        runtime.Invoke(runtime.Method(listClass, "get_Count", "System.Int32"), list));
+    if (count < 0 || count > 4096) { error = "special pet list size invalid"; return false; }
     const auto* item = runtime.TryMethod(listClass, "get_Item", "@ref", {"System.Int32"});
     if (item == nullptr) { error = "special pet list get_Item unavailable"; return false; }
     const auto* getWorldMap = runtime.TryMethod(worldClass, "get_WorldMapMgr",
@@ -975,12 +982,16 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                         const auto before = SpecialEntryCount(runtime, store);
                         int count = 0;
                         int moved = 0;
-                        auto* list = SpecialListOf(runtime, store, &count, nullptr);
+                        auto* list = runtime.Ref(store, "m_specialPets", "@ref");
+                        if (list == nullptr)
+                            list = runtime.Ref(store, "m_specialPets_sunc", "@ref");
                         if (list == nullptr) {
                             Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                                c.text.Text("log.hud_stage", "HUD stage: special pet list is empty"));
+                                c.text.Text("log.hud_stage", "HUD stage: m_specialPets is null"));
                         } else {
                             auto* listClass = runtime.Api().v1.il2cpp_object_get_class(list);
+                            count = runtime.Value<std::int32_t>(runtime.Invoke(
+                                runtime.Method(listClass, "get_Count", "System.Int32"), list));
                             const auto* item = runtime.TryMethod(listClass, "get_Item", "@ref",
                                 {"System.Int32"});
                             const auto* createPos = runtime.TryMethod(
@@ -1463,6 +1474,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.9.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.9.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
