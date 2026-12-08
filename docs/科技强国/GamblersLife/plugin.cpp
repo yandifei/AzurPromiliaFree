@@ -201,6 +201,9 @@ std::optional<AuraIds> LoadAuraIds(const CabbirdHostApiV1* host) {
 using native::Object;
 using native::Runtime;
 
+Object* SpecialListOf(Runtime& runtime, Object* store, std::int32_t* count,
+                      std::string* source);
+
 Object* EntityData(Runtime& runtime, Object* handle) {
     if (handle == nullptr) return nullptr;
     auto* klass = runtime.Api().v1.il2cpp_object_get_class(handle);
@@ -319,17 +322,11 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
         if (const auto* get = runtime.TryMethod(managerClass, "get_mapStore", "@ref"))
             store = runtime.Invoke(get, manager);
     if (store == nullptr) { error = "MapStore unavailable"; return false; }
-    auto* storeClass = api.v1.il2cpp_object_get_class(store);
-    Object* list = nullptr;
-    if (runtime.TryField(storeClass, "m_specialPets", "@ref"))
-        list = runtime.Ref(store, "m_specialPets", "@ref");
-    if (list == nullptr && runtime.TryField(storeClass, "m_specialPets_sunc", "@ref"))
-        list = runtime.Ref(store, "m_specialPets_sunc", "@ref");
-    if (list == nullptr) { error = "MapStore.m_specialPets is null"; return false; }
-    auto* listClass = api.v1.il2cpp_object_get_class(list);
-    const auto count = runtime.Value<std::int32_t>(
-        runtime.Invoke(runtime.Method(listClass, "get_Count", "System.Int32"), list));
+    std::int32_t count{};
+    Object* list = SpecialListOf(runtime, store, &count, nullptr);
+    if (list == nullptr) { error = "MapStore special pet list is empty"; return false; }
     if (count < 0 || count > 4096) { error = "special pet list size invalid"; return false; }
+    auto* listClass = api.v1.il2cpp_object_get_class(list);
     const auto* item = runtime.TryMethod(listClass, "get_Item", "@ref", {"System.Int32"});
     if (item == nullptr) { error = "special pet list get_Item unavailable"; return false; }
     const auto* getWorldMap = runtime.TryMethod(worldClass, "get_WorldMapMgr",
@@ -624,6 +621,42 @@ Object* MapStoreObject(Runtime& runtime) {
     return nullptr;
 }
 
+Object* SpecialListOf(Runtime& runtime, Object* store, std::int32_t* count,
+                      std::string* source) {
+    if (count != nullptr) *count = 0;
+    if (store == nullptr) return nullptr;
+    auto* storeClass = runtime.Api().v1.il2cpp_object_get_class(store);
+    for (const auto* fieldName : {"m_specialPets", "m_specialPets_sunc"}) {
+        if (!runtime.TryField(storeClass, fieldName, "@ref")) continue;
+        auto* list = runtime.Ref(store, fieldName, "@ref");
+        if (list == nullptr) continue;
+        auto* listClass = runtime.Api().v1.il2cpp_object_get_class(list);
+        const auto value = runtime.Value<std::int32_t>(
+            runtime.Invoke(runtime.Method(listClass, "get_Count", "System.Int32"), list));
+        if (value > 0) {
+            if (count != nullptr) *count = value;
+            if (source != nullptr) *source = fieldName;
+            return list;
+        }
+    }
+    if (const auto* get = runtime.TryMethod(storeClass, "get_specialMonsters", "@ref")) {
+        if (auto* value = runtime.Invoke(get, store)) {
+            auto* listClass = runtime.Api().v1.il2cpp_object_get_class(value);
+            if (const auto* countMethod = runtime.TryMethod(listClass, "get_Count",
+                    "System.Int32")) {
+                const auto size = runtime.Value<std::int32_t>(
+                    runtime.Invoke(countMethod, value));
+                if (size > 0) {
+                    if (count != nullptr) *count = size;
+                    if (source != nullptr) *source = "get_specialMonsters";
+                    return value;
+                }
+            }
+        }
+    }
+    return nullptr;
+}
+
 Object* MapStoreOf(Runtime& runtime, Object* mapMgr) {
     (void)mapMgr;
     return MapStoreObject(runtime);
@@ -720,6 +753,7 @@ struct Context {
     int lastSpecialCount{-1};
     Clock::time_point nextMapScan{};
     Clock::time_point nextScan{}, nextCapture{}, nextCaptureLog{}, nextRefreshProbe{}, nextHudProbe{};
+    Clock::time_point nextStatsLog{};
     std::string lastError;
 };
 
@@ -878,17 +912,14 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                             c.text.Text("log.hud_stage", "HUD stage: MapStore is null"));
                     } else {
                         const auto before = SpecialEntryCount(runtime, store);
-                        auto* list = runtime.Ref(store, "m_specialPets", "@ref");
-                        if (list == nullptr) list = runtime.Ref(store, "m_specialPets_sunc", "@ref");
                         int count = 0;
                         int moved = 0;
+                        auto* list = SpecialListOf(runtime, store, &count, nullptr);
                         if (list == nullptr) {
                             Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                                c.text.Text("log.hud_stage", "HUD stage: m_specialPets is null"));
+                                c.text.Text("log.hud_stage", "HUD stage: special pet list is empty"));
                         } else {
                             auto* listClass = runtime.Api().v1.il2cpp_object_get_class(list);
-                            count = runtime.Value<std::int32_t>(runtime.Invoke(
-                                runtime.Method(listClass, "get_Count", "System.Int32"), list));
                             const auto* item = runtime.TryMethod(listClass, "get_Item", "@ref",
                                 {"System.Int32"});
                             const auto* createPos = runtime.TryMethod(
@@ -1018,6 +1049,16 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             const std::string_view args[]{killedText, weakenedText};
             Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                 c.text.Format("log.pass", "Gambler's Life: killed {0}, weakened {1}", args));
+        }
+        if (now >= c.nextStatsLog) {
+            c.nextStatsLog = now + std::chrono::seconds(5);
+            const std::string killedText = std::to_string(killedCount);
+            const std::string weakenedText = std::to_string(weakenedCount);
+            const std::string monstersText = std::to_string(MonsterCount(runtime));
+            const std::string_view args[]{killedText, weakenedText, monstersText};
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                c.text.Format("log.pass_stats",
+                    "Pass stats: killed {0}, weakened {1}, monsters {2}", args));
         }
         return Ok();
     } catch (const std::exception& e) {
@@ -1353,6 +1394,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.8.5"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.8.6"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
