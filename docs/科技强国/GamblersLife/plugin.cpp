@@ -778,8 +778,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             return Ok();
         }
         if (now < c.nextScan) return Ok();
-        if (settings.mapScan != 0 && now >= c.nextMapScan) {
-            c.nextMapScan = now + std::chrono::seconds(3);
+        if (settings.mapScan != 0) {
             std::vector<MapSpecial> specials;
             std::string error;
             try {
@@ -866,7 +865,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             catch (...) { ReportError(c, "respawn probe failed"); }
         }
         if (settings.hudProbe != 0 && now >= c.nextHudProbe) {
-            c.nextHudProbe = now + std::chrono::seconds(30);
+            c.nextHudProbe = now + std::chrono::seconds(15);
             try {
                 auto* mapMgr = MapManager(runtime);
                 if (mapMgr == nullptr) {
@@ -901,7 +900,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                                 "SetSpecialMonsterPos", "System.Void",
                                 {"Protocal.Cs.WorldSpecialMonster", "UnityEngine.Vector3"});
                             if (item != nullptr && createPos != nullptr && setPos != nullptr) {
-                                const int limit = count < 16 ? count : 16;
+                                const int limit = count < 64 ? count : 64;
                                 for (int index = 0; index < limit; ++index) {
                                     try {
                                         auto* entry = runtime.Invoke(item, list, {&index});
@@ -1354,6 +1353,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.8.4"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.8.5"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
