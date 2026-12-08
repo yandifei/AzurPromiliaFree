@@ -308,8 +308,7 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
     auto* world = runtime.Invoke(runtime.Method(worldClass, "get_Instance",
         "Lens.Gameplay.Modules.Azur.AzurWorld", {}, true));
     if (world == nullptr) { error = "AzurWorld instance unavailable"; return false; }
-    const auto* getMapMgr = runtime.TryMethod(worldClass, "get_WorldMapMgr",
-        "Azur.Gameplay.World.WorldMapMgr", {}, true);
+    const auto* getMapMgr = runtime.TryMethod(worldClass, "get_MapMgr", "@ref", {}, true);
     auto* manager = getMapMgr ? runtime.Invoke(getMapMgr) : nullptr;
     if (manager == nullptr) { error = "MapManager unavailable"; return false; }
     auto* managerClass = api.v1.il2cpp_object_get_class(manager);
@@ -603,14 +602,31 @@ Object* ServerMapOf(Runtime& runtime, Object* map) {
     return map ? runtime.Ref(map, "m_Server", "Azur.Gameplay.World.Service.Map.ServerMap") : nullptr;
 }
 
-Object* MapStoreOf(Runtime& runtime, Object* mapMgr) {
-    if (mapMgr == nullptr) return nullptr;
-    auto* klass = runtime.Api().v1.il2cpp_object_get_class(mapMgr);
-    if (const auto* get = runtime.TryMethod(klass, "GetMapStore", "@ref"))
-        if (auto* store = runtime.Invoke(get, mapMgr)) return store;
-    if (const auto* get = runtime.TryMethod(klass, "get_mapStore", "@ref"))
-        return runtime.Invoke(get, mapMgr);
+Object* MapStoreManager(Runtime& runtime) {
+    auto* world = AzurWorldInstance(runtime);
+    if (world == nullptr) return nullptr;
+    auto* klass = runtime.Api().v1.il2cpp_object_get_class(world);
+    if (const auto* get = runtime.TryMethod(klass, "get_MapMgr", "@ref", {}, true))
+        if (auto* value = runtime.Invoke(get)) return value;
+    if (const auto* get = runtime.TryMethod(klass, "get_MapMgr", "@ref"))
+        if (auto* value = runtime.Invoke(get, world)) return value;
     return nullptr;
+}
+
+Object* MapStoreObject(Runtime& runtime) {
+    auto* manager = MapStoreManager(runtime);
+    if (manager == nullptr) return nullptr;
+    auto* klass = runtime.Api().v1.il2cpp_object_get_class(manager);
+    if (const auto* get = runtime.TryMethod(klass, "GetMapStore", "@ref"))
+        if (auto* store = runtime.Invoke(get, manager)) return store;
+    if (const auto* get = runtime.TryMethod(klass, "get_mapStore", "@ref"))
+        return runtime.Invoke(get, manager);
+    return nullptr;
+}
+
+Object* MapStoreOf(Runtime& runtime, Object* mapMgr) {
+    (void)mapMgr;
+    return MapStoreObject(runtime);
 }
 
 Object* HudManager(Runtime& runtime) {
@@ -699,6 +715,7 @@ struct Context {
     std::vector<MapSpecial> mapSpecials;
     std::string auraError;
     bool probed{};
+    int lastSpecialCount{-1};
     Clock::time_point nextScan{}, nextCapture{}, nextCaptureLog{}, nextRefreshProbe{}, nextHudProbe{};
     std::string lastError;
 };
@@ -762,6 +779,13 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                 if (ScanMapSpecials(runtime, specials, error)) {
                     std::scoped_lock guard(c.markerLock);
                     c.mapSpecials = std::move(specials);
+                    const int count = static_cast<int>(c.mapSpecials.size());
+                    if (count != c.lastSpecialCount) {
+                        c.lastSpecialCount = count;
+                        const std::string_view args[]{std::to_string(count)};
+                        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                            c.text.Format("log.map_scan", "Beyond-view: {0} special pets", args));
+                    }
                 } else if (!error.empty()) {
                     ReportError(c, error);
                 }
@@ -1321,6 +1345,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.3.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.4.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
