@@ -24,6 +24,7 @@
     "log.pass": "赌狗的命：击杀 {0}，压血 {1}",
     "log.capture_clear": "捕捉冷却清除：{0}/{1} -> {2}/{3}",
     "log.respawn_probe": "重生实验 {0}：怪物 {1} -> {2}",
+    "log.respawn_skip": "重生实验跳过：当前怪物过多",
     "log.hud_probe": "HUD 实验：条目 {0}->{1} 数量={2} 移动={3} 触发={4}",
     "log.hud_stage": "HUD 实验：{0}",
     "log.map_scan": "超视距：{0} 条特殊奇波",
