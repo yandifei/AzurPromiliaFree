@@ -1369,9 +1369,10 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                                 runtime.Method(listClass, "get_Count", "System.Int32"), dumpList));
                             const auto* item = runtime.TryMethod(listClass, "get_Item", "@ref",
                                 {"System.Int32"});
-                            const int dumpLimit = dumpCount < 3 ? dumpCount : 3;
-                            if (dumpLimit > 0) c.entryDumped = true;
-                            for (int index = 0; index < dumpLimit && item != nullptr; ++index) {
+                            const int dumpStart = dumpCount > 3 ? dumpCount - 3 : 0;
+                            if (dumpCount > 0) c.entryDumped = true;
+                            for (int index = dumpStart; index < dumpCount && item != nullptr;
+                                 ++index) {
                                 try {
                                     auto* entry = runtime.Invoke(item, dumpList, {&index});
                                     if (entry == nullptr) continue;
@@ -2179,6 +2180,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.12.7"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.12.8"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
