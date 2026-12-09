@@ -1162,39 +1162,66 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                             runtime.Method(listClass, "get_Count", "System.Int32"), list));
                     };
                     const auto before = count();
-                    auto* entry = runtime.New("Protocal.Cs.WorldSpecialMonster");
-                    auto* entryClass = runtime.Api().v1.il2cpp_object_get_class(entry);
-                    const auto setInt = [&](const char* name, std::int32_t value) {
-                        if (const auto* method = runtime.TryMethod(entryClass, name, "System.Void",
-                                {"System.Int32"}))
-                            runtime.Invoke(method, entry, {&value});
-                    };
-                    const auto mapId = WorldId(runtime, AzurWorldInstance(runtime));
-                    setInt("set_mapId", mapId);
-                    setInt("set_petId", 500220);
-                    setInt("set_specialType", 1);
-                    setInt("set_objId", 0);
-                    setInt("set_groupId", 0);
-                    setInt("set_index", 0);
-                    bool yes = true, no = false;
-                    if (const auto* method = runtime.TryMethod(entryClass, "set_init",
-                            "System.Void", {"System.Boolean"}))
-                        runtime.Invoke(method, entry, {&yes});
-                    if (const auto* method = runtime.TryMethod(entryClass, "set_isRandomMonster",
-                            "System.Void", {"System.Boolean"}))
-                        runtime.Invoke(method, entry, {&no});
-                    if (const auto* add = runtime.TryMethod(listClass, "Add", "System.Void",
-                            {"Protocal.Cs.WorldSpecialMonster"}))
-                        runtime.Invoke(add, list, {entry});
-                    const auto after = count();
                     float player[3]{};
-                    if (PlayerPosition(runtime, player)) {
-                        Vec3f position{player[0] + 5.f, player[1], player[2]};
-                        if (const auto* setPos = runtime.TryMethod(
-                                runtime.Api().v1.il2cpp_object_get_class(store),
-                                "SetSpecialMonsterPos", "System.Void",
-                                {"Protocal.Cs.WorldSpecialMonster", "UnityEngine.Vector3"}))
-                            runtime.Invoke(setPos, store, {entry, &position});
+                    const bool hasPosition = PlayerPosition(runtime, player);
+                    Vec3f position{};
+                    if (hasPosition) position = Vec3f{player[0] + 5.f, player[1], player[2]};
+                    const auto mapIdU = static_cast<std::uint32_t>(
+                        WorldId(runtime, AzurWorldInstance(runtime)));
+                    const auto* upsert = runtime.TryMethod(
+                        runtime.Api().v1.il2cpp_object_get_class(store),
+                        "UpsertSpecialMonsterFromMail", "System.Void",
+                        {"System.UInt32", "System.UInt32", "System.UInt32", "System.UInt32",
+                         "UnityEngine.Vector3"});
+                    if (upsert != nullptr && hasPosition) {
+                        const auto attempt = [&](const char* tag, std::uint32_t a,
+                                                 std::uint32_t b, std::uint32_t c2,
+                                                 std::uint32_t d) {
+                            runtime.Invoke(upsert, store, {&a, &b, &c2, &d, &position});
+                            const std::string countText = std::to_string(count());
+                            const std::string_view args[]{std::string_view(tag), countText};
+                            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                                c.text.Format("log.upsert_try", "Upsert {0}: entries={1}",
+                                    args));
+                        };
+                        attempt("A", 500220, 1, mapIdU, 0);
+                        attempt("B", 0, 500220, 1, mapIdU);
+                        attempt("C", mapIdU, 500220, 1, 0);
+                    }
+                    auto after = count();
+                    if (after == before) {
+                        auto* entry = runtime.New("Protocal.Cs.WorldSpecialMonster");
+                        auto* entryClass = runtime.Api().v1.il2cpp_object_get_class(entry);
+                        const auto setInt = [&](const char* name, std::int32_t value) {
+                            if (const auto* method = runtime.TryMethod(entryClass, name,
+                                    "System.Void", {"System.Int32"}))
+                                runtime.Invoke(method, entry, {&value});
+                        };
+                        const auto mapId = WorldId(runtime, AzurWorldInstance(runtime));
+                        setInt("set_mapId", mapId);
+                        setInt("set_petId", 500220);
+                        setInt("set_specialType", 1);
+                        setInt("set_objId", 0);
+                        setInt("set_groupId", 0);
+                        setInt("set_index", 0);
+                        bool yes = true, no = false;
+                        if (const auto* method = runtime.TryMethod(entryClass, "set_init",
+                                "System.Void", {"System.Boolean"}))
+                            runtime.Invoke(method, entry, {&yes});
+                        if (const auto* method = runtime.TryMethod(entryClass,
+                                "set_isRandomMonster", "System.Void", {"System.Boolean"}))
+                            runtime.Invoke(method, entry, {&no});
+                        if (const auto* add = runtime.TryMethod(listClass, "Add", "System.Void",
+                                {"Protocal.Cs.WorldSpecialMonster"}))
+                            runtime.Invoke(add, list, {entry});
+                        if (hasPosition) {
+                            if (const auto* setPos = runtime.TryMethod(
+                                    runtime.Api().v1.il2cpp_object_get_class(store),
+                                    "SetSpecialMonsterPos", "System.Void",
+                                    {"Protocal.Cs.WorldSpecialMonster", "UnityEngine.Vector3"}))
+                                runtime.Invoke(setPos, store, {entry, &position});
+                        }
+                        after = count();
                     }
                     bool visible = false;
                     if (auto* hud = HudManager(runtime)) {
@@ -1742,6 +1769,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.13.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.14.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
