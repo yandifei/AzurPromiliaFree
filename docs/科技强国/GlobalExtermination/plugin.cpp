@@ -816,6 +816,7 @@ struct Context {
     CabbirdUnityMethodHookInfoV1 presenceHook{sizeof(CabbirdUnityMethodHookInfoV1)};
     std::atomic_bool presenceHookActive{};
     std::atomic_bool presenceTargetValid{};
+    std::atomic_bool advanceNow{};
     std::atomic<std::int32_t> presenceTarget[3]{};
     std::atomic<std::uint64_t> presenceUuid{};
     std::uintptr_t presenceStateClass{};
@@ -955,6 +956,7 @@ void __fastcall DeathDetour(std::int32_t id, bool server, const Method* method) 
                     c->passStarted = Clock::now();
                     c->passKilled = true;
                 }
+                if (c->visitBoss) c->advanceNow.store(true);
             }
         } catch (...) {}
     }
@@ -2498,6 +2500,7 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
                                       const CabbirdUnityPlayerSnapshotV1& player) {
     std::vector<Visit> route;
     std::vector<Visit> fallback;
+    int skippedNoCount{};
     WorldView view;
     std::string detail;
     if (!OpenWorld(r, view, detail)) {
@@ -2573,14 +2576,28 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
             if (isDone || !isActive) continue;
             if (point.x == 0 && point.y == 0 && point.z == 0) continue;
             Category category = Category::Ordinary;
+            int bossId = 0;
             double best = 1e9;
             for (const auto& p : c.points) {
                 if (p.scene != scene || p.kind != 'b') continue;
                 const double dx = p.x - point.x, dz = p.z - point.z;
                 const double d = dx * dx + dz * dz;
-                if (d < best) { best = d; category = c.bossTable.Of(p.petId); }
+                if (d < best) {
+                    best = d;
+                    category = c.bossTable.Of(p.petId);
+                    bossId = p.petId;
+                }
             }
             if (best > 81.0 || category == Category::Protected || !Enabled(s, category)) continue;
+            if (const Method* count = r.TryMethod(mapClass, "GetBossRefreshCount",
+                    "System.UInt32", {"System.Int32", "System.UInt32"})) {
+                std::uint32_t idArg = static_cast<std::uint32_t>(bossId);
+                auto* boxed = r.Invoke(count, view.map, {&sceneArg, &idArg});
+                if (boxed != nullptr && r.Value<std::uint32_t>(boxed) == 0) {
+                    ++skippedNoCount;
+                    continue;
+                }
+            }
             Visit visit;
             visit.scene = scene;
             visit.x = point.x;
@@ -2612,6 +2629,9 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
         "live boss route scene " + std::to_string(scene) + " visits=" +
             std::to_string(route.size()));
+    if (skippedNoCount > 0)
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "live boss skipped no-count=" + std::to_string(skippedNoCount));
     return route;
 }
 
@@ -3144,6 +3164,10 @@ std::string NearbySummary(Context& c, Runtime& runtime, const CabbirdUnityPlayer
 void TickSettle(Context& c, Runtime& runtime, const Settings& s,
                 const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
     if (now < c.settleAt) return;
+    if (c.advanceNow.exchange(false)) {
+        NextVisit(c, runtime, s, player, now);
+        return;
+    }
     if (c.aoiTargetValid && now >= c.aoiRefreshAt) {
         MoveAoi(c, runtime, c.aoiTarget.x, c.aoiTarget.y, c.aoiTarget.z);
         c.aoiRefreshAt = now + std::chrono::milliseconds(500);
@@ -3302,6 +3326,10 @@ void SettleStruck(Context& c, Runtime& runtime, Clock::time_point now) {
 
 void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const Settings& s,
               const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
+    if (c.advanceNow.exchange(false)) {
+        NextVisit(c, runtime, s, player, now);
+        return;
+    }
     if (now < c.nextKill) return;
     double interval = s.killInterval;
     interval *= 0.7 + static_cast<double>(std::random_device{}() % 60) / 100.0;
@@ -4352,13 +4380,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.15.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.15.2"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
-
-
-
 
 
 
