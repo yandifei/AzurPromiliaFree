@@ -818,6 +818,7 @@ struct Context {
     std::vector<MapSpecial> mapSpecials;
     std::string auraError;
     bool probed{};
+    bool drawProbed{};
     bool respawnRan{};
     int lastSpecialCount{-1};
     Clock::time_point nextScan{}, nextCapture{}, nextCaptureLog{}, nextRefreshProbe{}, nextHudProbe{};
@@ -1218,35 +1219,53 @@ std::string DistanceText(float meters) {
 // World-anchored icon + distance for the MapStore list, matching the shape of
 // the game's own special-pet markers.
 void DrawSpecialsWorld(Context& c, const CabbirdUiServiceV1* ui) {
-    if (ui->draw_entity_label == nullptr || ui->draw_entity_box3d == nullptr ||
-        c.entities == nullptr || c.entities->camera == nullptr)
-        return;
     std::vector<MapSpecial> specials;
     { std::scoped_lock guard(c.markerLock); specials = c.mapSpecials; }
-    if (specials.empty()) return;
+    const bool servicesOk = ui->draw_entity_label != nullptr && ui->draw_entity_box3d != nullptr &&
+        c.entities != nullptr && c.entities->camera != nullptr;
     CabbirdEspCameraV1 camera{sizeof(camera)};
-    if (!Succeeded(c.entities->camera(c.entities->user, &camera))) return;
-    int shown{};
-    for (const auto& special : specials) {
-        if (shown++ >= 12) break;
-        if (std::fabs(special.position[0]) + std::fabs(special.position[1]) +
-            std::fabs(special.position[2]) < 0.001)
-            continue;
-        CabbirdEspEntityBoundsV1 bounds{sizeof(bounds)};
-        bounds.center[0] = special.position[0];
-        bounds.center[1] = special.position[1] + 1.1;
-        bounds.center[2] = special.position[2];
-        bounds.extent[0] = 0.25;
-        bounds.extent[1] = 0.25;
-        bounds.extent[2] = 0.25;
-        CabbirdEspBoxStyleV1 style{sizeof(style)};
-        style.color_rgba = special.specialType > 0 ? CABBIRD_RGBA_V1(255, 120, 40, 255)
-                                                   : CABBIRD_RGBA_V1(120, 200, 255, 255);
-        style.thickness = 1.2f;
-        static_cast<void>(ui->draw_entity_box3d(ui->user, &camera, &bounds, &style));
-        const std::string text = special.label + "  " + DistanceText(special.distance);
-        static_cast<void>(ui->draw_entity_label(ui->user, &camera, &bounds,
-            StringView(text), style.color_rgba));
+    CabbirdStatusV1 cameraStatus{};
+    if (servicesOk) cameraStatus = c.entities->camera(c.entities->user, &camera);
+    int boxCode = -1;
+    int labelCode = -1;
+    int shown = 0;
+    if (servicesOk && Succeeded(cameraStatus)) {
+        for (const auto& special : specials) {
+            if (shown >= 12) break;
+            if (std::fabs(special.position[0]) + std::fabs(special.position[1]) +
+                std::fabs(special.position[2]) < 0.001)
+                continue;
+            CabbirdEspEntityBoundsV1 bounds{sizeof(bounds)};
+            bounds.center[0] = special.position[0];
+            bounds.center[1] = special.position[1] + 1.1;
+            bounds.center[2] = special.position[2];
+            bounds.extent[0] = 0.25;
+            bounds.extent[1] = 0.25;
+            bounds.extent[2] = 0.25;
+            CabbirdEspBoxStyleV1 style{sizeof(style)};
+            style.color_rgba = special.specialType > 0 ? CABBIRD_RGBA_V1(255, 120, 40, 255)
+                                                       : CABBIRD_RGBA_V1(120, 200, 255, 255);
+            style.thickness = 1.2f;
+            const int box = ui->draw_entity_box3d(ui->user, &camera, &bounds, &style);
+            const std::string text = special.label + "  " + DistanceText(special.distance);
+            const int label = ui->draw_entity_label(ui->user, &camera, &bounds,
+                StringView(text), style.color_rgba);
+            if (shown == 0) {
+                boxCode = box;
+                labelCode = label;
+            }
+            ++shown;
+        }
+    }
+    if (!c.drawProbed) {
+        c.drawProbed = true;
+        const std::string text = "draw diag: entries=" + std::to_string(specials.size()) +
+            " ui=" + (servicesOk ? "1" : "0") +
+            " cameraStatus=" + std::to_string(cameraStatus.code) +
+            " shown=" + std::to_string(shown) +
+            " box=" + std::to_string(boxCode) +
+            " label=" + std::to_string(labelCode);
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, text);
     }
 }
 
@@ -1460,6 +1479,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.7.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.7.2"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
