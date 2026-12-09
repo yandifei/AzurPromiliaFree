@@ -308,8 +308,7 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
     auto* world = runtime.Invoke(runtime.Method(worldClass, "get_Instance",
         "Lens.Gameplay.Modules.Azur.AzurWorld", {}, true));
     if (world == nullptr) { error = "AzurWorld instance unavailable"; return false; }
-    const auto* getMapMgr = runtime.TryMethod(worldClass, "get_WorldMapMgr",
-        "Azur.Gameplay.World.WorldMapMgr", {}, true);
+    const auto* getMapMgr = runtime.TryMethod(worldClass, "get_MapMgr", "@ref", {}, true);
     auto* manager = getMapMgr ? runtime.Invoke(getMapMgr) : nullptr;
     if (manager == nullptr) { error = "MapManager unavailable"; return false; }
     auto* managerClass = api.v1.il2cpp_object_get_class(manager);
@@ -603,14 +602,31 @@ Object* ServerMapOf(Runtime& runtime, Object* map) {
     return map ? runtime.Ref(map, "m_Server", "Azur.Gameplay.World.Service.Map.ServerMap") : nullptr;
 }
 
-Object* MapStoreOf(Runtime& runtime, Object* mapMgr) {
-    if (mapMgr == nullptr) return nullptr;
-    auto* klass = runtime.Api().v1.il2cpp_object_get_class(mapMgr);
-    if (const auto* get = runtime.TryMethod(klass, "GetMapStore", "@ref"))
-        if (auto* store = runtime.Invoke(get, mapMgr)) return store;
-    if (const auto* get = runtime.TryMethod(klass, "get_mapStore", "@ref"))
-        return runtime.Invoke(get, mapMgr);
+Object* MapStoreManager(Runtime& runtime) {
+    auto* world = AzurWorldInstance(runtime);
+    if (world == nullptr) return nullptr;
+    auto* klass = runtime.Api().v1.il2cpp_object_get_class(world);
+    if (const auto* get = runtime.TryMethod(klass, "get_MapMgr", "@ref", {}, true))
+        if (auto* value = runtime.Invoke(get)) return value;
+    if (const auto* get = runtime.TryMethod(klass, "get_MapMgr", "@ref"))
+        if (auto* value = runtime.Invoke(get, world)) return value;
     return nullptr;
+}
+
+Object* MapStoreObject(Runtime& runtime) {
+    auto* manager = MapStoreManager(runtime);
+    if (manager == nullptr) return nullptr;
+    auto* klass = runtime.Api().v1.il2cpp_object_get_class(manager);
+    if (const auto* get = runtime.TryMethod(klass, "GetMapStore", "@ref"))
+        if (auto* store = runtime.Invoke(get, manager)) return store;
+    if (const auto* get = runtime.TryMethod(klass, "get_mapStore", "@ref"))
+        return runtime.Invoke(get, manager);
+    return nullptr;
+}
+
+Object* MapStoreOf(Runtime& runtime, Object* mapMgr) {
+    (void)mapMgr;
+    return MapStoreObject(runtime);
 }
 
 Object* HudManager(Runtime& runtime) {
@@ -699,6 +715,8 @@ struct Context {
     std::vector<MapSpecial> mapSpecials;
     std::string auraError;
     bool probed{};
+    bool respawnRan{};
+    int lastSpecialCount{-1};
     Clock::time_point nextScan{}, nextCapture{}, nextCaptureLog{}, nextRefreshProbe{}, nextHudProbe{};
     std::string lastError;
 };
@@ -736,9 +754,12 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     ReportError(c, "capture cooldown: player data is unavailable");
                 } else if (snapshot.cleared && now >= c.nextCaptureLog) {
                     c.nextCaptureLog = now + std::chrono::milliseconds(2000);
-                    const std::string_view args[]{
-                        std::to_string(snapshot.time), std::to_string(snapshot.remaining),
-                        std::to_string(snapshot.afterTime), std::to_string(snapshot.afterRemaining)};
+                    const std::string timeText = std::to_string(snapshot.time);
+                    const std::string remainingText = std::to_string(snapshot.remaining);
+                    const std::string afterTimeText = std::to_string(snapshot.afterTime);
+                    const std::string afterRemainingText = std::to_string(snapshot.afterRemaining);
+                    const std::string_view args[]{timeText, remainingText, afterTimeText,
+                        afterRemainingText};
                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                         c.text.Format("log.capture_clear",
                             "Capture cooldown cleared: {0}/{1} -> {2}/{3}", args));
@@ -762,6 +783,14 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                 if (ScanMapSpecials(runtime, specials, error)) {
                     std::scoped_lock guard(c.markerLock);
                     c.mapSpecials = std::move(specials);
+                    const int count = static_cast<int>(c.mapSpecials.size());
+                    if (count != c.lastSpecialCount) {
+                        c.lastSpecialCount = count;
+                        const std::string countText = std::to_string(count);
+                        const std::string_view args[]{countText};
+                        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                            c.text.Format("log.map_scan", "Beyond-view: {0} special pets", args));
+                    }
                 } else if (!error.empty()) {
                     ReportError(c, error);
                 }
@@ -778,67 +807,53 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, line);
             } catch (...) {}
         }
-        if (settings.refreshProbe != 0 && now >= c.nextRefreshProbe) {
-            c.nextRefreshProbe = now + std::chrono::seconds(15);
+        if (settings.refreshProbe == 0) c.respawnRan = false;
+        if (settings.refreshProbe != 0 && !c.respawnRan) {
+            c.respawnRan = true;
             try {
                 const auto before = MonsterCount(runtime);
-                auto* world = AzurWorldInstance(runtime);
-                auto* map = SceneMapService(runtime);
-                auto* mapMgr = MapManager(runtime);
-                auto* server = ServerMapOf(runtime, map);
-                std::int32_t mapId = WorldId(runtime, world);
-                std::int32_t objectId = FirstGroupObject(runtime, map, mapId);
-                std::string detail = "map=" + std::to_string(mapId) + " obj=none";
-                bool requested = false;
-                if (objectId > 0 && map != nullptr && server != nullptr) {
-                    runtime.Invoke(runtime.Method(runtime.Api().v1.il2cpp_object_get_class(server),
-                        "ResetObjectServerData", "System.Void", {"System.Int32"}),
-                        server, {&objectId});
-                    auto* data = runtime.Invoke(runtime.Method(
-                        runtime.Api().v1.il2cpp_object_get_class(server), "CreateServerData",
-                        "Azur.Gameplay.World.Service.Map.ObjectServerData", {"System.Int32"}),
-                        server, {&objectId});
-                    bool active = true, create = true;
-                    std::uint64_t sequence{};
-                    runtime.Invoke(runtime.Method(runtime.Api().v1.il2cpp_object_get_class(map),
-                        "RefreshMapObjectState", "System.Void",
-                        {"System.Int32", "Azur.Gameplay.World.Service.Map.ObjectServerData",
-                         "System.Boolean", "System.Boolean", "System.UInt64"}),
-                        map, {&objectId, data, &active, &create, &sequence});
-                    if (mapMgr != nullptr)
-                        runtime.Invoke(runtime.Method(runtime.Api().v1.il2cpp_object_get_class(mapMgr),
-                            "RefreshAllMapObjectState", "System.Void"), mapMgr);
-                    try {
-                        if (const auto* request = runtime.TryMethod(
-                                runtime.Api().v1.il2cpp_object_get_class(map),
-                                "RequestRemoteDynamicObjects", "System.Void",
-                                {"System.Int32", "System.Action<System.Int32>"})) {
-                            runtime.Invoke(request, map, {&objectId, nullptr});
-                            requested = true;
-                        }
-                        auto* typeClass = runtime.Class("Lens.Gameplay.Modules.Azur.EWorldObjectType");
-                        for (const auto* name : {"FixedEnemies", "RandomEnemies"}) {
-                            auto* field = runtime.TryField(typeClass, name,
-                                "Lens.Gameplay.Modules.Azur.EWorldObjectType", true);
-                            if (field == nullptr) continue;
-                            auto type = runtime.Static<std::int32_t>(field);
-                            if (const auto* ids = runtime.TryMethod(
+                if (before > 200) {
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        c.text.Text("log.respawn_skip", "Respawn probe skipped: too many monsters"));
+                } else {
+                    auto* world = AzurWorldInstance(runtime);
+                    auto* map = SceneMapService(runtime);
+                    auto* server = ServerMapOf(runtime, map);
+                    std::int32_t mapId = WorldId(runtime, world);
+                    std::int32_t objectId = FirstGroupObject(runtime, map, mapId);
+                    std::string detail = "map=" + std::to_string(mapId) + " obj=none";
+                    if (objectId > 0 && map != nullptr && server != nullptr) {
+                        runtime.Invoke(runtime.Method(runtime.Api().v1.il2cpp_object_get_class(server),
+                            "ResetObjectServerData", "System.Void", {"System.Int32"}),
+                            server, {&objectId});
+                        auto* data = runtime.Invoke(runtime.Method(
+                            runtime.Api().v1.il2cpp_object_get_class(server), "CreateServerData",
+                            "Azur.Gameplay.World.Service.Map.ObjectServerData", {"System.Int32"}),
+                            server, {&objectId});
+                        bool active = true, create = true;
+                        std::uint64_t sequence{};
+                        runtime.Invoke(runtime.Method(runtime.Api().v1.il2cpp_object_get_class(map),
+                            "RefreshMapObjectState", "System.Void",
+                            {"System.Int32", "Azur.Gameplay.World.Service.Map.ObjectServerData",
+                             "System.Boolean", "System.Boolean", "System.UInt64"}),
+                            map, {&objectId, data, &active, &create, &sequence});
+                        try {
+                            if (const auto* request = runtime.TryMethod(
                                     runtime.Api().v1.il2cpp_object_get_class(map),
-                                    "RequestDynamicMapObjectIds", "System.Void",
-                                    {"System.Int32", "Lens.Gameplay.Modules.Azur.EWorldObjectType",
-                                     "System.Action<System.Collections.Generic.List<System.Int32>>"})) {
-                                runtime.Invoke(ids, map, {&mapId, &type, nullptr});
-                                requested = true;
-                            }
-                        }
-                    } catch (...) {}
-                    detail = "map=" + std::to_string(mapId) + " obj=" + std::to_string(objectId) +
-                        (requested ? " req" : "");
+                                    "RequestRemoteDynamicObjects", "System.Void",
+                                    {"System.Int32", "System.Action<System.Int32>"}))
+                                runtime.Invoke(request, map, {&objectId, nullptr});
+                        } catch (...) {}
+                        detail = "map=" + std::to_string(mapId) + " obj=" + std::to_string(objectId);
+                    }
+                    const auto after = MonsterCount(runtime);
+                    const std::string beforeText = std::to_string(before);
+                    const std::string afterText = std::to_string(after);
+                    const std::string_view args[]{detail, beforeText, afterText};
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        c.text.Format("log.respawn_probe",
+                            "Respawn probe one-shot {0}: monsters {1} -> {2}", args));
                 }
-                const auto after = MonsterCount(runtime);
-                const std::string_view args[]{detail, std::to_string(before), std::to_string(after)};
-                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                    c.text.Format("log.respawn_probe", "Respawn probe {0}: monsters {1} -> {2}", args));
             } catch (const std::exception& e) { ReportError(c, e.what()); }
             catch (...) { ReportError(c, "respawn probe failed"); }
         }
@@ -878,7 +893,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                                 "SetSpecialMonsterPos", "System.Void",
                                 {"Protocal.Cs.WorldSpecialMonster", "UnityEngine.Vector3"});
                             if (item != nullptr && createPos != nullptr && setPos != nullptr) {
-                                const int limit = count < 64 ? count : 64;
+                                const int limit = count < 16 ? count : 16;
                                 for (int index = 0; index < limit; ++index) {
                                     try {
                                         auto* entry = runtime.Invoke(item, list, {&index});
@@ -908,9 +923,12 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                                 visible = runtime.Value<bool>(runtime.Invoke(trigger, hud));
                         }
                         const auto after = SpecialEntryCount(runtime, store);
-                        const std::string_view args[]{std::to_string(before),
-                            std::to_string(after), std::to_string(count),
-                            std::to_string(moved), visible ? "1" : "0"};
+                        const std::string beforeText = std::to_string(before);
+                        const std::string afterText = std::to_string(after);
+                        const std::string countText = std::to_string(count);
+                        const std::string movedText = std::to_string(moved);
+                        const std::string_view args[]{beforeText, afterText, countText,
+                            movedText, visible ? "1" : "0"};
                         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                             c.text.Format("log.hud_probe",
                                 "HUD probe: entries {0}->{1} count={2} moved={3} trigger={4}", args));
@@ -986,7 +1004,9 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             c.markers = std::move(markers);
         }
         if (killedCount != 0 || weakenedCount != 0) {
-            const std::string_view args[]{std::to_string(killedCount), std::to_string(weakenedCount)};
+            const std::string killedText = std::to_string(killedCount);
+            const std::string weakenedText = std::to_string(weakenedCount);
+            const std::string_view args[]{killedText, weakenedText};
             Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                 c.text.Format("log.pass", "Gambler's Life: killed {0}, weakened {1}", args));
         }
@@ -1148,9 +1168,10 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         checkbox("settings.include_boss", "Include bosses", settings.includeBoss);
         checkbox("settings.avoid_mimics", "Skip mimics", settings.avoidMimics);
         c.ui->separator(c.ui->user);
-        const std::string_view stats[]{std::to_string(c.kills.load(std::memory_order_relaxed)),
-            std::to_string(c.weakened.load(std::memory_order_relaxed)),
-            std::to_string(c.rareFound.load(std::memory_order_relaxed))};
+        const std::string killsText = std::to_string(c.kills.load(std::memory_order_relaxed));
+        const std::string weakenedText = std::to_string(c.weakened.load(std::memory_order_relaxed));
+        const std::string rareText = std::to_string(c.rareFound.load(std::memory_order_relaxed));
+        const std::string_view stats[]{killsText, weakenedText, rareText};
         c.ui->text(c.ui->user,
             StringView(c.text.Format("stats.summary", "Kills {0} | Weakened {1} | Rares {2}", stats)));
         std::string protectedList;
@@ -1176,8 +1197,9 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 if (shown++ >= 8) break;
                 const std::string name = marker.name.empty()
                     ? c.text.Text("markers.unnamed", "Kibo") : marker.name;
-                const std::string_view args[]{name,
-                    std::to_string(static_cast<int>(std::lround(marker.distance)))};
+                const std::string distanceText = std::to_string(
+                    static_cast<int>(std::lround(marker.distance)));
+                const std::string_view args[]{name, distanceText};
                 std::string label = c.text.Format("markers.teleport", "Teleport to {0} ({1} m)", args);
                 label += "###tp" + std::to_string(marker.id);
                 if (c.ui->button(c.ui->user, StringView(label), 0, 0) != 0)
@@ -1193,7 +1215,8 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 if (std::fabs(special.position[0]) + std::fabs(special.position[1]) +
                     std::fabs(special.position[2]) < 0.001)
                     continue;
-                const std::string_view args[]{special.label, DistanceText(special.distance)};
+                const std::string distanceText = DistanceText(special.distance);
+                const std::string_view args[]{special.label, distanceText};
                 std::string label = c.text.Format("markers.teleport_special",
                     "Teleport: {0} ({1})", args);
                 label += "###ms" + std::to_string(shown);
@@ -1321,6 +1344,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.3.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.6.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
