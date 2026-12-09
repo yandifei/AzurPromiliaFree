@@ -361,6 +361,8 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
     const bool hasOrigin = PlayerPosition(runtime, origin);
     std::set<std::int32_t> seen;
     int posFail{};
+    int posNull{};
+    int posConvFail{};
     for (std::int32_t index = 0; index < count; ++index) {
         try {
             auto* entry = runtime.Invoke(item, list, {&index});
@@ -411,9 +413,15 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
                                 position = runtime.Value<Vec3f>(
                                     runtime.Invoke(toClient, nullptr, {pos}));
                                 havePosition = true;
-                            } catch (...) {}
+                            } catch (...) { ++posConvFail; }
+                        } else {
+                            ++posConvFail;
                         }
+                    } else {
+                        ++posNull;
                     }
+                } else {
+                    ++posNull;
                 }
             }
             if (!havePosition) { ++posFail; continue; }
@@ -431,7 +439,9 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
     }
     if (out.empty() && count > 0) {
         error = "special entries filtered: raw=" + std::to_string(count) +
-            " posFail=" + std::to_string(posFail);
+            " posFail=" + std::to_string(posFail) +
+            " null=" + std::to_string(posNull) +
+            " conv=" + std::to_string(posConvFail);
         return false;
     }
     std::stable_sort(out.begin(), out.end(), [](const MapSpecial& a, const MapSpecial& b) {
@@ -624,6 +634,11 @@ void ProbeInjectApi(Runtime& runtime, std::vector<std::string>& lines) {
             lines.push_back("protohelper ToClientPos found");
         else
             lines.push_back("protohelper ToClientPos missing");
+        if (runtime.TryMethod(helper, "ToServerPos", "Protocal.Cs.Position",
+                {"UnityEngine.Vector3"}, true))
+            lines.push_back("protohelper ToServerPos found");
+        else
+            lines.push_back("protohelper ToServerPos missing");
     } catch (...) {
         lines.push_back("protohelper unavailable");
     }
@@ -1364,6 +1379,21 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                         if (const auto* method = runtime.TryMethod(entryClass,
                                 "set_isRandomMonster", "System.Void", {"System.Boolean"}))
                             runtime.Invoke(method, entry, {&no});
+                        if (hasPosition) {
+                            if (const auto* toServer = runtime.TryMethod("ProtoHelper",
+                                    "ToServerPos", "Protocal.Cs.Position",
+                                    {"UnityEngine.Vector3"}, true)) {
+                                try {
+                                    if (auto* serverPos = runtime.Invoke(toServer, nullptr,
+                                            {&position})) {
+                                        if (const auto* setPosField = runtime.TryMethod(
+                                                entryClass, "set_pos", "System.Void",
+                                                {"Protocal.Cs.Position"}))
+                                            runtime.Invoke(setPosField, entry, {serverPos});
+                                    }
+                                } catch (...) {}
+                            }
+                        }
                         if (const auto* add = runtime.TryMethod(listClass, "Add", "System.Void",
                                 {"Protocal.Cs.WorldSpecialMonster"}))
                             runtime.Invoke(add, list, {entry});
@@ -1959,6 +1989,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.18.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.18.2"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
