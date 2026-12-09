@@ -1021,6 +1021,7 @@ struct Context {
     Clock::time_point nextScan{}, nextCapture{}, nextCaptureLog{}, nextRefreshProbe{}, nextHudProbe{};
     Clock::time_point nextStatsLog{};
     Clock::time_point nextObjectScan{};
+    Clock::time_point nextDrawLog{};
     std::string lastError;
 };
 
@@ -1788,13 +1789,38 @@ std::string DistanceText(float meters) {
 // the game's own special-pet markers.
 void DrawSpecialsWorld(Context& c, const CabbirdUiServiceV1* ui) {
     if (ui->draw_entity_label == nullptr || ui->draw_entity_box3d == nullptr ||
-        c.entities == nullptr || c.entities->camera == nullptr)
+        c.entities == nullptr || c.entities->camera == nullptr) {
+        if (Clock::now() >= c.nextDrawLog) {
+            c.nextDrawLog = Clock::now() + std::chrono::seconds(5);
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                c.text.Text("log.draw_unavailable",
+                    "Draw specials: entity draw APIs unavailable"));
+        }
         return;
+    }
     std::vector<MapSpecial> specials;
     { std::scoped_lock guard(c.markerLock); specials = c.mapSpecials; }
     if (specials.empty()) return;
     CabbirdEspCameraV1 camera{sizeof(camera)};
-    if (!Succeeded(c.entities->camera(c.entities->user, &camera))) return;
+    if (!Succeeded(c.entities->camera(c.entities->user, &camera))) {
+        if (Clock::now() >= c.nextDrawLog) {
+            c.nextDrawLog = Clock::now() + std::chrono::seconds(5);
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                c.text.Text("log.draw_camera", "Draw specials: camera unavailable"));
+        }
+        return;
+    }
+    if (Clock::now() >= c.nextDrawLog) {
+        c.nextDrawLog = Clock::now() + std::chrono::seconds(5);
+        const std::string countText = std::to_string(specials.size());
+        const std::string xText = std::to_string(static_cast<int>(specials.front().position[0]));
+        const std::string yText = std::to_string(static_cast<int>(specials.front().position[1]));
+        const std::string zText = std::to_string(static_cast<int>(specials.front().position[2]));
+        const std::string_view args[]{countText, xText, yText, zText};
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            c.text.Format("log.draw_specials",
+                "Draw specials: {0} entries, first=({1},{2},{3})", args));
+    }
     int shown{};
     for (const auto& special : specials) {
         if (shown++ >= 12) break;
@@ -2030,6 +2056,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.19.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.19.2"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
