@@ -49,7 +49,7 @@ constexpr auto kAuraContract = "research.gamblers-life.aura.v1";
 
 struct Settings {
     int enabled{1}, captureNoCooldown{1}, keepRare{1}, includeBoss{}, avoidMimics{1}, mapScan{1};
-    int apiProbe{}, refreshProbe{}, hudProbe{}, syncProbe{};
+    int apiProbe{}, refreshProbe{}, hudProbe{}, syncProbe{}, injectProbe{};
     int hudRangeOn{};
     float hudRange{2000.f};
     float interval{1.f};
@@ -58,8 +58,8 @@ struct Settings {
     bool operator==(const Settings&) const = default;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings, enabled, captureNoCooldown, keepRare,
-    includeBoss, avoidMimics, mapScan, apiProbe, refreshProbe, hudProbe, syncProbe, hudRangeOn,
-    hudRange, interval, keepPercent)
+    includeBoss, avoidMimics, mapScan, apiProbe, refreshProbe, hudProbe, syncProbe, injectProbe,
+    hudRangeOn, hudRange, interval, keepPercent)
 
 Json Toggle() { return {{"type", "integer"}, {"minimum", 0}, {"maximum", 1}}; }
 Json Number(double minimum, double maximum) {
@@ -80,6 +80,7 @@ Json Schema() {
         {"refreshProbe", Toggle()},
         {"hudProbe", Toggle()},
         {"syncProbe", Toggle()},
+        {"injectProbe", Toggle()},
         {"hudRangeOn", Toggle()},
         {"hudRange", Number(100, 5000)},
         {"interval", Number(0.2, 5)},
@@ -97,6 +98,7 @@ bool Valid(const Settings& s) {
         (s.avoidMimics == 0 || s.avoidMimics == 1) && (s.mapScan == 0 || s.mapScan == 1) &&
         (s.apiProbe == 0 || s.apiProbe == 1) && (s.refreshProbe == 0 || s.refreshProbe == 1) &&
         (s.hudProbe == 0 || s.hudProbe == 1) && (s.syncProbe == 0 || s.syncProbe == 1) &&
+        (s.injectProbe == 0 || s.injectProbe == 1) &&
         (s.hudRangeOn == 0 || s.hudRangeOn == 1) &&
         std::isfinite(s.hudRange) && s.hudRange >= 100 && s.hudRange <= 5000 &&
         std::isfinite(s.interval) && s.interval >= 0.2f && s.interval <= 5 &&
@@ -869,6 +871,7 @@ struct Context {
     bool respawnLocked{};
     bool syncRan{};
     bool syncLocked{};
+    bool injectRan{};
     int lastSpecialCount{-1};
     bool hudRangeApplied{};
     float hudOuterOriginal{};
@@ -1141,6 +1144,74 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                 }
             } catch (const std::exception& e) { ReportError(c, e.what()); }
             catch (...) { ReportError(c, "map sync probe failed"); }
+        }
+        if (settings.injectProbe == 0) c.injectRan = false;
+        if (settings.injectProbe != 0 && !c.injectRan) {
+            c.injectRan = true;
+            try {
+                auto* store = MapStoreObject(runtime);
+                auto* list = store ? runtime.Ref(store, "m_specialPets", "@ref") : nullptr;
+                if (list == nullptr && store != nullptr)
+                    list = runtime.Ref(store, "m_specialPets_sunc", "@ref");
+                if (store == nullptr || list == nullptr) {
+                    ReportError(c, "inject: MapStore or list is null");
+                } else {
+                    auto* listClass = runtime.Api().v1.il2cpp_object_get_class(list);
+                    const auto count = [&]() {
+                        return runtime.Value<std::int32_t>(runtime.Invoke(
+                            runtime.Method(listClass, "get_Count", "System.Int32"), list));
+                    };
+                    const auto before = count();
+                    auto* entry = runtime.New("Protocal.Cs.WorldSpecialMonster");
+                    auto* entryClass = runtime.Api().v1.il2cpp_object_get_class(entry);
+                    const auto setInt = [&](const char* name, std::int32_t value) {
+                        if (const auto* method = runtime.TryMethod(entryClass, name, "System.Void",
+                                {"System.Int32"}))
+                            runtime.Invoke(method, entry, {&value});
+                    };
+                    const auto mapId = WorldId(runtime, AzurWorldInstance(runtime));
+                    setInt("set_mapId", mapId);
+                    setInt("set_petId", 500220);
+                    setInt("set_specialType", 1);
+                    setInt("set_objId", 0);
+                    setInt("set_groupId", 0);
+                    setInt("set_index", 0);
+                    bool yes = true, no = false;
+                    if (const auto* method = runtime.TryMethod(entryClass, "set_init",
+                            "System.Void", {"System.Boolean"}))
+                        runtime.Invoke(method, entry, {&yes});
+                    if (const auto* method = runtime.TryMethod(entryClass, "set_isRandomMonster",
+                            "System.Void", {"System.Boolean"}))
+                        runtime.Invoke(method, entry, {&no});
+                    if (const auto* add = runtime.TryMethod(listClass, "Add", "System.Void",
+                            {"Protocal.Cs.WorldSpecialMonster"}))
+                        runtime.Invoke(add, list, {entry});
+                    const auto after = count();
+                    float player[3]{};
+                    if (PlayerPosition(runtime, player)) {
+                        Vec3f position{player[0] + 5.f, player[1], player[2]};
+                        if (const auto* setPos = runtime.TryMethod(
+                                runtime.Api().v1.il2cpp_object_get_class(store),
+                                "SetSpecialMonsterPos", "System.Void",
+                                {"Protocal.Cs.WorldSpecialMonster", "UnityEngine.Vector3"}))
+                            runtime.Invoke(setPos, store, {entry, &position});
+                    }
+                    bool visible = false;
+                    if (auto* hud = HudManager(runtime)) {
+                        if (const auto* trigger = runtime.TryMethod(
+                                runtime.Api().v1.il2cpp_object_get_class(hud),
+                                "TriggerHud", "System.Boolean"))
+                            visible = runtime.Value<bool>(runtime.Invoke(trigger, hud));
+                    }
+                    const std::string beforeText = std::to_string(before);
+                    const std::string afterText = std::to_string(after);
+                    const std::string_view args[]{beforeText, afterText, visible ? "1" : "0"};
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        c.text.Format("log.inject_probe",
+                            "HUD inject: entries {0}->{1} trigger={2}", args));
+                }
+            } catch (const std::exception& e) { ReportError(c, e.what()); }
+            catch (...) { ReportError(c, "inject probe failed"); }
         }
         if (settings.hudProbe != 0 && now >= c.nextHudProbe) {            c.nextHudProbe = now + std::chrono::seconds(15);
             try {
@@ -1487,6 +1558,7 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         checkbox("settings.refresh_probe", "Experimental: force map object refresh", settings.refreshProbe);
         checkbox("settings.hud_probe", "Experimental: HUD marker test", settings.hudProbe);
         checkbox("settings.sync_probe", "Experimental: map data sync (one-shot)", settings.syncProbe);
+        checkbox("settings.inject_probe", "Experimental: local HUD inject (one-shot)", settings.injectProbe);
         checkbox("settings.hud_range_on", "Beyond view: native HUD range", settings.hudRangeOn);
         c.ui->slider_float(c.ui->user,
             StringView(c.text.Text("settings.hud_range", "HUD range (m)")),
@@ -1670,6 +1742,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.12.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.13.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
