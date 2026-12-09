@@ -1221,10 +1221,10 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     Vec3f position{player[0] + 2.0f, player[1], player[2]};
                     if (!c.upsertProbed) {
                         c.upsertProbed = true;
-                        std::uint32_t m1 = 1111111;
-                        std::uint32_t m2 = 1111112;
-                        std::uint32_t m3 = 1111113;
-                        std::uint32_t m4 = 1111114;
+                        std::uint32_t m1 = static_cast<std::uint32_t>(mapId);
+                        std::uint32_t m2 = static_cast<std::uint32_t>(objectId > 0 ? objectId : 0);
+                        std::uint32_t m3 = 1;
+                        std::uint32_t m4 = 500220;
                         const auto beforeProbe = SpecialEntryCount(runtime, store);
                         if (const auto* upsert = runtime.TryMethod(
                                 runtime.Api().v1.il2cpp_object_get_class(store),
@@ -1236,8 +1236,9 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                         }
                         const auto afterProbe = SpecialEntryCount(runtime, store);
                         if (afterProbe <= beforeProbe) {
-                            const std::string_view probeArgs[]{std::to_string(beforeProbe),
-                                std::to_string(afterProbe)};
+                            const std::string beforeText = std::to_string(beforeProbe);
+                            const std::string afterText = std::to_string(afterProbe);
+                            const std::string_view probeArgs[]{beforeText, afterText};
                             Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                                 c.text.Format("log.upsert_reject",
                                     "upsert probe rejected: {0} -> {1}", probeArgs));
@@ -1323,6 +1324,20 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                                             "@value");
                                         if (getter == nullptr) return "?";
                                         try {
+                                            const auto type = runtime.TypeName(
+                                                runtime.Api().v1.il2cpp_method_get_return_type(
+                                                    getter));
+                                            if (type == "System.Int64" || type == "System.UInt64")
+                                                return std::to_string(
+                                                    runtime.Value<std::uint64_t>(
+                                                        runtime.Invoke(getter, entry)));
+                                            if (type == "System.UInt32")
+                                                return std::to_string(
+                                                    runtime.Value<std::uint32_t>(
+                                                        runtime.Invoke(getter, entry)));
+                                            if (type == "System.Boolean")
+                                                return runtime.Value<bool>(
+                                                    runtime.Invoke(getter, entry)) ? "1" : "0";
                                             return std::to_string(runtime.Value<std::int32_t>(
                                                 runtime.Invoke(getter, entry)));
                                         } catch (...) { return "!"; }
@@ -2106,6 +2121,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.12.3"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.12.4"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
