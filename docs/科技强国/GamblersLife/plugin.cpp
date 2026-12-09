@@ -1275,12 +1275,18 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                                     const std::string indexText = read("get_index");
                                     const std::string groupText = read("get_groupId");
                                     const std::string randomText = read("get_isRandomMonster");
-                                    const std::string_view args[]{objText, petText, typeText,
-                                        mapText, expireText, indexText, groupText, randomText};
+                                    const std::string_view args1[]{objText, petText, typeText,
+                                        mapText};
                                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                                         c.text.Format("log.upsert_map",
-                                            "upsert map: obj={0} pet={1} type={2} map={3} "
-                                            "expire={4} index={5} group={6} random={7}", args));
+                                            "upsert map: obj={0} pet={1} type={2} map={3}",
+                                            args1));
+                                    const std::string_view args2[]{expireText, indexText,
+                                        groupText, randomText};
+                                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                                        c.text.Format("log.upsert_map2",
+                                            "upsert map: expire={0} index={1} group={2} "
+                                            "random={3}", args2));
                                 }
                             }
                         }
@@ -1340,14 +1346,24 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                                     const std::string expireText = read("get_expireTime");
                                     const std::string groupText = read("get_groupId");
                                     const std::string randomText = read("get_isRandomMonster");
-                                    const std::string_view args[]{indexText, objText, petText,
-                                        typeText, mapText, expireText, groupText, randomText,
-                                        positionText};
+                                    const std::string_view args1[]{indexText, objText, petText,
+                                        typeText};
                                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                                         c.text.Format("log.entry_dump",
-                                            "special entry[{0}]: obj={1} pet={2} type={3} "
-                                            "map={4} expire={5} group={6} random={7} pos={8}",
-                                            args));
+                                            "special entry[{0}]: obj={1} pet={2} type={3}",
+                                            args1));
+                                    const std::string_view args2[]{indexText, mapText,
+                                        expireText, groupText};
+                                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                                        c.text.Format("log.entry_dump2",
+                                            "special entry[{0}]: map={1} expire={2} group={3}",
+                                            args2));
+                                    const std::string_view args3[]{indexText, randomText,
+                                        positionText};
+                                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                                        c.text.Format("log.entry_dump3",
+                                            "special entry[{0}]: random={1} pos={2}",
+                                            args3));
                                 } catch (...) {}
                             }
                         }
@@ -2081,6 +2097,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.12.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.12.2"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
