@@ -49,7 +49,7 @@ constexpr auto kAuraContract = "research.gamblers-life.aura.v1";
 
 struct Settings {
     int enabled{1}, captureNoCooldown{1}, keepRare{1}, includeBoss{}, avoidMimics{1}, mapScan{1};
-    int apiProbe{}, refreshProbe{}, hudProbe{}, nativeProbe{};
+    int apiProbe{}, refreshProbe{}, hudProbe{}, nativeProbe{1};
     float interval{1.f};
     // HP floor kept on protected targets, in percent of their maximum HP.
     float keepPercent{1.f};
@@ -414,6 +414,7 @@ bool ProbeKeyword(const char* name) {
 }
 
 void ProbeSignatures(Runtime& runtime, std::vector<std::string>& lines);
+void ProbeHudEvents(Runtime& runtime, std::vector<std::string>& lines);
 
 // Read-only reconnaissance: the method names that look like spawn/refresh APIs.
 std::vector<std::string> ProbeApis(Runtime& runtime) {
@@ -500,7 +501,25 @@ std::vector<std::string> ProbeApis(Runtime& runtime) {
         lines.push_back(std::move(line));
     } catch (...) {}
     ProbeSignatures(runtime, lines);
+    ProbeHudEvents(runtime, lines);
     return lines;
+}
+
+void ProbeHudEvents(Runtime& runtime, std::vector<std::string>& lines) {
+    const auto& api = runtime.Api();
+    try {
+        auto* enumClass = runtime.Class("Azur.Gameplay.GameEvent.EWorldEvent");
+        constexpr auto kEnum = "Azur.Gameplay.GameEvent.EWorldEvent";
+        for (const auto* name : {"SpecialMonsterDataAdd", "SpecialMonsterAdd",
+                "WorldSpecialMonsterAdd", "OnSpecialMonsterDataAdd", "SpecialMonsterRefresh"}) {
+            if (auto* field = runtime.TryField(enumClass, name, kEnum, true)) {
+                std::int32_t value{};
+                api.v1.il2cpp_field_static_get_value(field, &value);
+                lines.push_back("hudprobe event " + std::string(name) + "=" +
+                    std::to_string(value));
+            }
+        }
+    } catch (...) {}
 }
 
 void ProbeSignatures(Runtime& runtime, std::vector<std::string>& lines) {
@@ -536,7 +555,10 @@ void ProbeSignatures(Runtime& runtime, std::vector<std::string>& lines) {
         {"Lens.Gameplay.Modules.Azur.EnemyGroupManager", "CreateEnemyGroupUnit"},
         {"Lens.Gameplay.Modules.Azur.EnemyGroupManager", "CreateDynamicEmenyGroupUnit"},
         {"Lens.Gameplay.Modules.Azur.EnemyGroupManager", "AddServerDataDynamic"},
-        {"Lens.Gameplay.Modules.Azur.EnemyGroupManager", "ServerAddUnit"}};
+        {"Lens.Gameplay.Modules.Azur.EnemyGroupManager", "ServerAddUnit"},
+        {"Azur.Gameplay.Core.VarList", "Add"},
+        {"Azur.Gameplay.Core.VarList", "Push"},
+        {"Azur.Gameplay.Core.VarList", ".ctor"}};
     const auto& api = runtime.Api();
     for (const auto& target : kTargets) {
         try {
@@ -1739,6 +1761,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.11.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.11.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
