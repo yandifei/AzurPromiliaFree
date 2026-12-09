@@ -1222,19 +1222,11 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     std::uint32_t second = 500220;
                     std::uint32_t third = 1;
                     std::uint32_t fourth = static_cast<std::uint32_t>(mapId);
-                    const int variant = c.hudVariant % 4;
-                    ++c.hudVariant;
-                    if (variant == 1) {
-                        third = static_cast<std::uint32_t>(mapId);
-                        fourth = 1;
-                    } else if (variant == 2) {
-                        first = static_cast<std::uint32_t>(objectId > 0 ? objectId : 0);
-                    } else if (variant == 3) {
-                        first = 500220;
-                        second = 1;
-                        third = static_cast<std::uint32_t>(mapId);
-                        fourth = static_cast<std::uint32_t>(objectId > 0 ? objectId : 0);
-                    }
+                    const int variant = 3;
+                    first = 500220;
+                    second = 1;
+                    third = static_cast<std::uint32_t>(mapId);
+                    fourth = static_cast<std::uint32_t>(objectId > 0 ? objectId : 0);
                     bool called = false;
                     if (const auto* upsert = runtime.TryMethod(
                             runtime.Api().v1.il2cpp_object_get_class(store),
@@ -1335,6 +1327,14 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                                 runtime.Api().v1.il2cpp_object_get_class(hud),
                                 "TriggerHud", "System.Boolean"))
                             visible = runtime.Value<bool>(runtime.Invoke(trigger, hud));
+                        const float rangeSquared = 5000.f * 5000.f;
+                        for (const auto* fieldName : {"m_MainScreenOuterDistanceSqr",
+                                "m_MainScreenHudDistanceSqr"}) {
+                            try {
+                                runtime.Set<float>(hud, fieldName, "System.Single",
+                                    rangeSquared);
+                            } catch (...) {}
+                        }
                     }
                     const auto after = SpecialEntryCount(runtime, store);
                     const std::string variantText = std::to_string(variant);
@@ -1888,6 +1888,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.11.7"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.11.8"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
