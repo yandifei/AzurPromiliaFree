@@ -310,7 +310,8 @@ std::string SpecialLabel(std::int32_t petId, std::int32_t specialType) {
 // MapStore.m_specialPets, even when the entity is not loaded. WorldMapMgr
 // resolves the object id to a world position, so this is the beyond-view
 // source without moving the player.
-bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string& error) {
+bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string& error,
+                     std::string* source = nullptr) {
     out.clear();
     const auto& api = runtime.Api();
     auto* worldClass = runtime.Class("Lens.Gameplay.Modules.Azur.AzurWorld");
@@ -330,11 +331,15 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
     if (store == nullptr) { error = "MapStore unavailable"; return false; }
     std::int32_t count{};
     Object* list = nullptr;
-    if (runtime.TryField(api.v1.il2cpp_object_get_class(store), "m_specialPets", "@ref"))
+    if (runtime.TryField(api.v1.il2cpp_object_get_class(store), "m_specialPets", "@ref")) {
         list = runtime.Ref(store, "m_specialPets", "@ref");
+        if (list != nullptr && source != nullptr) *source = "m_specialPets";
+    }
     if (list == nullptr &&
-        runtime.TryField(api.v1.il2cpp_object_get_class(store), "m_specialPets_sunc", "@ref"))
+        runtime.TryField(api.v1.il2cpp_object_get_class(store), "m_specialPets_sunc", "@ref")) {
         list = runtime.Ref(store, "m_specialPets_sunc", "@ref");
+        if (list != nullptr && source != nullptr) *source = "m_specialPets_sunc";
+    }
     if (list == nullptr) { error = "MapStore.m_specialPets is null"; return false; }
     auto* listClass = api.v1.il2cpp_object_get_class(list);
     count = runtime.Value<std::int32_t>(
@@ -982,7 +987,8 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             std::vector<MapSpecial> specials;
             std::string error;
             try {
-                if (ScanMapSpecials(runtime, specials, error)) {
+                std::string source = "none";
+                if (ScanMapSpecials(runtime, specials, error, &source)) {
                     if (!specials.empty()) {
                         std::scoped_lock guard(c.markerLock);
                         c.mapSpecials = std::move(specials);
@@ -995,9 +1001,10 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     if (count != c.lastSpecialCount) {
                         c.lastSpecialCount = count;
                         const std::string countText = std::to_string(count);
-                        const std::string_view args[]{countText};
+                        const std::string_view args[]{countText, source};
                         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                            c.text.Format("log.map_scan", "Beyond-view: {0} special pets", args));
+                            c.text.Format("log.map_scan", "Beyond-view: {0} special pets ({1})",
+                                args));
                     }
                 } else if (!error.empty()) {
                     ReportError(c, error);
@@ -1007,30 +1014,6 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         } else {
             std::scoped_lock guard(c.markerLock);
             c.mapSpecials.clear();
-        }
-        if (settings.mapScan != 0 && now >= c.nextObjectScan) {
-            bool empty = false;
-            {
-                std::scoped_lock guard(c.markerLock);
-                empty = c.mapSpecials.empty();
-            }
-            if (empty) {
-                c.nextObjectScan = now + std::chrono::seconds(10);
-                std::vector<MapSpecial> objects;
-                std::string objectError;
-                if (ScanMapObjects(runtime, objects, objectError)) {
-                    const std::string countText = std::to_string(objects.size());
-                    {
-                        std::scoped_lock guard(c.markerLock);
-                        c.mapSpecials = std::move(objects);
-                    }
-                    const std::string_view args[]{countText};
-                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                        c.text.Format("log.object_scan", "Object scan: {0} groups", args));
-                } else if (!objectError.empty()) {
-                    ReportError(c, "object scan: " + objectError);
-                }
-            }
         }
         if (settings.apiProbe != 0 && !c.probed) {
             c.probed = true;
@@ -1622,6 +1605,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.10.4"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.11.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
