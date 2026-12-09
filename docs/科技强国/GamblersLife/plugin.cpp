@@ -1498,6 +1498,45 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                         called = true;
                     }
                     const auto afterUpsert = SpecialEntryCount(runtime, store);
+                    int targetState = -1;
+                    bool targetVisible = false;
+                    Vec3f targetPosition{};
+                    if (auto* hud = HudManager(runtime)) {
+                        auto* hudClass = runtime.Api().v1.il2cpp_object_get_class(hud);
+                        std::int32_t targetId = objectId;
+                        if (const auto* add = runtime.TryMethod(hudClass,
+                                "AddMainScreenTipsTarget", "System.Void", {"System.Int32"})) {
+                            try { runtime.Invoke(add, hud, {&targetId}); } catch (...) {}
+                        }
+                        if (const auto* refresh = runtime.TryMethod(hudClass,
+                                "RefreshMainScreenTipsTarget", "System.Void", {"System.Int32"})) {
+                            try { runtime.Invoke(refresh, hud, {&targetId}); } catch (...) {}
+                        }
+                        if (const auto* getTarget = runtime.TryMethod(hudClass,
+                                "TryGetMainScreenTipsTarget", "System.Boolean",
+                                {"System.Int32", "UnityEngine.Vector3&", "System.Int32&",
+                                 "Lens.Gameplay.Modules.Azur.WorldHud.SpecialMonsterHudManager."
+                                 "EMainScreenTipsState&"})) {
+                            try {
+                                std::int32_t targetIndex{};
+                                std::int32_t stateValue{};
+                                targetVisible = runtime.Value<bool>(runtime.Invoke(getTarget, hud,
+                                    {&targetId, &targetPosition, &targetIndex, &stateValue}));
+                                targetState = stateValue;
+                            } catch (...) {}
+                        }
+                    }
+                    if (targetVisible || targetState >= 0) {
+                        const std::string stateText = std::to_string(targetState);
+                        const std::string visibleText = targetVisible ? "1" : "0";
+                        const std::string posText = std::to_string(static_cast<int>(targetPosition.x)) +
+                            "," + std::to_string(static_cast<int>(targetPosition.y)) + "," +
+                            std::to_string(static_cast<int>(targetPosition.z));
+                        const std::string_view args[]{visibleText, stateText, posText};
+                        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                            c.text.Format("log.hud_target",
+                                "HUD target visible={0} state={1} pos={2}", args));
+                    }
                     int eventState = 0;
                     if (called && variant == 3) {
                         auto* list = runtime.Ref(store, "m_specialPets", "@ref");
@@ -2208,6 +2247,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.13.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.13.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
