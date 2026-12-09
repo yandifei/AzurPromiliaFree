@@ -3075,9 +3075,20 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                     "teleport landed " + std::to_string(distance) + " m from the target");
             }
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "teleport target=" + std::to_string(c.travel.target[0]) + "," +
+                    std::to_string(c.travel.target[1]) + "," +
+                    std::to_string(c.travel.target[2]) + " landed=" +
+                    std::to_string(landed.applied_position[0]) + "," +
+                    std::to_string(landed.applied_position[1]) + "," +
+                    std::to_string(landed.applied_position[2]));
         }
         if (c.cursor < c.route.size()) {
             const auto& visit = c.route[c.cursor];
+            c.aoiTarget = Vector3{static_cast<float>(visit.x), static_cast<float>(visit.y),
+                static_cast<float>(visit.z)};
+            c.aoiTargetValid = true;
+            c.aoiRefreshAt = now;
             c.visitBoss = visit.boss;
             c.visitStage = visit.stage;
             c.visitKillsStart = c.kills.load(std::memory_order_relaxed);
@@ -4341,10 +4352,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.15.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.15.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
 
 
 
