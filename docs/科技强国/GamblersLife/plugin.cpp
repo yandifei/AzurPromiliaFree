@@ -1226,7 +1226,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                         called = true;
                     }
                     const auto afterUpsert = SpecialEntryCount(runtime, store);
-                    bool eventSent = false;
+                    int eventState = 0;
                     if (called && variant == 3 && afterUpsert > before) {
                         auto* list = runtime.Ref(store, "m_specialPets", "@ref");
                         if (list == nullptr) list = runtime.Ref(store, "m_specialPets_sunc", "@ref");
@@ -1242,6 +1242,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                                     auto* varList = runtime.New("Azur.Gameplay.Core.VarList");
                                     bool added = false;
                                     if (varList != nullptr) {
+                                        eventState = 1;
                                         auto* varClass = runtime.Api().v1.il2cpp_object_get_class(varList);
                                         const std::pair<const char*, const char*> candidates[] = {
                                             {"Add", "System.Object"},
@@ -1258,6 +1259,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                                         }
                                     }
                                     if (added) {
+                                        eventState = 2;
                                         if (auto* hud = HudManager(runtime)) {
                                             auto* hudClass =
                                                 runtime.Api().v1.il2cpp_object_get_class(hud);
@@ -1265,9 +1267,10 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                                                     "OnSpecialMonsterDataAdd", "System.Void",
                                                     {"Azur.Gameplay.GameEvent.EWorldEvent",
                                                      "Azur.Gameplay.Core.VarList"})) {
+                                                eventState = 3;
                                                 std::int32_t eventValue = 518;
                                                 runtime.Invoke(event, hud, {&eventValue, varList});
-                                                eventSent = true;
+                                                eventState = 4;
                                             }
                                         }
                                     }
@@ -1288,7 +1291,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     const std::string afterText = std::to_string(after);
                     const std::string calledText = called ? "1" : "0";
                     const std::string_view args[]{variantText, calledText, beforeText, afterText,
-                        visible ? "1" : "0", eventSent ? "1" : "0"};
+                        visible ? "1" : "0", std::to_string(eventState)};
                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                         c.text.Format("log.hud_upsert",
                             "HUD upsert v{0} called={1}: entries {2}->{3} trigger={4} event={5}",
@@ -1703,10 +1706,10 @@ void CABBIRD_CALL OverlayDraw(void* user, const CabbirdUnityOverlayFrameV1* fram
             float textWidth{};
             float textHeight{};
             if (frame->measure_text != nullptr)
-                frame->measure_text(frame->user, StringView(mark.text), 16.f, &textWidth,
+                frame->measure_text(frame->user, StringView(mark.text), 1.0f, &textWidth,
                     &textHeight);
             frame->draw_text(frame->user, StringView(mark.text), x - textWidth * 0.5f,
-                y - halfHeight - textHeight - 2.f, mark.color, 16.f);
+                y - halfHeight - textHeight - 2.f, mark.color, 1.0f);
         }
     } catch (...) {}
 }
@@ -1832,6 +1835,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.11.2"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.11.3"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
