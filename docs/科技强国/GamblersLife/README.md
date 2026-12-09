@@ -8,6 +8,8 @@ Cabbird 独立插件 1.15.0，插件 ID `research.gamblers-life`。
 
 - `docs/README.md`：索引
 - `docs/研究报告.md`：机制与专题实验结论
+- `docs/超视距研究报告.md`：超视距专题结论
+- `docs/问题复盘.md`：踩坑记录与防复发清单
 - `docs/API参考.md`：类、方法签名、字段与实体入口
 - `docs/版本报告/`：每个版本一份独立报告
 - `docs/开发记录.md`：逐版本变更与实测记录
