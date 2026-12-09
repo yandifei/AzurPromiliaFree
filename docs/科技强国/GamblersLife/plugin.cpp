@@ -952,6 +952,7 @@ struct Context {
     bool syncRan{};
     bool syncLocked{};
     bool injectRan{};
+    bool injectWaitLogged{};
     int lastSpecialCount{-1};
     bool hudRangeApplied{};
     float hudOuterOriginal{};
@@ -1227,6 +1228,25 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         }
         if (settings.injectProbe == 0) c.injectRan = false;
         if (settings.injectProbe != 0 && !c.injectRan) {
+            std::int32_t binderId = 0;
+            float binderX = 0, binderY = 0, binderZ = 0;
+            {
+                std::scoped_lock guard(c.markerLock);
+                if (!c.markers.empty()) {
+                    binderId = c.markers.front().id;
+                    binderX = static_cast<float>(c.markers.front().position[0]);
+                    binderY = static_cast<float>(c.markers.front().position[1]);
+                    binderZ = static_cast<float>(c.markers.front().position[2]);
+                }
+            }
+            if (binderId <= 0) {
+                if (!c.injectWaitLogged) {
+                    c.injectWaitLogged = true;
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        c.text.Text("log.inject_bind", "HUD insert: waiting for a monster to bind"));
+                }
+                return Ok();
+            }
             c.injectRan = true;
             try {
                 auto* store = MapStoreObject(runtime);
@@ -1267,19 +1287,9 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                         attempt("A", 500220, 1, mapIdU, 0);
                         attempt("B", 0, 500220, 1, mapIdU);
                         attempt("C", mapIdU, 500220, 1, 0);
-                        std::int32_t markerId = 0;
-                        float markerX = 0, markerY = 0, markerZ = 0;
-                        {
-                            std::scoped_lock guard(c.markerLock);
-                            if (!c.markers.empty()) {
-                                markerId = c.markers.front().id;
-                                markerX = static_cast<float>(c.markers.front().position[0]);
-                                markerY = static_cast<float>(c.markers.front().position[1]);
-                                markerZ = static_cast<float>(c.markers.front().position[2]);
-                            }
-                        }
+                        std::int32_t markerId = binderId;
                         if (markerId > 0) {
-                            position = Vec3f{markerX, markerY, markerZ};
+                            position = Vec3f{binderX, binderY, binderZ};
                             attempt("D", mapIdU, 500220, 1,
                                 static_cast<std::uint32_t>(markerId));
                             attempt("E", mapIdU, static_cast<std::uint32_t>(markerId), 500220, 1);
@@ -1315,7 +1325,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                         setInt("set_mapId", mapId);
                         setInt("set_petId", 500220);
                         setInt("set_specialType", 1);
-                        setInt("set_objId", 0);
+                        setInt("set_objId", binderId);
                         setInt("set_groupId", 0);
                         setInt("set_index", 0);
                         bool yes = true, no = false;
@@ -1920,6 +1930,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.17.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.17.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
