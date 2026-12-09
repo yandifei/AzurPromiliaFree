@@ -938,6 +938,7 @@ struct Context {
     Clock::time_point nextScan{}, nextCapture{}, nextCaptureLog{}, nextRefreshProbe{}, nextHudProbe{},
         nextNativeProbe{}, nextHudRefresh{};
     bool upsertProbed{};
+    bool entryDumped{};
     int hudLayout{};
     std::string lastError;
 };
@@ -1284,10 +1285,77 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                             }
                         }
                     }
+                    if (!c.entryDumped) {
+                        c.entryDumped = true;
+                        auto* dumpList = runtime.Ref(store, "m_specialPets", "@ref");
+                        if (dumpList == nullptr)
+                            dumpList = runtime.Ref(store, "m_specialPets_sunc", "@ref");
+                        if (dumpList != nullptr) {
+                            auto* listClass = runtime.Api().v1.il2cpp_object_get_class(dumpList);
+                            const auto dumpCount = runtime.Value<std::int32_t>(runtime.Invoke(
+                                runtime.Method(listClass, "get_Count", "System.Int32"), dumpList));
+                            const auto* item = runtime.TryMethod(listClass, "get_Item", "@ref",
+                                {"System.Int32"});
+                            const int dumpLimit = dumpCount < 3 ? dumpCount : 3;
+                            for (int index = 0; index < dumpLimit && item != nullptr; ++index) {
+                                try {
+                                    auto* entry = runtime.Invoke(item, dumpList, {&index});
+                                    if (entry == nullptr) continue;
+                                    auto* entryClass =
+                                        runtime.Api().v1.il2cpp_object_get_class(entry);
+                                    const auto read = [&](const char* name) -> std::string {
+                                        const auto* getter = runtime.TryMethod(entryClass, name,
+                                            "@value");
+                                        if (getter == nullptr) return "?";
+                                        try {
+                                            return std::to_string(runtime.Value<std::int32_t>(
+                                                runtime.Invoke(getter, entry)));
+                                        } catch (...) { return "!"; }
+                                    };
+                                    std::string positionText = "?";
+                                    if (const auto* getPos = runtime.TryMethod(entryClass,
+                                            "get_pos", "Protocal.Cs.Position")) {
+                                        if (auto* pos = runtime.Invoke(getPos, entry)) {
+                                            auto* posClass =
+                                                runtime.Api().v1.il2cpp_object_get_class(pos);
+                                            const auto coord = [&](const char* name) -> std::string {
+                                                const auto* getter = runtime.TryMethod(posClass,
+                                                    name, "@value");
+                                                if (getter == nullptr) return "?";
+                                                try {
+                                                    return std::to_string(
+                                                        runtime.Value<std::int32_t>(
+                                                            runtime.Invoke(getter, pos)));
+                                                } catch (...) { return "!"; }
+                                            };
+                                            positionText = coord("get_x") + "," + coord("get_y") +
+                                                "," + coord("get_z");
+                                        }
+                                    }
+                                    const std::string indexText = std::to_string(index);
+                                    const std::string objText = read("get_objId");
+                                    const std::string petText = read("get_petId");
+                                    const std::string typeText = read("get_specialType");
+                                    const std::string mapText = read("get_mapId");
+                                    const std::string expireText = read("get_expireTime");
+                                    const std::string groupText = read("get_groupId");
+                                    const std::string randomText = read("get_isRandomMonster");
+                                    const std::string_view args[]{indexText, objText, petText,
+                                        typeText, mapText, expireText, groupText, randomText,
+                                        positionText};
+                                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                                        c.text.Format("log.entry_dump",
+                                            "special entry[{0}]: obj={1} pet={2} type={3} "
+                                            "map={4} expire={5} group={6} random={7} pos={8}",
+                                            args));
+                                } catch (...) {}
+                            }
+                        }
+                    }
                     std::uint32_t first = 0;
-                    std::uint32_t second = 500220;
-                    std::uint32_t third = 1;
-                    std::uint32_t fourth = static_cast<std::uint32_t>(mapId);
+                    std::uint32_t second = 0;
+                    std::uint32_t third = 0;
+                    std::uint32_t fourth = 0;
                     const int variant = 3;
                     first = 500220;
                     second = 1;
@@ -2013,6 +2081,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.12.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.12.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
