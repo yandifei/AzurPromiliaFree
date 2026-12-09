@@ -1152,6 +1152,24 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                             c.text.Format("log.map_scan", "Beyond-view: {0} special pets ({1})",
                                 args));
+                        std::string sample;
+                        {
+                            std::scoped_lock guard(c.markerLock);
+                            int shown = 0;
+                            for (const auto& special : c.mapSpecials) {
+                                if (shown++ >= 3) break;
+                                sample += special.label + "(" +
+                                    std::to_string(static_cast<int>(special.position[0])) + "," +
+                                    std::to_string(static_cast<int>(special.position[1])) + "," +
+                                    std::to_string(static_cast<int>(special.position[2])) + ") ";
+                            }
+                        }
+                        if (!sample.empty()) {
+                            const std::string_view sampleArgs[]{sample};
+                            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                                c.text.Format("log.marker_sample", "Marker sample: {0}",
+                                    sampleArgs));
+                        }
                     }
                 } else if (!error.empty()) {
                     ReportError(c, error);
@@ -1815,11 +1833,6 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         checkbox("settings.capture_cd", "No capture cooldown", settings.captureNoCooldown);
         checkbox("settings.keep_rare", "Keep shiny/variant alive", settings.keepRare);
         checkbox("settings.map_scan", "Beyond-view map scan (MapStore)", settings.mapScan);
-        checkbox("settings.api_probe", "Experimental: dump map APIs (diagnostic)", settings.apiProbe);
-        checkbox("settings.refresh_probe", "Experimental: force map object refresh", settings.refreshProbe);
-        checkbox("settings.hud_probe", "Experimental: HUD marker test", settings.hudProbe);
-        checkbox("settings.sync_probe", "Experimental: map data sync (one-shot)", settings.syncProbe);
-        checkbox("settings.inject_probe", "Experimental: local HUD inject (one-shot)", settings.injectProbe);
         checkbox("settings.hud_range_on", "Beyond view: native HUD range", settings.hudRangeOn);
         c.ui->slider_float(c.ui->user,
             StringView(c.text.Text("settings.hud_range", "HUD range (m)")),
@@ -2003,6 +2016,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.18.4"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.19.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }

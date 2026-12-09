@@ -34,6 +34,7 @@
     "log.hud_probe": "HUD 实验：条目 {0}->{1} 数量={2} 移动={3} 触发={4}",
     "log.hud_stage": "HUD 实验：{0}",
     "log.map_scan": "超视距：{0} 条特殊奇波（来源 {1}）",
+    "log.marker_sample": "标记坐标：{0}",
     "log.object_scan": "对象扫描：{0} 个敌群",
     "log.sync_probe": "地图同步实验 {0}：怪物 {1}->{2} 特殊 {3}->{4}",
     "log.inject_probe": "HUD 插入实验：条目 {0}->{1} 触发={2}",
