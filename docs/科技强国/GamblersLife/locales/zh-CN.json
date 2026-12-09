@@ -25,6 +25,7 @@
     "stats.unavailable": "光环配置不可用，查看日志",
     "log.pass": "赌狗的命：击杀 {0}，压血 {1}",
     "log.pass_stats": "轮次统计：击杀 {0} 压血 {1} 怪物 {2} 命中 {3} 目标 {4}",
+    "log.pass_debug": "首个目标：id={0} 血量={1} 伤害={2} 后血量={3}",
     "log.capture_clear": "捕捉冷却清除：{0}/{1} -> {2}/{3}",
     "log.respawn_probe": "重生实验 {0}：怪物 {1} -> {2}",
     "log.respawn_skip": "重生实验跳过：当前怪物过多",

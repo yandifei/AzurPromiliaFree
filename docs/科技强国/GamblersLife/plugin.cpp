@@ -719,20 +719,13 @@ bool ScanMapObjects(Runtime& runtime, std::vector<MapSpecial>& out, std::string&
     float origin[3]{};
     const bool hasOrigin = PlayerPosition(runtime, origin);
     std::int32_t total{};
-    for (const auto* name : {"FixedEnemies", "RandomEnemies"}) {
-        auto* field = runtime.TryField(typeClass, name,
-            "Lens.Gameplay.Modules.Azur.EWorldObjectType", true);
-        if (field == nullptr) continue;
-        auto type = runtime.Static<std::int32_t>(field);
-        auto* list = runtime.Invoke(runtime.Method(runtime.Api().v1.il2cpp_object_get_class(map),
-            "GetObjectsIdByType", "System.Collections.Generic.List<System.Int32>",
-            {"System.Int32", "Lens.Gameplay.Modules.Azur.EWorldObjectType"}), map, {&mapId, &type});
-        if (list == nullptr) continue;
+    const auto appendList = [&](Object* list) {
+        if (list == nullptr) return;
         auto* listClass = runtime.Api().v1.il2cpp_object_get_class(list);
         const auto count = runtime.Value<std::int32_t>(runtime.Invoke(
             runtime.Method(listClass, "get_Count", "System.Int32"), list));
         const auto* item = runtime.TryMethod(listClass, "get_Item", "@ref", {"System.Int32"});
-        if (item == nullptr) continue;
+        if (item == nullptr) return;
         for (std::int32_t index = 0; index < count && total < 64; ++index) {
             try {
                 auto* boxed = runtime.Invoke(item, list, {&index});
@@ -758,6 +751,20 @@ bool ScanMapObjects(Runtime& runtime, std::vector<MapSpecial>& out, std::string&
                 ++total;
             } catch (...) {}
         }
+    };
+    auto* mapClass = runtime.Api().v1.il2cpp_object_get_class(map);
+    for (const auto* name : {"FixedEnemies", "RandomEnemies"}) {
+        auto* field = runtime.TryField(typeClass, name,
+            "Lens.Gameplay.Modules.Azur.EWorldObjectType", true);
+        if (field == nullptr) continue;
+        auto type = runtime.Static<std::int32_t>(field);
+        appendList(runtime.Invoke(runtime.Method(mapClass, "GetObjectsIdByType",
+            "System.Collections.Generic.List<System.Int32>",
+            {"System.Int32", "Lens.Gameplay.Modules.Azur.EWorldObjectType"}), map,
+            {&mapId, &type}));
+        appendList(runtime.Invoke(runtime.Method(mapClass, "GetObjectsIdByTypeFromRebornPos",
+            "System.Collections.Generic.List<System.Int32>",
+            {"Lens.Gameplay.Modules.Azur.EWorldObjectType"}), map, {&type}));
     }
     if (out.empty()) {
         error = "map obj scan: no objects (mapId=" + std::to_string(mapId) + ")";
@@ -1243,6 +1250,18 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                 c.text.Format("log.pass_stats",
                     "Pass stats: killed {0}, weakened {1}, monsters {2}, hits {3}, seen {4}",
                     args));
+            if (killedCount == 0 && passHits > 0) {
+                const std::string idText = std::to_string(killed.debugId);
+                const std::string hpText = std::to_string(static_cast<long long>(killed.debugHp));
+                const std::string baseText =
+                    std::to_string(static_cast<long long>(killed.debugBase));
+                const std::string afterText =
+                    std::to_string(static_cast<long long>(killed.debugHpAfter));
+                const std::string_view debugArgs[]{idText, hpText, baseText, afterText};
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    c.text.Format("log.pass_debug",
+                        "First target: id={0} hp={1} dmg={2} after={3}", debugArgs));
+            }
         }
         return Ok();
     } catch (const std::exception& e) {
@@ -1586,6 +1605,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.10.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.10.2"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }

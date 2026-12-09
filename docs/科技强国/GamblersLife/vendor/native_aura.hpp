@@ -42,6 +42,8 @@ struct Options {
 };
 struct Result {
     std::uint64_t hits{}, kills{}, weakened{}, rareFound{}, rareLost{}, shinySkipped{};
+    std::int32_t debugId{};
+    double debugHp{}, debugBase{}, debugHpAfter{};
     std::vector<std::string> protectedNames;
     struct Sighting {
         std::int32_t id{};
@@ -125,7 +127,9 @@ public:
                 if (!data || !Alive(r,data,id)) continue;
                 const auto hp=Hp(r,data).hp;
                 if (hp<=0) continue;
+                if (result.debugId==0) { result.debugId=id; result.debugHp=hp; }
                 const auto base=Hit(r,me,self,handle,kit->damageType,kit->config,kit->source,kit->collision,kit->formula,0);
+                if (result.debugBase==0 && base>0) result.debugBase=base;
                 ++result.hits;
                 const double estimated=base>0?std::ceil((static_cast<double>(hp)+1)/base*1.5)+1:maxHits;
                 const auto wanted=static_cast<std::uint32_t>(std::clamp(estimated,1.0,static_cast<double>(maxHits)));
@@ -138,6 +142,7 @@ public:
                 }
                 auto* after = Data(r,Lookup(r,id));
                 if (!after || !Alive(r,after,id)) ++result.kills;
+                if (result.debugId==id && after!=nullptr) result.debugHpAfter=Hp(r,after).hp;
             } catch (const std::exception& error) { FirstError(result,error.what()); }
         }
         return result;
