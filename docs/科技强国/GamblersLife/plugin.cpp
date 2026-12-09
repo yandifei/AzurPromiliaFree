@@ -1227,13 +1227,20 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                                 runtime.New("Protocal.Cs.WorldSpecialMonster")) {
                             auto* entryClass =
                                 runtime.Api().v1.il2cpp_object_get_class(constructedEntry);
-                            const auto setInt = [&](const char* name, std::int32_t value) -> bool {
-                                const auto* method = runtime.TryMethod(entryClass, name,
-                                    "System.Void", {"System.Int32"});
-                                if (method == nullptr) return false;
-                                std::int32_t argument = value;
-                                try { runtime.Invoke(method, constructedEntry, {&argument}); return true; }
-                                catch (...) { return false; }
+                            const auto setInt = [&](const char* name, std::uint32_t value) -> bool {
+                                if (const auto* method = runtime.TryMethod(entryClass, name,
+                                        "System.Void", {"System.UInt32"})) {
+                                    std::uint32_t argument = value;
+                                    try { runtime.Invoke(method, constructedEntry, {&argument}); return true; }
+                                    catch (...) {}
+                                }
+                                if (const auto* method = runtime.TryMethod(entryClass, name,
+                                        "System.Void", {"System.Int32"})) {
+                                    std::int32_t argument = static_cast<std::int32_t>(value);
+                                    try { runtime.Invoke(method, constructedEntry, {&argument}); return true; }
+                                    catch (...) {}
+                                }
+                                return false;
                             };
                             const auto setBool = [&](const char* name, bool value) -> bool {
                                 const auto* method = runtime.TryMethod(entryClass, name,
@@ -2158,6 +2165,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.12.5"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.12.6"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
