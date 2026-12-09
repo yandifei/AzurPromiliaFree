@@ -363,6 +363,7 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
     int posFail{};
     int posNull{};
     int posConvFail{};
+    std::string convError;
     for (std::int32_t index = 0; index < count; ++index) {
         try {
             auto* entry = runtime.Invoke(item, list, {&index});
@@ -413,7 +414,13 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
                                 position = runtime.Value<Vec3f>(
                                     runtime.Invoke(toClient, nullptr, {pos}));
                                 havePosition = true;
-                            } catch (...) { ++posConvFail; }
+                            } catch (const std::exception& e) {
+                                ++posConvFail;
+                                if (convError.empty()) convError = e.what();
+                            } catch (...) {
+                                ++posConvFail;
+                                if (convError.empty()) convError = "unknown";
+                            }
                         } else {
                             ++posConvFail;
                         }
@@ -441,7 +448,8 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
         error = "special entries filtered: raw=" + std::to_string(count) +
             " posFail=" + std::to_string(posFail) +
             " null=" + std::to_string(posNull) +
-            " conv=" + std::to_string(posConvFail);
+            " conv=" + std::to_string(posConvFail) +
+            " convErr=" + (convError.empty() ? "none" : convError);
         return false;
     }
     std::stable_sort(out.begin(), out.end(), [](const MapSpecial& a, const MapSpecial& b) {
@@ -1989,6 +1997,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.18.2"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.18.3"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
