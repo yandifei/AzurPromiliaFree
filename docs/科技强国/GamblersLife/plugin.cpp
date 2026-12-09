@@ -279,6 +279,8 @@ struct MapSpecial {
     std::int32_t petId{}, specialType{};
     double position[3]{};
     float distance{};
+    float screen[2]{};
+    bool hasScreen{};
     std::string label;
 };
 
@@ -784,6 +786,40 @@ bool ScanServerSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::str
     return true;
 }
 
+void ProjectSpecialPositions(Runtime& runtime, std::vector<MapSpecial>& specials,
+                             float& screenWidth, float& screenHeight) {
+    if (specials.empty()) return;
+    try {
+        auto* camera = runtime.Invoke(runtime.Method("UnityEngine.Camera", "get_main",
+            "UnityEngine.Camera", {}, true));
+        if (camera == nullptr) return;
+        screenWidth = static_cast<float>(runtime.Value<std::int32_t>(runtime.Invoke(
+            runtime.Method("UnityEngine.Screen", "get_width", "System.Int32", {}, true))));
+        screenHeight = static_cast<float>(runtime.Value<std::int32_t>(runtime.Invoke(
+            runtime.Method("UnityEngine.Screen", "get_height", "System.Int32", {}, true))));
+        const auto* worldToScreen = runtime.TryMethod(
+            runtime.Api().v1.il2cpp_object_get_class(camera), "WorldToScreenPoint",
+            "UnityEngine.Vector3", {"UnityEngine.Vector3"});
+        if (worldToScreen == nullptr) return;
+        for (auto& special : specials) {
+            try {
+                Vec3f world{static_cast<float>(special.position[0]),
+                    static_cast<float>(special.position[1]),
+                    static_cast<float>(special.position[2])};
+                auto* boxed = runtime.Invoke(worldToScreen, camera, {&world});
+                if (boxed == nullptr) continue;
+                Vec3f screen{};
+                std::memcpy(&screen, runtime.Payload(boxed, sizeof(Vec3f)), sizeof(Vec3f));
+                if (!(screen.z > 0.f) || !std::isfinite(screen.x) || !std::isfinite(screen.y))
+                    continue;
+                special.screen[0] = screen.x;
+                special.screen[1] = (screenHeight > 0.f ? screenHeight : 1080.f) - screen.y;
+                special.hasScreen = true;
+            } catch (...) {}
+        }
+    } catch (...) {}
+}
+
 struct Marker {
     std::int32_t id{};
     std::string name;
@@ -819,8 +855,11 @@ struct Context {
     std::string auraError;
     bool probed{};
     bool drawProbed{};
+    bool projectedLogged{};
     bool respawnRan{};
     int lastSpecialCount{-1};
+    float screenWidth{};
+    float screenHeight{};
     Clock::time_point nextScan{}, nextCapture{}, nextCaptureLog{}, nextRefreshProbe{}, nextHudProbe{};
     std::string lastError;
 };
@@ -897,9 +936,14 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                         error = fallbackError;
                     }
                 }
+                float screenWidth{};
+                float screenHeight{};
+                ProjectSpecialPositions(runtime, specials, screenWidth, screenHeight);
                 {
                     std::scoped_lock guard(c.markerLock);
                     c.mapSpecials = std::move(specials);
+                    c.screenWidth = screenWidth;
+                    c.screenHeight = screenHeight;
                 }
                 const int count = static_cast<int>(c.mapSpecials.size());
                 if (count != c.lastSpecialCount) {
@@ -909,6 +953,20 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                         c.text.Format("log.map_scan_source",
                             "Beyond-view: {0} special pets ({1})", args));
+                }
+                if (!c.projectedLogged && !c.mapSpecials.empty()) {
+                    c.projectedLogged = true;
+                    int projected = 0;
+                    {
+                        std::scoped_lock guard(c.markerLock);
+                        for (const auto& special : c.mapSpecials)
+                            if (special.hasScreen) ++projected;
+                    }
+                    const std::string text = "project diag: entries=" + std::to_string(count) +
+                        " projected=" + std::to_string(projected) +
+                        " screen=" + std::to_string(static_cast<int>(screenWidth)) + "x" +
+                        std::to_string(static_cast<int>(screenHeight));
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, text);
                 }
                 if (!ok && !error.empty()) ReportError(c, error);
             } catch (const std::exception& e) { ReportError(c, e.what()); }
@@ -1221,6 +1279,44 @@ std::string DistanceText(float meters) {
 void DrawSpecialsWorld(Context& c, const CabbirdUiServiceV1* ui) {
     std::vector<MapSpecial> specials;
     { std::scoped_lock guard(c.markerLock); specials = c.mapSpecials; }
+    float viewportWidth{};
+    float viewportHeight{};
+    if (ui->overlay_viewport_size != nullptr)
+        ui->overlay_viewport_size(ui->user, &viewportWidth, &viewportHeight);
+    const bool overlayOk = ui->overlay_line != nullptr && ui->overlay_text != nullptr &&
+        ui->overlay_measure_text != nullptr && viewportWidth > 0.f && viewportHeight > 0.f;
+    int overlayDrawn = 0;
+    if (overlayOk && c.screenWidth > 0.f && c.screenHeight > 0.f) {
+        const float scaleX = viewportWidth / c.screenWidth;
+        const float scaleY = viewportHeight / c.screenHeight;
+        for (const auto& special : specials) {
+            if (overlayDrawn >= 16) break;
+            if (!special.hasScreen) continue;
+            const float x = special.screen[0] * scaleX;
+            const float y = special.screen[1] * scaleY;
+            if (x < -60.f || y < -60.f || x > viewportWidth + 60.f || y > viewportHeight + 60.f)
+                continue;
+            const auto color = special.specialType > 0 ? CABBIRD_RGBA_V1(255, 120, 40, 255)
+                                                       : CABBIRD_RGBA_V1(120, 200, 255, 255);
+            const float halfWidth = 22.f;
+            const float halfHeight = 26.f;
+            ui->overlay_line(ui->user, x - halfWidth, y - halfHeight, x + halfWidth, y - halfHeight,
+                color, 1.5f);
+            ui->overlay_line(ui->user, x + halfWidth, y - halfHeight, x + halfWidth, y + halfHeight,
+                color, 1.5f);
+            ui->overlay_line(ui->user, x + halfWidth, y + halfHeight, x - halfWidth, y + halfHeight,
+                color, 1.5f);
+            ui->overlay_line(ui->user, x - halfWidth, y + halfHeight, x - halfWidth, y - halfHeight,
+                color, 1.5f);
+            const std::string text = special.label + "  " + DistanceText(special.distance);
+            float textWidth{};
+            float textHeight{};
+            ui->overlay_measure_text(ui->user, StringView(text), 16.f, &textWidth, &textHeight);
+            ui->overlay_text(ui->user, x - textWidth * 0.5f, y - halfHeight - textHeight - 2.f,
+                StringView(text), color, 16.f);
+            ++overlayDrawn;
+        }
+    }
     const bool servicesOk = ui->draw_entity_label != nullptr && ui->draw_entity_box3d != nullptr &&
         c.entities != nullptr && c.entities->camera != nullptr;
     CabbirdEspCameraV1 camera{sizeof(camera)};
@@ -1263,6 +1359,9 @@ void DrawSpecialsWorld(Context& c, const CabbirdUiServiceV1* ui) {
             " ui=" + (servicesOk ? "1" : "0") +
             " cameraStatus=" + std::to_string(cameraStatus.code) +
             " shown=" + std::to_string(shown) +
+            " overlay=" + std::to_string(overlayDrawn) +
+            " viewport=" + std::to_string(static_cast<int>(viewportWidth)) + "x" +
+            std::to_string(static_cast<int>(viewportHeight)) +
             " box=" + std::to_string(boxCode) +
             " label=" + std::to_string(labelCode);
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, text);
@@ -1479,6 +1578,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.7.2"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.8.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
