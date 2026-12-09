@@ -434,6 +434,7 @@ bool ProbeKeyword(const char* name) {
 }
 
 void ProbeSignatures(Runtime& runtime, std::vector<std::string>& lines);
+void ProbeInjectApi(Runtime& runtime, std::vector<std::string>& lines);
 
 // Read-only reconnaissance: the method names that look like spawn/refresh APIs.
 std::vector<std::string> ProbeApis(Runtime& runtime) {
@@ -520,7 +521,35 @@ std::vector<std::string> ProbeApis(Runtime& runtime) {
         lines.push_back(std::move(line));
     } catch (...) {}
     ProbeSignatures(runtime, lines);
+    ProbeInjectApi(runtime, lines);
     return lines;
+}
+
+void ProbeInjectApi(Runtime& runtime, std::vector<std::string>& lines) {
+    try {
+        auto* cls = runtime.Class("Azur.Gameplay.Core.VarList");
+        const auto& api = runtime.Api();
+        void* iterator{};
+        while (const auto* method = api.v1.il2cpp_class_get_methods(cls, &iterator)) {
+            const char* name = api.v1.il2cpp_method_get_name(method);
+            if (name == nullptr) continue;
+            std::string line = std::string("varlist ") + name + "/" +
+                std::to_string(api.v1.il2cpp_method_get_param_count(method));
+            lines.push_back(std::move(line));
+        }
+    } catch (...) {
+        lines.push_back("varlist unavailable");
+    }
+    for (const auto* name : {"SpecialMonsterDataAdd", "SpecialMonsterAdd",
+             "AddSpecialMonster", "SpecialMonsterUpdate", "SpecialMonsterRemove",
+             "SpecialMonsterDataRemove", "SpecialMonsterRefresh"}) {
+        try {
+            const auto value = runtime.Enum("Azur.Gameplay.GameEvent.EWorldEvent", name);
+            lines.push_back(std::string("eworld ") + name + "=" + std::to_string(value));
+        } catch (...) {
+            lines.push_back(std::string("eworld ") + name + " missing");
+        }
+    }
 }
 
 void ProbeSignatures(Runtime& runtime, std::vector<std::string>& lines) {
@@ -1807,6 +1836,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.14.2"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.15.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
