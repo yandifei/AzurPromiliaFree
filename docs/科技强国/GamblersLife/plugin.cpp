@@ -920,6 +920,7 @@ struct Context {
     Clock::time_point nextScan{}, nextCapture{}, nextCaptureLog{}, nextRefreshProbe{}, nextHudProbe{},
         nextNativeProbe{};
     int hudVariant{};
+    int hudLayout{};
     std::string lastError;
 };
 
@@ -1241,22 +1242,24 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                                 if (entry != nullptr) {
                                     auto* varList = runtime.New("Azur.Gameplay.Core.VarList");
                                     bool added = false;
+                                    const int layout = c.hudLayout % 3;
+                                    ++c.hudLayout;
                                     if (varList != nullptr) {
                                         eventState = 1;
                                         auto* varClass = runtime.Api().v1.il2cpp_object_get_class(varList);
-                                        const std::pair<const char*, const char*> candidates[] = {
-                                            {"Add", "System.Object"},
-                                            {"Add", "Protocal.Cs.WorldSpecialMonster"},
-                                            {"AddObject", "System.Object"},
-                                            {"Push", "System.Object"}};
-                                        for (const auto& candidate : candidates) {
-                                            if (const auto* add = runtime.TryMethod(varClass,
-                                                    candidate.first, "System.Void", {candidate.second})) {
-                                                runtime.Invoke(add, varList, {entry});
-                                                added = true;
-                                                break;
-                                            }
+                                        const auto* addObject = runtime.TryMethod(varClass, "AddObject",
+                                            "System.Void", {"System.Object"});
+                                        const auto* addInt = runtime.TryMethod(varClass, "AddInt",
+                                            "System.Void", {"System.Int32"});
+                                        std::int32_t mapValue = mapId;
+                                        if (layout == 1 && addInt != nullptr)
+                                            runtime.Invoke(addInt, varList, {&mapValue});
+                                        if (addObject != nullptr) {
+                                            runtime.Invoke(addObject, varList, {entry});
+                                            added = true;
                                         }
+                                        if (layout == 2 && addInt != nullptr)
+                                            runtime.Invoke(addInt, varList, {&mapValue});
                                     }
                                     if (added) {
                                         eventState = 2;
@@ -1290,11 +1293,13 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     const std::string beforeText = std::to_string(before);
                     const std::string afterText = std::to_string(after);
                     const std::string calledText = called ? "1" : "0";
+                    const std::string eventText = std::to_string(eventState);
+                    const std::string layoutText = std::to_string(c.hudLayout);
                     const std::string_view args[]{variantText, calledText, beforeText, afterText,
-                        visible ? "1" : "0", std::to_string(eventState)};
+                        visible ? "1" : "0", eventText, layoutText};
                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                         c.text.Format("log.hud_upsert",
-                            "HUD upsert v{0} called={1}: entries {2}->{3} trigger={4} event={5}",
+                            "HUD upsert v{0} called={1}: entries {2}->{3} trigger={4} event={5} layout={6}",
                             args));
                 }
             } catch (const std::exception& e) { ReportError(c, e.what()); }
@@ -1835,6 +1840,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.11.3"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.11.4"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
