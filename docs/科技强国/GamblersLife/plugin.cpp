@@ -1247,9 +1247,21 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         }
         if (settings.mapScan != 0 && !c.demoDone) {
             float demoPlayer[3]{};
-            if (PlayerPosition(runtime, demoPlayer) &&
+            bool haveDemoPosition = PlayerPosition(runtime, demoPlayer) &&
                 (std::fabs(demoPlayer[0]) + std::fabs(demoPlayer[1]) +
-                 std::fabs(demoPlayer[2]) > 1.f)) {
+                 std::fabs(demoPlayer[2]) > 1.f);
+            if (!haveDemoPosition && c.entities != nullptr &&
+                c.entities->camera_position != nullptr) {
+                double camera[3]{};
+                if (Succeeded(c.entities->camera_position(c.entities->user, camera))) {
+                    demoPlayer[0] = static_cast<float>(camera[0]);
+                    demoPlayer[1] = static_cast<float>(camera[1]);
+                    demoPlayer[2] = static_cast<float>(camera[2]);
+                    haveDemoPosition = (std::fabs(demoPlayer[0]) +
+                        std::fabs(demoPlayer[1]) + std::fabs(demoPlayer[2]) > 1.f);
+                }
+            }
+            if (haveDemoPosition) {
                 c.demoDone = true;
                 EnsureDemoMarker(runtime, c, demoPlayer);
             }
@@ -2179,6 +2191,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.19.4"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.19.5"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
