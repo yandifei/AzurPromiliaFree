@@ -26,7 +26,6 @@
     "log.respawn_probe": "重生实验 {0}：怪物 {1} -> {2}",
     "log.hud_probe": "HUD 实验：条目 {0}->{1} 数量={2} 移动={3} 触发={4}",
     "log.hud_stage": "HUD 实验：{0}",
-    "log.map_scan": "超视距：{0} 条特殊奇波",
     "log.special": "特殊奇波（不杀）：{0}",
     "log.error": "赌狗的命：{0}",
     "log.save": "赌狗的命设置保存失败"
