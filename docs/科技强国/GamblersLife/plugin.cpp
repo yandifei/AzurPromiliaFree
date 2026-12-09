@@ -525,6 +525,51 @@ std::vector<std::string> ProbeApis(Runtime& runtime) {
     return lines;
 }
 
+void ProbeReflection(Runtime& runtime, const char* typeName, std::vector<std::string>& lines) {
+    try {
+        auto* typeObj = runtime.SystemType(runtime.Class(typeName));
+        auto* typeClass = runtime.Class("System.Type");
+        const auto* getFields = runtime.TryMethod(typeClass, "GetFields",
+            "System.Reflection.FieldInfo[]", {});
+        if (getFields != nullptr) {
+            auto* fields = runtime.Invoke(getFields, typeObj);
+            const auto count = runtime.Api().v1.il2cpp_array_length(fields);
+            const auto* getName = runtime.TryMethod("System.Reflection.MemberInfo", "get_Name",
+                "System.String", {});
+            if (getName != nullptr) {
+                for (std::uint32_t index = 0; index < count; ++index) {
+                    try {
+                        auto* field = runtime.ArrayGet(fields, index);
+                        const auto name = runtime.View().ReadString(
+                            runtime.Invoke(getName, field)).value_or(std::string{});
+                        lines.push_back(std::string("field ") + typeName + "." + name);
+                    } catch (...) {}
+                }
+            }
+        }
+        const auto* getMethods = runtime.TryMethod(typeClass, "GetMethods",
+            "System.Reflection.MethodInfo[]", {});
+        if (getMethods != nullptr) {
+            auto* methods = runtime.Invoke(getMethods, typeObj);
+            const auto count = runtime.Api().v1.il2cpp_array_length(methods);
+            const auto* getName = runtime.TryMethod("System.Reflection.MemberInfo", "get_Name",
+                "System.String", {});
+            if (getName != nullptr) {
+                for (std::uint32_t index = 0; index < count; ++index) {
+                    try {
+                        auto* method = runtime.ArrayGet(methods, index);
+                        const auto name = runtime.View().ReadString(
+                            runtime.Invoke(getName, method)).value_or(std::string{});
+                        lines.push_back(std::string("method ") + typeName + "." + name);
+                    } catch (...) {}
+                }
+            }
+        }
+    } catch (...) {
+        lines.push_back(std::string("reflect ") + typeName + " failed");
+    }
+}
+
 void ProbeInjectApi(Runtime& runtime, std::vector<std::string>& lines) {
     try {
         auto* cls = runtime.Class("Azur.Gameplay.Core.VarList");
@@ -550,6 +595,8 @@ void ProbeInjectApi(Runtime& runtime, std::vector<std::string>& lines) {
             lines.push_back(std::string("eworld ") + name + " missing");
         }
     }
+    ProbeReflection(runtime, "Azur.Gameplay.GameEvent.EWorldEvent", lines);
+    ProbeReflection(runtime, "Azur.Gameplay.Core.VarList", lines);
 }
 
 void ProbeSignatures(Runtime& runtime, std::vector<std::string>& lines) {
@@ -1836,6 +1883,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.15.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.16.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
