@@ -49,17 +49,14 @@ constexpr auto kAuraContract = "research.gamblers-life.aura.v1";
 
 struct Settings {
     int enabled{1}, captureNoCooldown{1}, keepRare{1}, includeBoss{}, avoidMimics{1}, mapScan{1};
-    int apiProbe{}, refreshProbe{}, hudProbe{}, syncProbe{}, injectProbe{};
-    int hudRangeOn{};
-    float hudRange{2000.f};
+    int apiProbe{}, refreshProbe{}, hudProbe{};
     float interval{1.f};
     // HP floor kept on protected targets, in percent of their maximum HP.
     float keepPercent{1.f};
     bool operator==(const Settings&) const = default;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings, enabled, captureNoCooldown, keepRare,
-    includeBoss, avoidMimics, mapScan, apiProbe, refreshProbe, hudProbe, syncProbe, injectProbe,
-    hudRangeOn, hudRange, interval, keepPercent)
+    includeBoss, avoidMimics, mapScan, apiProbe, refreshProbe, hudProbe, interval, keepPercent)
 
 Json Toggle() { return {{"type", "integer"}, {"minimum", 0}, {"maximum", 1}}; }
 Json Number(double minimum, double maximum) {
@@ -79,10 +76,6 @@ Json Schema() {
         {"apiProbe", Toggle()},
         {"refreshProbe", Toggle()},
         {"hudProbe", Toggle()},
-        {"syncProbe", Toggle()},
-        {"injectProbe", Toggle()},
-        {"hudRangeOn", Toggle()},
-        {"hudRange", Number(100, 5000)},
         {"interval", Number(0.2, 5)},
         {"keepPercent", Number(0.1, 50)}};
     Json required = Json::array();
@@ -97,10 +90,7 @@ bool Valid(const Settings& s) {
         (s.keepRare == 0 || s.keepRare == 1) && (s.includeBoss == 0 || s.includeBoss == 1) &&
         (s.avoidMimics == 0 || s.avoidMimics == 1) && (s.mapScan == 0 || s.mapScan == 1) &&
         (s.apiProbe == 0 || s.apiProbe == 1) && (s.refreshProbe == 0 || s.refreshProbe == 1) &&
-        (s.hudProbe == 0 || s.hudProbe == 1) && (s.syncProbe == 0 || s.syncProbe == 1) &&
-        (s.injectProbe == 0 || s.injectProbe == 1) &&
-        (s.hudRangeOn == 0 || s.hudRangeOn == 1) &&
-        std::isfinite(s.hudRange) && s.hudRange >= 100 && s.hudRange <= 5000 &&
+        (s.hudProbe == 0 || s.hudProbe == 1) &&
         std::isfinite(s.interval) && s.interval >= 0.2f && s.interval <= 5 &&
         std::isfinite(s.keepPercent) && s.keepPercent >= 0.1f && s.keepPercent <= 50.f;
 }
@@ -211,9 +201,6 @@ std::optional<AuraIds> LoadAuraIds(const CabbirdHostApiV1* host) {
 using native::Object;
 using native::Runtime;
 
-Object* SpecialListOf(Runtime& runtime, Object* store, std::int32_t* count,
-                      std::string* source);
-
 Object* EntityData(Runtime& runtime, Object* handle) {
     if (handle == nullptr) return nullptr;
     auto* klass = runtime.Api().v1.il2cpp_object_get_class(handle);
@@ -314,8 +301,7 @@ std::string SpecialLabel(std::int32_t petId, std::int32_t specialType) {
 // MapStore.m_specialPets, even when the entity is not loaded. WorldMapMgr
 // resolves the object id to a world position, so this is the beyond-view
 // source without moving the player.
-bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string& error,
-                     std::string* source = nullptr) {
+bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string& error) {
     out.clear();
     const auto& api = runtime.Api();
     auto* worldClass = runtime.Class("Lens.Gameplay.Modules.Azur.AzurWorld");
@@ -333,20 +319,15 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
         if (const auto* get = runtime.TryMethod(managerClass, "get_mapStore", "@ref"))
             store = runtime.Invoke(get, manager);
     if (store == nullptr) { error = "MapStore unavailable"; return false; }
-    std::int32_t count{};
+    auto* storeClass = api.v1.il2cpp_object_get_class(store);
     Object* list = nullptr;
-    if (runtime.TryField(api.v1.il2cpp_object_get_class(store), "m_specialPets", "@ref")) {
+    if (runtime.TryField(storeClass, "m_specialPets", "@ref"))
         list = runtime.Ref(store, "m_specialPets", "@ref");
-        if (list != nullptr && source != nullptr) *source = "m_specialPets";
-    }
-    if (list == nullptr &&
-        runtime.TryField(api.v1.il2cpp_object_get_class(store), "m_specialPets_sunc", "@ref")) {
+    if (list == nullptr && runtime.TryField(storeClass, "m_specialPets_sunc", "@ref"))
         list = runtime.Ref(store, "m_specialPets_sunc", "@ref");
-        if (list != nullptr && source != nullptr) *source = "m_specialPets_sunc";
-    }
     if (list == nullptr) { error = "MapStore.m_specialPets is null"; return false; }
     auto* listClass = api.v1.il2cpp_object_get_class(list);
-    count = runtime.Value<std::int32_t>(
+    const auto count = runtime.Value<std::int32_t>(
         runtime.Invoke(runtime.Method(listClass, "get_Count", "System.Int32"), list));
     if (count < 0 || count > 4096) { error = "special pet list size invalid"; return false; }
     const auto* item = runtime.TryMethod(listClass, "get_Item", "@ref", {"System.Int32"});
@@ -360,10 +341,6 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
     float origin[3]{};
     const bool hasOrigin = PlayerPosition(runtime, origin);
     std::set<std::int32_t> seen;
-    int posFail{};
-    int posNull{};
-    int posConvFail{};
-    std::string convError;
     for (std::int32_t index = 0; index < count; ++index) {
         try {
             auto* entry = runtime.Invoke(item, list, {&index});
@@ -385,7 +362,7 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
             if (!read("get_objId", objectId)) continue;
             if (!read("get_specialType", specialType)) continue;
             read("get_petId", petId);
-            if (objectId > 0 && !seen.insert(objectId).second) continue;
+            if (!seen.insert(objectId).second) continue;
             MapSpecial special;
             special.petId = petId;
             special.specialType = specialType;
@@ -396,67 +373,23 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
             } else {
                 special.label = "奇波";
             }
-            Vec3f position{};
-            bool havePosition = false;
-            if (createPos != nullptr && objectId > 0) {
+            if (createPos != nullptr) {
+                Vec3f position{};
                 std::int32_t id = objectId;
-                havePosition = runtime.Value<bool>(
-                    runtime.Invoke(createPos, mapMgr, {&id, &position}));
-            }
-            if (!havePosition) {
-                if (const auto* getPos = runtime.TryMethod(entryClass, "get_pos",
-                        "Protocal.Cs.Position")) {
-                    if (auto* pos = runtime.Invoke(getPos, entry)) {
-                        if (const auto* toClient = runtime.TryMethod("ProtoHelper",
-                                "ToClientPos", "UnityEngine.Vector3",
-                                {"Protocal.Cs.Position"}, true)) {
-                            try {
-                                auto* boxed = runtime.Invoke(toClient, nullptr, {pos});
-                                if (boxed != nullptr) {
-                                    Vec3f converted{};
-                                    std::memcpy(&converted,
-                                        runtime.Payload(boxed, sizeof(Vec3f)),
-                                        sizeof(Vec3f));
-                                    position = converted;
-                                    havePosition = true;
-                                }
-                            } catch (const std::exception& e) {
-                                ++posConvFail;
-                                if (convError.empty()) convError = e.what();
-                            } catch (...) {
-                                ++posConvFail;
-                                if (convError.empty()) convError = "unknown";
-                            }
-                        } else {
-                            ++posConvFail;
-                        }
-                    } else {
-                        ++posNull;
-                    }
-                } else {
-                    ++posNull;
+                if (!runtime.Value<bool>(runtime.Invoke(createPos, mapMgr, {&id, &position})))
+                    continue;
+                special.position[0] = position.x;
+                special.position[1] = position.y;
+                special.position[2] = position.z;
+                if (hasOrigin) {
+                    const double dx = position.x - origin[0];
+                    const double dy = position.y - origin[1];
+                    const double dz = position.z - origin[2];
+                    special.distance = static_cast<float>(std::sqrt(dx * dx + dy * dy + dz * dz));
                 }
-            }
-            if (!havePosition) { ++posFail; continue; }
-            special.position[0] = position.x;
-            special.position[1] = position.y;
-            special.position[2] = position.z;
-            if (hasOrigin) {
-                const double dx = position.x - origin[0];
-                const double dy = position.y - origin[1];
-                const double dz = position.z - origin[2];
-                special.distance = static_cast<float>(std::sqrt(dx * dx + dy * dy + dz * dz));
             }
             out.push_back(std::move(special));
         } catch (...) {}
-    }
-    if (out.empty() && count > 0) {
-        error = "special entries filtered: raw=" + std::to_string(count) +
-            " posFail=" + std::to_string(posFail) +
-            " null=" + std::to_string(posNull) +
-            " conv=" + std::to_string(posConvFail) +
-            " convErr=" + (convError.empty() ? "none" : convError);
-        return false;
     }
     std::stable_sort(out.begin(), out.end(), [](const MapSpecial& a, const MapSpecial& b) {
         return a.distance < b.distance;
@@ -478,7 +411,6 @@ bool ProbeKeyword(const char* name) {
 }
 
 void ProbeSignatures(Runtime& runtime, std::vector<std::string>& lines);
-void ProbeInjectApi(Runtime& runtime, std::vector<std::string>& lines);
 
 // Read-only reconnaissance: the method names that look like spawn/refresh APIs.
 std::vector<std::string> ProbeApis(Runtime& runtime) {
@@ -565,97 +497,7 @@ std::vector<std::string> ProbeApis(Runtime& runtime) {
         lines.push_back(std::move(line));
     } catch (...) {}
     ProbeSignatures(runtime, lines);
-    ProbeInjectApi(runtime, lines);
     return lines;
-}
-
-void ProbeReflection(Runtime& runtime, const char* typeName, std::vector<std::string>& lines) {
-    try {
-        auto* typeObj = runtime.SystemType(runtime.Class(typeName));
-        auto* typeClass = runtime.Class("System.Type");
-        const auto* getFields = runtime.TryMethod(typeClass, "GetFields",
-            "System.Reflection.FieldInfo[]", {});
-        if (getFields != nullptr) {
-            auto* fields = runtime.Invoke(getFields, typeObj);
-            const auto count = runtime.Api().v1.il2cpp_array_length(fields);
-            const auto* getName = runtime.TryMethod("System.Reflection.MemberInfo", "get_Name",
-                "System.String", {});
-            if (getName != nullptr) {
-                for (std::uint32_t index = 0; index < count; ++index) {
-                    try {
-                        auto* field = runtime.ArrayGet(fields, index);
-                        const auto name = runtime.View().ReadString(
-                            runtime.Invoke(getName, field)).value_or(std::string{});
-                        lines.push_back(std::string("field ") + typeName + "." + name);
-                    } catch (...) {}
-                }
-            }
-        }
-        const auto* getMethods = runtime.TryMethod(typeClass, "GetMethods",
-            "System.Reflection.MethodInfo[]", {});
-        if (getMethods != nullptr) {
-            auto* methods = runtime.Invoke(getMethods, typeObj);
-            const auto count = runtime.Api().v1.il2cpp_array_length(methods);
-            const auto* getName = runtime.TryMethod("System.Reflection.MemberInfo", "get_Name",
-                "System.String", {});
-            if (getName != nullptr) {
-                for (std::uint32_t index = 0; index < count; ++index) {
-                    try {
-                        auto* method = runtime.ArrayGet(methods, index);
-                        const auto name = runtime.View().ReadString(
-                            runtime.Invoke(getName, method)).value_or(std::string{});
-                        lines.push_back(std::string("method ") + typeName + "." + name);
-                    } catch (...) {}
-                }
-            }
-        }
-    } catch (...) {
-        lines.push_back(std::string("reflect ") + typeName + " failed");
-    }
-}
-
-void ProbeInjectApi(Runtime& runtime, std::vector<std::string>& lines) {
-    try {
-        auto* cls = runtime.Class("Azur.Gameplay.Core.VarList");
-        const auto& api = runtime.Api();
-        void* iterator{};
-        while (const auto* method = api.v1.il2cpp_class_get_methods(cls, &iterator)) {
-            const char* name = api.v1.il2cpp_method_get_name(method);
-            if (name == nullptr) continue;
-            std::string line = std::string("varlist ") + name + "/" +
-                std::to_string(api.v1.il2cpp_method_get_param_count(method));
-            lines.push_back(std::move(line));
-        }
-    } catch (...) {
-        lines.push_back("varlist unavailable");
-    }
-    for (const auto* name : {"SpecialMonsterDataAdd", "SpecialMonsterAdd",
-             "AddSpecialMonster", "SpecialMonsterUpdate", "SpecialMonsterRemove",
-             "SpecialMonsterDataRemove", "SpecialMonsterRefresh"}) {
-        try {
-            const auto value = runtime.Enum("Azur.Gameplay.GameEvent.EWorldEvent", name);
-            lines.push_back(std::string("eworld ") + name + "=" + std::to_string(value));
-        } catch (...) {
-            lines.push_back(std::string("eworld ") + name + " missing");
-        }
-    }
-    ProbeReflection(runtime, "Azur.Gameplay.GameEvent.EWorldEvent", lines);
-    ProbeReflection(runtime, "Azur.Gameplay.Core.VarList", lines);
-    try {
-        auto* helper = runtime.Class("ProtoHelper");
-        if (const auto* toClient = runtime.TryMethod(helper, "ToClientPos",
-                "UnityEngine.Vector3", {"Protocal.Cs.Position"}, true))
-            lines.push_back("protohelper ToClientPos found");
-        else
-            lines.push_back("protohelper ToClientPos missing");
-        if (runtime.TryMethod(helper, "ToServerPos", "Protocal.Cs.Position",
-                {"UnityEngine.Vector3"}, true))
-            lines.push_back("protohelper ToServerPos found");
-        else
-            lines.push_back("protohelper ToServerPos missing");
-    } catch (...) {
-        lines.push_back("protohelper unavailable");
-    }
 }
 
 void ProbeSignatures(Runtime& runtime, std::vector<std::string>& lines) {
@@ -782,42 +624,6 @@ Object* MapStoreObject(Runtime& runtime) {
     return nullptr;
 }
 
-Object* SpecialListOf(Runtime& runtime, Object* store, std::int32_t* count,
-                      std::string* source) {
-    if (count != nullptr) *count = 0;
-    if (store == nullptr) return nullptr;
-    auto* storeClass = runtime.Api().v1.il2cpp_object_get_class(store);
-    for (const auto* fieldName : {"m_specialPets", "m_specialPets_sunc"}) {
-        if (!runtime.TryField(storeClass, fieldName, "@ref")) continue;
-        auto* list = runtime.Ref(store, fieldName, "@ref");
-        if (list == nullptr) continue;
-        auto* listClass = runtime.Api().v1.il2cpp_object_get_class(list);
-        const auto value = runtime.Value<std::int32_t>(
-            runtime.Invoke(runtime.Method(listClass, "get_Count", "System.Int32"), list));
-        if (value > 0) {
-            if (count != nullptr) *count = value;
-            if (source != nullptr) *source = fieldName;
-            return list;
-        }
-    }
-    if (const auto* get = runtime.TryMethod(storeClass, "get_specialMonsters", "@ref")) {
-        if (auto* value = runtime.Invoke(get, store)) {
-            auto* listClass = runtime.Api().v1.il2cpp_object_get_class(value);
-            if (const auto* countMethod = runtime.TryMethod(listClass, "get_Count",
-                    "System.Int32")) {
-                const auto size = runtime.Value<std::int32_t>(
-                    runtime.Invoke(countMethod, value));
-                if (size > 0) {
-                    if (count != nullptr) *count = size;
-                    if (source != nullptr) *source = "get_specialMonsters";
-                    return value;
-                }
-            }
-        }
-    }
-    return nullptr;
-}
-
 Object* MapStoreOf(Runtime& runtime, Object* mapMgr) {
     (void)mapMgr;
     return MapStoreObject(runtime);
@@ -839,103 +645,6 @@ std::int32_t WorldId(Runtime& runtime, Object* world) {
     if (const auto* get = runtime.TryMethod(klass, "get_CurWorldId", "System.Int32"))
         return runtime.Value<std::int32_t>(runtime.Invoke(get, world));
     return 0;
-}
-
-// Client-side fallback: enumerate the map's spawn objects and their positions,
-// so markers do not depend on the server having pushed MapStore.m_specialPets.
-bool ScanMapObjects(Runtime& runtime, std::vector<MapSpecial>& out, std::string& error) {
-    out.clear();
-    auto* world = AzurWorldInstance(runtime);
-    auto* map = SceneMapService(runtime);
-    auto* mapMgr = MapManager(runtime);
-    if (map == nullptr) {
-        error = "map obj scan: MapService null";
-        return false;
-    }
-    if (mapMgr == nullptr) {
-        error = "map obj scan: WorldMapMgr null";
-        return false;
-    }
-    std::int32_t mapId = WorldId(runtime, world);
-    auto* mapClass = runtime.Api().v1.il2cpp_object_get_class(map);
-    if (const auto* prepared = runtime.TryMethod(mapClass, "get_IsScenePrepared",
-            "System.Boolean")) {
-        if (!runtime.Value<bool>(runtime.Invoke(prepared, map))) {
-            error = "map obj scan: scene not prepared";
-            return false;
-        }
-    }
-    auto* typeClass = runtime.Class("Lens.Gameplay.Modules.Azur.EWorldObjectType");
-    const auto* createPos = runtime.TryMethod(runtime.Api().v1.il2cpp_object_get_class(mapMgr),
-        "GetWorldMapCreatePos", "System.Boolean", {"System.Int32", "UnityEngine.Vector3&"});
-    if (createPos == nullptr) {
-        error = "GetWorldMapCreatePos unavailable";
-        return false;
-    }
-    float origin[3]{};
-    const bool hasOrigin = PlayerPosition(runtime, origin);
-    std::int32_t total{};
-    int nullLists = 0;
-    const auto appendList = [&](Object* list) -> int {
-        if (list == nullptr) { ++nullLists; return 0; }
-        int added = 0;
-        auto* listClass = runtime.Api().v1.il2cpp_object_get_class(list);
-        const auto count = runtime.Value<std::int32_t>(runtime.Invoke(
-            runtime.Method(listClass, "get_Count", "System.Int32"), list));
-        const auto* item = runtime.TryMethod(listClass, "get_Item", "@ref", {"System.Int32"});
-        if (item == nullptr) return 0;
-        for (std::int32_t index = 0; index < count && total < 64; ++index) {
-            try {
-                auto* boxed = runtime.Invoke(item, list, {&index});
-                const auto objectId = runtime.Value<std::int32_t>(boxed);
-                if (objectId <= 0) continue;
-                std::int32_t objectKey = objectId;
-                Vec3f position{};
-                if (!runtime.Value<bool>(runtime.Invoke(createPos, mapMgr,
-                        {&objectKey, &position})))
-                    continue;
-                MapSpecial special;
-                special.position[0] = position.x;
-                special.position[1] = position.y;
-                special.position[2] = position.z;
-                if (hasOrigin) {
-                    const double dx = position.x - origin[0];
-                    const double dy = position.y - origin[1];
-                    const double dz = position.z - origin[2];
-                    special.distance = static_cast<float>(std::sqrt(dx * dx + dy * dy + dz * dz));
-                }
-                special.label = "敌群 " + std::to_string(objectId);
-                out.push_back(std::move(special));
-                ++total;
-                ++added;
-            } catch (...) {}
-        }
-        return added;
-    };
-    int staticAdded = 0;
-    int rebornAdded = 0;
-    for (const auto* name : {"FixedEnemies", "RandomEnemies"}) {
-        auto* field = runtime.TryField(typeClass, name,
-            "Lens.Gameplay.Modules.Azur.EWorldObjectType", true);
-        if (field == nullptr) continue;
-        auto type = runtime.Static<std::int32_t>(field);
-        staticAdded += appendList(runtime.Invoke(runtime.Method(mapClass, "GetObjectsIdByType",
-            "System.Collections.Generic.List<System.Int32>",
-            {"System.Int32", "Lens.Gameplay.Modules.Azur.EWorldObjectType"}), map,
-            {&mapId, &type}));
-        rebornAdded += appendList(runtime.Invoke(runtime.Method(mapClass,
-            "GetObjectsIdByTypeFromRebornPos",
-            "System.Collections.Generic.List<System.Int32>",
-            {"Lens.Gameplay.Modules.Azur.EWorldObjectType"}), map, {&type}));
-    }
-    if (out.empty()) {
-        error = "map obj scan: no objects (mapId=" + std::to_string(mapId) +
-            " static=" + std::to_string(staticAdded) +
-            " reborn=" + std::to_string(rebornAdded) +
-            " null=" + std::to_string(nullLists) + ")";
-        return false;
-    }
-    return true;
 }
 
 std::int32_t FirstGroupObject(Runtime& runtime, Object* map, std::int32_t mapId) {
@@ -1006,23 +715,8 @@ struct Context {
     std::vector<MapSpecial> mapSpecials;
     std::string auraError;
     bool probed{};
-    bool respawnRan{};
-    bool respawnLocked{};
-    bool syncRan{};
-    bool syncLocked{};
-    bool injectRan{};
-    bool injectWaitLogged{};
-    bool injectPosLogged{};
-    bool demoDone{};
     int lastSpecialCount{-1};
-    bool hudRangeApplied{};
-    float hudOuterOriginal{};
-    float hudHudOriginal{};
-    Clock::time_point nextMapScan{};
     Clock::time_point nextScan{}, nextCapture{}, nextCaptureLog{}, nextRefreshProbe{}, nextHudProbe{};
-    Clock::time_point nextStatsLog{};
-    Clock::time_point nextObjectScan{};
-    Clock::time_point nextDrawLog{};
     std::string lastError;
 };
 
@@ -1041,158 +735,6 @@ void ReportError(Context& c, const std::string& error) {
     }
 }
 
-// Same technique the known working "Special Kibo Markers" plugin uses: the
-// native special-monster HUD culls by these squared distances, so raising them
-// makes the game render its own blue Kibo icons from far away. No fabrication.
-void ApplyHudRange(Runtime& runtime, Context& c) {
-    auto* hud = HudManager(runtime);
-    if (hud == nullptr) return;
-    auto* klass = runtime.Api().v1.il2cpp_object_get_class(hud);
-    const auto meters = std::clamp(c.settings.hudRange, 100.f, 5000.f);
-    const float squared = meters * meters;
-    bool any = false;
-    if (runtime.TryField(klass, "m_MainScreenOuterDistanceSqr", "System.Single")) {
-        c.hudOuterOriginal =
-            runtime.Read<float>(hud, "m_MainScreenOuterDistanceSqr", "System.Single");
-        runtime.Set<float>(hud, "m_MainScreenOuterDistanceSqr", "System.Single", squared);
-        any = true;
-    }
-    if (runtime.TryField(klass, "m_MainScreenHudDistanceSqr", "System.Single")) {
-        c.hudHudOriginal =
-            runtime.Read<float>(hud, "m_MainScreenHudDistanceSqr", "System.Single");
-        runtime.Set<float>(hud, "m_MainScreenHudDistanceSqr", "System.Single", squared);
-        any = true;
-    }
-    if (any) {
-        c.hudRangeApplied = true;
-        const std::string metersText = std::to_string(static_cast<int>(meters));
-        const std::string_view args[]{metersText};
-        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-            c.text.Format("log.hud_range", "HUD range: {0} m", args));
-    }
-}
-
-void RestoreHudRange(Runtime& runtime, Context& c) {
-    if (!c.hudRangeApplied) return;
-    auto* hud = HudManager(runtime);
-    if (hud == nullptr) return;
-    auto* klass = runtime.Api().v1.il2cpp_object_get_class(hud);
-    try {
-        if (runtime.TryField(klass, "m_MainScreenOuterDistanceSqr", "System.Single"))
-            runtime.Set<float>(hud, "m_MainScreenOuterDistanceSqr", "System.Single",
-                c.hudOuterOriginal);
-        if (runtime.TryField(klass, "m_MainScreenHudDistanceSqr", "System.Single"))
-            runtime.Set<float>(hud, "m_MainScreenHudDistanceSqr", "System.Single",
-                c.hudHudOriginal);
-    } catch (...) {}
-    c.hudRangeApplied = false;
-}
-
-void EnsureDemoMarker(Runtime& runtime, Context& c, const float player[3]) {
-    auto* store = MapStoreObject(runtime);
-    auto* list = store ? runtime.Ref(store, "m_specialPets", "@ref") : nullptr;
-    if (list == nullptr && store != nullptr)
-        list = runtime.Ref(store, "m_specialPets_sunc", "@ref");
-    if (store == nullptr || list == nullptr) return;
-    auto* listClass = runtime.Api().v1.il2cpp_object_get_class(list);
-    const auto count = [&]() {
-        return runtime.Value<std::int32_t>(runtime.Invoke(
-            runtime.Method(listClass, "get_Count", "System.Int32"), list));
-    };
-    const auto* item = runtime.TryMethod(listClass, "get_Item", "@ref", {"System.Int32"});
-    const auto* removeAt = runtime.TryMethod(listClass, "RemoveAt", "System.Void",
-        {"System.Int32"});
-    const auto* toClient = runtime.TryMethod("ProtoHelper", "ToClientPos",
-        "UnityEngine.Vector3", {"Protocal.Cs.Position"}, true);
-    // Drop stale test entries near the world origin (objId=0).
-    for (std::int32_t index = count() - 1; index >= 0; --index) {
-        auto* entry = item ? runtime.Invoke(item, list, {&index}) : nullptr;
-        if (entry == nullptr) continue;
-        auto* entryClass = runtime.Api().v1.il2cpp_object_get_class(entry);
-        const auto* getObj = runtime.TryMethod(entryClass, "get_objId", "@value");
-        if (getObj == nullptr) continue;
-        const auto objectId = runtime.Value<std::int32_t>(runtime.Invoke(getObj, entry));
-        if (objectId > 0) continue;
-        bool nearOrigin = true;
-        if (const auto* getPos = runtime.TryMethod(entryClass, "get_pos",
-                "Protocal.Cs.Position")) {
-            auto* position = runtime.Invoke(getPos, entry);
-            if (position != nullptr && toClient != nullptr) {
-                auto* boxed = runtime.Invoke(toClient, nullptr, {position});
-                if (boxed != nullptr) {
-                    Vec3f converted{};
-                    std::memcpy(&converted, runtime.Payload(boxed, sizeof(Vec3f)),
-                        sizeof(Vec3f));
-                    nearOrigin = std::fabs(converted.x) + std::fabs(converted.y) +
-                        std::fabs(converted.z) < 100.f;
-                }
-            }
-        }
-        if (nearOrigin && removeAt != nullptr) runtime.Invoke(removeAt, list, {&index});
-    }
-    const auto before = count();
-    auto* entry = runtime.New("Protocal.Cs.WorldSpecialMonster");
-    auto* entryClass = runtime.Api().v1.il2cpp_object_get_class(entry);
-    const auto setInt = [&](const char* name, std::int32_t value) {
-        if (const auto* method = runtime.TryMethod(entryClass, name, "System.Void",
-                {"System.Int32"}))
-            runtime.Invoke(method, entry, {&value});
-    };
-    const auto mapId = WorldId(runtime, AzurWorldInstance(runtime));
-    setInt("set_mapId", mapId);
-    setInt("set_petId", 500220);
-    setInt("set_specialType", 1);
-    setInt("set_objId", 0);
-    setInt("set_groupId", 0);
-    setInt("set_index", 0);
-    Vec3f position{player[0] + 5.f, player[1] + 1.f, player[2]};
-    if (const auto* toServer = runtime.TryMethod("ProtoHelper", "ToServerPos",
-            "Protocal.Cs.Position", {"UnityEngine.Vector3"}, true)) {
-        if (auto* serverPos = runtime.Invoke(toServer, nullptr, {&position})) {
-            if (const auto* setPosField = runtime.TryMethod(entryClass, "set_pos",
-                    "System.Void", {"Protocal.Cs.Position"}))
-                runtime.Invoke(setPosField, entry, {serverPos});
-        }
-    }
-    if (const auto* add = runtime.TryMethod(listClass, "Add", "System.Void",
-            {"Protocal.Cs.WorldSpecialMonster"}))
-        runtime.Invoke(add, list, {entry});
-    if (const auto* setPos = runtime.TryMethod(runtime.Api().v1.il2cpp_object_get_class(store),
-            "SetSpecialMonsterPos", "System.Void",
-            {"Protocal.Cs.WorldSpecialMonster", "UnityEngine.Vector3"}))
-        runtime.Invoke(setPos, store, {entry, &position});
-    if (auto* hud = HudManager(runtime)) {
-        std::int32_t event = 0;
-        try {
-            event = runtime.Enum("Azur.Gameplay.GameEvent.EWorldEvent",
-                "OnSpecialMonsterDataAdd");
-        } catch (...) {}
-        auto* payload = runtime.New("Azur.Gameplay.Core.VarList");
-        if (const auto* addObject = runtime.TryMethod(
-                runtime.Api().v1.il2cpp_object_get_class(payload), "AddObject",
-                "System.Void", {"System.Object"}))
-            runtime.Invoke(addObject, payload, {entry});
-        if (const auto* handler = runtime.TryMethod(
-                runtime.Api().v1.il2cpp_object_get_class(hud), "OnSpecialMonsterDataAdd",
-                "System.Void",
-                {"Azur.Gameplay.GameEvent.EWorldEvent", "Azur.Gameplay.Core.VarList"}))
-            runtime.Invoke(handler, hud, {&event, payload});
-        if (const auto* trigger = runtime.TryMethod(
-                runtime.Api().v1.il2cpp_object_get_class(hud), "TriggerHud",
-                "System.Boolean"))
-            runtime.Invoke(trigger, hud);
-    }
-    const std::string beforeText = std::to_string(before);
-    const std::string afterText = std::to_string(count());
-    const std::string xText = std::to_string(static_cast<int>(position.x));
-    const std::string yText = std::to_string(static_cast<int>(position.y));
-    const std::string zText = std::to_string(static_cast<int>(position.z));
-    const std::string_view args[]{beforeText, afterText, xText, yText, zText};
-    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-        c.text.Format("log.demo_marker",
-            "Demo marker at ({2},{3},{4}): entries {0}->{1}", args));
-}
-
 CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noexcept {
     auto& c = *static_cast<Context*>(raw);
     try {
@@ -1203,14 +745,6 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         if (!c.running.load(std::memory_order_acquire)) return Ok();
         Runtime runtime(*api, &c.cache);
         const auto now = Clock::now();
-        if (c.entities != nullptr) {
-            if (c.entities->generation != nullptr)
-                static_cast<void>(c.entities->generation(c.entities->user));
-            if (c.entities->entity_count != nullptr)
-                static_cast<void>(c.entities->entity_count(c.entities->user));
-            if (c.entities->set_want_labels != nullptr)
-                static_cast<void>(c.entities->set_want_labels(c.entities->user, 1));
-        }
         if (settings.captureNoCooldown != 0 && now >= c.nextCapture) {
             c.nextCapture = now + std::chrono::milliseconds(100);
             CooldownSnapshot snapshot;
@@ -1219,12 +753,9 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     ReportError(c, "capture cooldown: player data is unavailable");
                 } else if (snapshot.cleared && now >= c.nextCaptureLog) {
                     c.nextCaptureLog = now + std::chrono::milliseconds(2000);
-                    const std::string timeText = std::to_string(snapshot.time);
-                    const std::string remainingText = std::to_string(snapshot.remaining);
-                    const std::string afterTimeText = std::to_string(snapshot.afterTime);
-                    const std::string afterRemainingText = std::to_string(snapshot.afterRemaining);
-                    const std::string_view args[]{timeText, remainingText, afterTimeText,
-                        afterRemainingText};
+                    const std::string_view args[]{
+                        std::to_string(snapshot.time), std::to_string(snapshot.remaining),
+                        std::to_string(snapshot.afterTime), std::to_string(snapshot.afterRemaining)};
                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                         c.text.Format("log.capture_clear",
                             "Capture cooldown cleared: {0}/{1} -> {2}/{3}", args));
@@ -1240,73 +771,20 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             c.mapSpecials.clear();
             return Ok();
         }
-        if (settings.hudRangeOn != 0) {
-            if (!c.hudRangeApplied) ApplyHudRange(runtime, c);
-        } else if (c.hudRangeApplied) {
-            RestoreHudRange(runtime, c);
-        }
-        if (settings.mapScan != 0 && !c.demoDone) {
-            float demoPlayer[3]{};
-            bool haveDemoPosition = PlayerPosition(runtime, demoPlayer) &&
-                (std::fabs(demoPlayer[0]) + std::fabs(demoPlayer[1]) +
-                 std::fabs(demoPlayer[2]) > 1.f);
-            if (!haveDemoPosition && c.entities != nullptr &&
-                c.entities->camera_position != nullptr) {
-                double camera[3]{};
-                if (Succeeded(c.entities->camera_position(c.entities->user, camera))) {
-                    demoPlayer[0] = static_cast<float>(camera[0]);
-                    demoPlayer[1] = static_cast<float>(camera[1]);
-                    demoPlayer[2] = static_cast<float>(camera[2]);
-                    haveDemoPosition = (std::fabs(demoPlayer[0]) +
-                        std::fabs(demoPlayer[1]) + std::fabs(demoPlayer[2]) > 1.f);
-                }
-            }
-            if (haveDemoPosition) {
-                c.demoDone = true;
-                EnsureDemoMarker(runtime, c, demoPlayer);
-            }
-        }
         if (now < c.nextScan) return Ok();
         if (settings.mapScan != 0) {
             std::vector<MapSpecial> specials;
             std::string error;
             try {
-                std::string source = "none";
-                if (ScanMapSpecials(runtime, specials, error, &source)) {
-                    if (!specials.empty()) {
-                        std::scoped_lock guard(c.markerLock);
-                        c.mapSpecials = std::move(specials);
-                    }
-                    int count = 0;
-                    {
-                        std::scoped_lock guard(c.markerLock);
-                        count = static_cast<int>(c.mapSpecials.size());
-                    }
+                if (ScanMapSpecials(runtime, specials, error)) {
+                    std::scoped_lock guard(c.markerLock);
+                    c.mapSpecials = std::move(specials);
+                    const int count = static_cast<int>(c.mapSpecials.size());
                     if (count != c.lastSpecialCount) {
                         c.lastSpecialCount = count;
-                        const std::string countText = std::to_string(count);
-                        const std::string_view args[]{countText, source};
+                        const std::string_view args[]{std::to_string(count)};
                         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                            c.text.Format("log.map_scan", "Beyond-view: {0} special pets ({1})",
-                                args));
-                        std::string sample;
-                        {
-                            std::scoped_lock guard(c.markerLock);
-                            int shown = 0;
-                            for (const auto& special : c.mapSpecials) {
-                                if (shown++ >= 3) break;
-                                sample += special.label + "(" +
-                                    std::to_string(static_cast<int>(special.position[0])) + "," +
-                                    std::to_string(static_cast<int>(special.position[1])) + "," +
-                                    std::to_string(static_cast<int>(special.position[2])) + ") ";
-                            }
-                        }
-                        if (!sample.empty()) {
-                            const std::string_view sampleArgs[]{sample};
-                            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                                c.text.Format("log.marker_sample", "Marker sample: {0}",
-                                    sampleArgs));
-                        }
+                            c.text.Format("log.map_scan", "Beyond-view: {0} special pets", args));
                     }
                 } else if (!error.empty()) {
                     ReportError(c, error);
@@ -1324,325 +802,72 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, line);
             } catch (...) {}
         }
-        if (settings.refreshProbe == 0) c.respawnRan = false;
-        if (settings.refreshProbe != 0 && !c.respawnRan && !c.respawnLocked) {
-            c.respawnRan = true;
+        if (settings.refreshProbe != 0 && now >= c.nextRefreshProbe) {
+            c.nextRefreshProbe = now + std::chrono::seconds(15);
             try {
                 const auto before = MonsterCount(runtime);
-                if (before > 200) {
-                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                        c.text.Text("log.respawn_skip", "Respawn probe skipped: too many monsters"));
-                } else {
-                    auto* world = AzurWorldInstance(runtime);
-                    auto* map = SceneMapService(runtime);
-                    auto* server = ServerMapOf(runtime, map);
-                    std::int32_t mapId = WorldId(runtime, world);
-                    std::int32_t objectId = FirstGroupObject(runtime, map, mapId);
-                    std::string detail = "map=" + std::to_string(mapId) + " obj=none";
-                    if (objectId > 0 && map != nullptr && server != nullptr) {
-                        runtime.Invoke(runtime.Method(runtime.Api().v1.il2cpp_object_get_class(server),
-                            "ResetObjectServerData", "System.Void", {"System.Int32"}),
-                            server, {&objectId});
-                        auto* data = runtime.Invoke(runtime.Method(
-                            runtime.Api().v1.il2cpp_object_get_class(server), "CreateServerData",
-                            "Azur.Gameplay.World.Service.Map.ObjectServerData", {"System.Int32"}),
-                            server, {&objectId});
-                        bool active = true, create = true;
-                        std::uint64_t sequence{};
-                        runtime.Invoke(runtime.Method(runtime.Api().v1.il2cpp_object_get_class(map),
-                            "RefreshMapObjectState", "System.Void",
-                            {"System.Int32", "Azur.Gameplay.World.Service.Map.ObjectServerData",
-                             "System.Boolean", "System.Boolean", "System.UInt64"}),
-                            map, {&objectId, data, &active, &create, &sequence});
-                        try {
-                            if (const auto* request = runtime.TryMethod(
+                auto* world = AzurWorldInstance(runtime);
+                auto* map = SceneMapService(runtime);
+                auto* mapMgr = MapManager(runtime);
+                auto* server = ServerMapOf(runtime, map);
+                std::int32_t mapId = WorldId(runtime, world);
+                std::int32_t objectId = FirstGroupObject(runtime, map, mapId);
+                std::string detail = "map=" + std::to_string(mapId) + " obj=none";
+                bool requested = false;
+                if (objectId > 0 && map != nullptr && server != nullptr) {
+                    runtime.Invoke(runtime.Method(runtime.Api().v1.il2cpp_object_get_class(server),
+                        "ResetObjectServerData", "System.Void", {"System.Int32"}),
+                        server, {&objectId});
+                    auto* data = runtime.Invoke(runtime.Method(
+                        runtime.Api().v1.il2cpp_object_get_class(server), "CreateServerData",
+                        "Azur.Gameplay.World.Service.Map.ObjectServerData", {"System.Int32"}),
+                        server, {&objectId});
+                    bool active = true, create = true;
+                    std::uint64_t sequence{};
+                    runtime.Invoke(runtime.Method(runtime.Api().v1.il2cpp_object_get_class(map),
+                        "RefreshMapObjectState", "System.Void",
+                        {"System.Int32", "Azur.Gameplay.World.Service.Map.ObjectServerData",
+                         "System.Boolean", "System.Boolean", "System.UInt64"}),
+                        map, {&objectId, data, &active, &create, &sequence});
+                    if (mapMgr != nullptr)
+                        runtime.Invoke(runtime.Method(runtime.Api().v1.il2cpp_object_get_class(mapMgr),
+                            "RefreshAllMapObjectState", "System.Void"), mapMgr);
+                    try {
+                        if (const auto* request = runtime.TryMethod(
+                                runtime.Api().v1.il2cpp_object_get_class(map),
+                                "RequestRemoteDynamicObjects", "System.Void",
+                                {"System.Int32", "System.Action<System.Int32>"})) {
+                            runtime.Invoke(request, map, {&objectId, nullptr});
+                            requested = true;
+                        }
+                        auto* typeClass = runtime.Class("Lens.Gameplay.Modules.Azur.EWorldObjectType");
+                        for (const auto* name : {"FixedEnemies", "RandomEnemies"}) {
+                            auto* field = runtime.TryField(typeClass, name,
+                                "Lens.Gameplay.Modules.Azur.EWorldObjectType", true);
+                            if (field == nullptr) continue;
+                            auto type = runtime.Static<std::int32_t>(field);
+                            if (const auto* ids = runtime.TryMethod(
                                     runtime.Api().v1.il2cpp_object_get_class(map),
-                                    "RequestRemoteDynamicObjects", "System.Void",
-                                    {"System.Int32", "System.Action<System.Int32>"}))
-                                runtime.Invoke(request, map, {&objectId, nullptr});
-                        } catch (...) {}
-                        detail = "map=" + std::to_string(mapId) + " obj=" + std::to_string(objectId);
-                    }
-                    const auto after = MonsterCount(runtime);
-                    const std::string beforeText = std::to_string(before);
-                    const std::string afterText = std::to_string(after);
-                    const std::string_view args[]{detail, beforeText, afterText};
-                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                        c.text.Format("log.respawn_probe",
-                            "Respawn probe one-shot {0}: monsters {1} -> {2}", args));
-                    if (before >= 0 && after > before + 40) {
-                        c.respawnLocked = true;
-                        ReportError(c,
-                            "respawn probe: monster growth too high, experiment locked");
-                    }
+                                    "RequestDynamicMapObjectIds", "System.Void",
+                                    {"System.Int32", "Lens.Gameplay.Modules.Azur.EWorldObjectType",
+                                     "System.Action<System.Collections.Generic.List<System.Int32>>"})) {
+                                runtime.Invoke(ids, map, {&mapId, &type, nullptr});
+                                requested = true;
+                            }
+                        }
+                    } catch (...) {}
+                    detail = "map=" + std::to_string(mapId) + " obj=" + std::to_string(objectId) +
+                        (requested ? " req" : "");
                 }
+                const auto after = MonsterCount(runtime);
+                const std::string_view args[]{detail, std::to_string(before), std::to_string(after)};
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    c.text.Format("log.respawn_probe", "Respawn probe {0}: monsters {1} -> {2}", args));
             } catch (const std::exception& e) { ReportError(c, e.what()); }
             catch (...) { ReportError(c, "respawn probe failed"); }
         }
-        if (settings.syncProbe == 0) c.syncRan = false;
-        if (settings.syncProbe != 0 && !c.syncRan && !c.syncLocked) {
-            c.syncRan = true;
-            try {
-                const auto before = MonsterCount(runtime);
-                int specialsBefore = 0;
-                {
-                    std::scoped_lock guard(c.markerLock);
-                    specialsBefore = static_cast<int>(c.mapSpecials.size());
-                }
-                auto* mapMgr = MapManager(runtime);
-                auto* map = SceneMapService(runtime);
-                auto* world = AzurWorldInstance(runtime);
-                std::int32_t mapId = WorldId(runtime, world);
-                std::string detail = "map=" + std::to_string(mapId);
-                if (mapMgr != nullptr) {
-                    runtime.Invoke(runtime.Method(
-                        runtime.Api().v1.il2cpp_object_get_class(mapMgr),
-                        "RefreshAllMapObjectState", "System.Void"), mapMgr);
-                    detail += " refresh-all";
-                }
-                if (map != nullptr) {
-                    auto* typeClass =
-                        runtime.Class("Lens.Gameplay.Modules.Azur.EWorldObjectType");
-                    for (const auto* name : {"FixedEnemies", "RandomEnemies"}) {
-                        auto* field = runtime.TryField(typeClass, name,
-                            "Lens.Gameplay.Modules.Azur.EWorldObjectType", true);
-                        if (field == nullptr) continue;
-                        auto type = runtime.Static<std::int32_t>(field);
-                        if (const auto* req = runtime.TryMethod(
-                                runtime.Api().v1.il2cpp_object_get_class(map),
-                                "RequestDynamicMapObjectIds", "System.Void",
-                                {"System.Int32", "Lens.Gameplay.Modules.Azur.EWorldObjectType",
-                                 "System.Action<System.Collections.Generic.List<System.Int32>>"})) {
-                            runtime.Invoke(req, map, {&mapId, &type, nullptr});
-                            detail += " ids";
-                        }
-                    }
-                }
-                const auto after = MonsterCount(runtime);
-                int specialsAfter = 0;
-                {
-                    std::scoped_lock guard(c.markerLock);
-                    specialsAfter = static_cast<int>(c.mapSpecials.size());
-                }
-                const std::string beforeText = std::to_string(before);
-                const std::string afterText = std::to_string(after);
-                const std::string specialsBeforeText = std::to_string(specialsBefore);
-                const std::string specialsAfterText = std::to_string(specialsAfter);
-                const std::string_view args[]{detail, beforeText, afterText,
-                    specialsBeforeText, specialsAfterText};
-                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                    c.text.Format("log.sync_probe",
-                        "Map sync probe {0}: monsters {1}->{2}, specials {3}->{4}", args));
-                if (before >= 0 && after > before + 40) {
-                    c.syncLocked = true;
-                    ReportError(c, "map sync probe: monster growth too high, experiment locked");
-                }
-            } catch (const std::exception& e) { ReportError(c, e.what()); }
-            catch (...) { ReportError(c, "map sync probe failed"); }
-        }
-        if (settings.injectProbe == 0) c.injectRan = false;
-        if (settings.injectProbe != 0 && !c.injectRan) {
-            std::int32_t binderId = 0;
-            float binderX = 0, binderY = 0, binderZ = 0;
-            {
-                std::scoped_lock guard(c.markerLock);
-                if (!c.markers.empty()) {
-                    binderId = c.markers.front().id;
-                    binderX = static_cast<float>(c.markers.front().position[0]);
-                    binderY = static_cast<float>(c.markers.front().position[1]);
-                    binderZ = static_cast<float>(c.markers.front().position[2]);
-                }
-            }
-            if (binderId <= 0) {
-                if (!c.injectWaitLogged) {
-                    c.injectWaitLogged = true;
-                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                        c.text.Text("log.inject_bind", "HUD insert: waiting for a monster to bind"));
-                }
-            }
-            float playerCheck[3]{};
-            const bool playerReady = PlayerPosition(runtime, playerCheck) &&
-                (std::fabs(playerCheck[0]) + std::fabs(playerCheck[1]) +
-                 std::fabs(playerCheck[2]) > 1.f);
-            if (!playerReady) {
-                if (!c.injectPosLogged) {
-                    c.injectPosLogged = true;
-                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                        c.text.Text("log.inject_pos",
-                            "HUD insert: waiting for a valid player position"));
-                }
-                return Ok();
-            }
-            c.injectRan = true;
-            try {
-                auto* store = MapStoreObject(runtime);
-                auto* list = store ? runtime.Ref(store, "m_specialPets", "@ref") : nullptr;
-                if (list == nullptr && store != nullptr)
-                    list = runtime.Ref(store, "m_specialPets_sunc", "@ref");
-                if (store == nullptr || list == nullptr) {
-                    ReportError(c, "inject: MapStore or list is null");
-                } else {
-                    auto* listClass = runtime.Api().v1.il2cpp_object_get_class(list);
-                    const auto count = [&]() {
-                        return runtime.Value<std::int32_t>(runtime.Invoke(
-                            runtime.Method(listClass, "get_Count", "System.Int32"), list));
-                    };
-                    const auto before = count();
-                    float player[3]{};
-                    const bool hasPosition = PlayerPosition(runtime, player);
-                    Vec3f position{};
-                    if (hasPosition) position = Vec3f{player[0] + 5.f, player[1], player[2]};
-                    const auto mapIdU = static_cast<std::uint32_t>(
-                        WorldId(runtime, AzurWorldInstance(runtime)));
-                    const auto* upsert = runtime.TryMethod(
-                        runtime.Api().v1.il2cpp_object_get_class(store),
-                        "UpsertSpecialMonsterFromMail", "System.Void",
-                        {"System.UInt32", "System.UInt32", "System.UInt32", "System.UInt32",
-                         "UnityEngine.Vector3"});
-                    if (upsert != nullptr && hasPosition) {
-                        const auto attempt = [&](const char* tag, std::uint32_t a,
-                                                 std::uint32_t b, std::uint32_t c2,
-                                                 std::uint32_t d) {
-                            runtime.Invoke(upsert, store, {&a, &b, &c2, &d, &position});
-                            const std::string countText = std::to_string(count());
-                            const std::string_view args[]{std::string_view(tag), countText};
-                            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                                c.text.Format("log.upsert_try", "Upsert {0}: entries={1}",
-                                    args));
-                        };
-                        attempt("A", 500220, 1, mapIdU, 0);
-                        attempt("B", 0, 500220, 1, mapIdU);
-                        attempt("C", mapIdU, 500220, 1, 0);
-                        std::int32_t markerId = binderId;
-                        if (markerId > 0) {
-                            position = Vec3f{binderX, binderY, binderZ};
-                            attempt("D", mapIdU, 500220, 1,
-                                static_cast<std::uint32_t>(markerId));
-                            attempt("E", mapIdU, static_cast<std::uint32_t>(markerId), 500220, 1);
-                        } else {
-                            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                                c.text.Text("log.inject_bind",
-                                    "HUD inject: no loaded monster to bind"));
-                        }
-                    }
-                    auto after = count();
-                    const auto* setPos = runtime.TryMethod(
-                        runtime.Api().v1.il2cpp_object_get_class(store),
-                        "SetSpecialMonsterPos", "System.Void",
-                        {"Protocal.Cs.WorldSpecialMonster", "UnityEngine.Vector3"});
-                    if (after > before && hasPosition && setPos != nullptr) {
-                        if (const auto* item = runtime.TryMethod(listClass, "get_Item", "@ref",
-                                {"System.Int32"})) {
-                            std::int32_t last = after - 1;
-                            auto* added = runtime.Invoke(item, list, {&last});
-                            if (added != nullptr)
-                                runtime.Invoke(setPos, store, {added, &position});
-                        }
-                    }
-                    if (after == before) {
-                        auto* entry = runtime.New("Protocal.Cs.WorldSpecialMonster");
-                        auto* entryClass = runtime.Api().v1.il2cpp_object_get_class(entry);
-                        const auto setInt = [&](const char* name, std::int32_t value) {
-                            if (const auto* method = runtime.TryMethod(entryClass, name,
-                                    "System.Void", {"System.Int32"}))
-                                runtime.Invoke(method, entry, {&value});
-                        };
-                        const auto mapId = WorldId(runtime, AzurWorldInstance(runtime));
-                        setInt("set_mapId", mapId);
-                        setInt("set_petId", 500220);
-                        setInt("set_specialType", 1);
-                        setInt("set_objId", binderId);
-                        setInt("set_groupId", 0);
-                        setInt("set_index", 0);
-                        bool yes = true, no = false;
-                        if (const auto* method = runtime.TryMethod(entryClass, "set_init",
-                                "System.Void", {"System.Boolean"}))
-                            runtime.Invoke(method, entry, {&yes});
-                        if (const auto* method = runtime.TryMethod(entryClass,
-                                "set_isRandomMonster", "System.Void", {"System.Boolean"}))
-                            runtime.Invoke(method, entry, {&no});
-                        if (hasPosition) {
-                            if (const auto* toServer = runtime.TryMethod("ProtoHelper",
-                                    "ToServerPos", "Protocal.Cs.Position",
-                                    {"UnityEngine.Vector3"}, true)) {
-                                try {
-                                    if (auto* serverPos = runtime.Invoke(toServer, nullptr,
-                                            {&position})) {
-                                        if (const auto* setPosField = runtime.TryMethod(
-                                                entryClass, "set_pos", "System.Void",
-                                                {"Protocal.Cs.Position"}))
-                                            runtime.Invoke(setPosField, entry, {serverPos});
-                                    }
-                                } catch (...) {}
-                            }
-                        }
-                        if (const auto* add = runtime.TryMethod(listClass, "Add", "System.Void",
-                                {"Protocal.Cs.WorldSpecialMonster"}))
-                            runtime.Invoke(add, list, {entry});
-                        if (hasPosition) {
-                            if (const auto* setPos = runtime.TryMethod(
-                                    runtime.Api().v1.il2cpp_object_get_class(store),
-                                    "SetSpecialMonsterPos", "System.Void",
-                                    {"Protocal.Cs.WorldSpecialMonster", "UnityEngine.Vector3"}))
-                                runtime.Invoke(setPos, store, {entry, &position});
-                        }
-                        after = count();
-                    }
-                    if (after > before) {
-                        if (const auto* item = runtime.TryMethod(listClass, "get_Item", "@ref",
-                                {"System.Int32"})) {
-                            std::int32_t last = after - 1;
-                            auto* added = runtime.Invoke(item, list, {&last});
-                            if (added != nullptr) {
-                                try {
-                                    std::int32_t event = runtime.Enum(
-                                        "Azur.Gameplay.GameEvent.EWorldEvent",
-                                        "OnSpecialMonsterDataAdd");
-                                    auto* payload = runtime.New("Azur.Gameplay.Core.VarList");
-                                    if (const auto* addObject = runtime.TryMethod(
-                                            runtime.Api().v1.il2cpp_object_get_class(payload),
-                                            "AddObject", "System.Void", {"System.Object"}))
-                                        runtime.Invoke(addObject, payload, {added});
-                                    if (auto* hud = HudManager(runtime)) {
-                                        if (const auto* handler = runtime.TryMethod(
-                                                runtime.Api().v1.il2cpp_object_get_class(hud),
-                                                "OnSpecialMonsterDataAdd", "System.Void",
-                                                {"Azur.Gameplay.GameEvent.EWorldEvent",
-                                                 "Azur.Gameplay.Core.VarList"}))
-                                            runtime.Invoke(handler, hud, {&event, payload});
-                                    }
-                                    const std::string eventText = std::to_string(event);
-                                    const std::string_view args[]{eventText};
-                                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                                        c.text.Format("log.hud_event",
-                                            "HUD event OnSpecialMonsterDataAdd sent ({0})",
-                                            args));
-                                } catch (const std::exception& e) {
-                                    ReportError(c, e.what());
-                                } catch (...) {
-                                    ReportError(c, "hud event failed");
-                                }
-                            }
-                        }
-                    }
-                    bool visible = false;
-                    if (auto* hud = HudManager(runtime)) {
-                        if (const auto* trigger = runtime.TryMethod(
-                                runtime.Api().v1.il2cpp_object_get_class(hud),
-                                "TriggerHud", "System.Boolean"))
-                            visible = runtime.Value<bool>(runtime.Invoke(trigger, hud));
-                    }
-                    const std::string beforeText = std::to_string(before);
-                    const std::string afterText = std::to_string(after);
-                    const std::string_view args[]{beforeText, afterText, visible ? "1" : "0"};
-                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                        c.text.Format("log.inject_probe",
-                            "HUD inject: entries {0}->{1} trigger={2}", args));
-                }
-            } catch (const std::exception& e) { ReportError(c, e.what()); }
-            catch (...) { ReportError(c, "inject probe failed"); }
-        }
-        if (settings.hudProbe != 0 && now >= c.nextHudProbe) {            c.nextHudProbe = now + std::chrono::seconds(15);
+        if (settings.hudProbe != 0 && now >= c.nextHudProbe) {
+            c.nextHudProbe = now + std::chrono::seconds(15);
             try {
                 auto* mapMgr = MapManager(runtime);
                 if (mapMgr == nullptr) {
@@ -1655,11 +880,10 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                             c.text.Text("log.hud_stage", "HUD stage: MapStore is null"));
                     } else {
                         const auto before = SpecialEntryCount(runtime, store);
+                        auto* list = runtime.Ref(store, "m_specialPets", "@ref");
+                        if (list == nullptr) list = runtime.Ref(store, "m_specialPets_sunc", "@ref");
                         int count = 0;
                         int moved = 0;
-                        auto* list = runtime.Ref(store, "m_specialPets", "@ref");
-                        if (list == nullptr)
-                            list = runtime.Ref(store, "m_specialPets_sunc", "@ref");
                         if (list == nullptr) {
                             Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                                 c.text.Text("log.hud_stage", "HUD stage: m_specialPets is null"));
@@ -1708,12 +932,9 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                                 visible = runtime.Value<bool>(runtime.Invoke(trigger, hud));
                         }
                         const auto after = SpecialEntryCount(runtime, store);
-                        const std::string beforeText = std::to_string(before);
-                        const std::string afterText = std::to_string(after);
-                        const std::string countText = std::to_string(count);
-                        const std::string movedText = std::to_string(moved);
-                        const std::string_view args[]{beforeText, afterText, countText,
-                            movedText, visible ? "1" : "0"};
+                        const std::string_view args[]{std::to_string(before),
+                            std::to_string(after), std::to_string(count),
+                            std::to_string(moved), visible ? "1" : "0"};
                         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                             c.text.Format("log.hud_probe",
                                 "HUD probe: entries {0}->{1} count={2} moved={3} trigger={4}", args));
@@ -1728,7 +949,6 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         options.radius = 200.f;
         options.targets = 4096; // no per-pass target cap
         options.maxHits = 256;  // per-target safety cap; the loop runs until dead
-        options.hitBudget = 600; // per-pass safety cap on game-thread invocations
         const auto keepHpPercent = std::clamp(
             static_cast<std::int32_t>(std::lround(settings.keepPercent * 100.f)), 1, 10000);
         options.avoidMimics = settings.avoidMimics != 0;
@@ -1742,15 +962,12 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         }
         auto killed = c.aura.Pass(*api, options);
         std::uint64_t killedCount = killed.kills;
-        std::uint64_t passHits = killed.hits;
-        std::uint64_t passSeen = killed.sightings.size();
         c.kills.fetch_add(killed.kills, std::memory_order_relaxed);
         if (!killed.error.empty()) ReportError(c, killed.error);
         std::uint64_t weakenedCount{};
         std::vector<Marker> markers;
         if (settings.keepRare != 0) {
             options.maxHits = 256;
-            options.hitBudget = 200;
             options.includeShiny = true;
             options.includeColorful = true;
             options.keepHp = true;
@@ -1759,8 +976,6 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             options.speciesKeepPercent = keepHpPercent;
             auto rare = c.aura.Pass(*api, options);
             weakenedCount = rare.weakened;
-            passHits += rare.hits;
-            passSeen += rare.sightings.size();
             c.weakened.fetch_add(rare.weakened, std::memory_order_relaxed);
             c.rareFound.fetch_add(rare.rareFound, std::memory_order_relaxed);
             c.rareLost.fetch_add(rare.rareLost, std::memory_order_relaxed);
@@ -1795,37 +1010,9 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             c.markers = std::move(markers);
         }
         if (killedCount != 0 || weakenedCount != 0) {
-            const std::string killedText = std::to_string(killedCount);
-            const std::string weakenedText = std::to_string(weakenedCount);
-            const std::string_view args[]{killedText, weakenedText};
+            const std::string_view args[]{std::to_string(killedCount), std::to_string(weakenedCount)};
             Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                 c.text.Format("log.pass", "Gambler's Life: killed {0}, weakened {1}", args));
-        }
-        if (now >= c.nextStatsLog) {
-            c.nextStatsLog = now + std::chrono::seconds(5);
-            const std::string killedText = std::to_string(killedCount);
-            const std::string weakenedText = std::to_string(weakenedCount);
-            const std::string monstersText = std::to_string(MonsterCount(runtime));
-            const std::string hitsText = std::to_string(passHits);
-            const std::string seenText = std::to_string(passSeen);
-            const std::string_view args[]{killedText, weakenedText, monstersText, hitsText,
-                seenText};
-            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                c.text.Format("log.pass_stats",
-                    "Pass stats: killed {0}, weakened {1}, monsters {2}, hits {3}, seen {4}",
-                    args));
-            if (killedCount == 0 && passHits > 0) {
-                const std::string idText = std::to_string(killed.debugId);
-                const std::string hpText = std::to_string(static_cast<long long>(killed.debugHp));
-                const std::string baseText =
-                    std::to_string(static_cast<long long>(killed.debugBase));
-                const std::string afterText =
-                    std::to_string(static_cast<long long>(killed.debugHpAfter));
-                const std::string_view debugArgs[]{idText, hpText, baseText, afterText};
-                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                    c.text.Format("log.pass_debug",
-                        "First target: id={0} hp={1} dmg={2} after={3}", debugArgs));
-            }
         }
         return Ok();
     } catch (const std::exception& e) {
@@ -1841,10 +1028,6 @@ CabbirdStatusV1 CABBIRD_CALL CleanupTick(void* raw, const CabbirdIl2CppApiV2* ap
     auto& c = *static_cast<Context*>(raw);
     try {
         if (api != nullptr) {
-            try {
-                Runtime runtime(*api, &c.cache);
-                RestoreHudRange(runtime, c);
-            } catch (...) {}
             try { c.aura.Stop(*api); }
             catch (const std::exception& e) { ReportError(c, e.what()); }
             catch (...) { ReportError(c, "aura cleanup failed"); }
@@ -1924,38 +1107,13 @@ std::string DistanceText(float meters) {
 // the game's own special-pet markers.
 void DrawSpecialsWorld(Context& c, const CabbirdUiServiceV1* ui) {
     if (ui->draw_entity_label == nullptr || ui->draw_entity_box3d == nullptr ||
-        c.entities == nullptr || c.entities->camera == nullptr) {
-        if (Clock::now() >= c.nextDrawLog) {
-            c.nextDrawLog = Clock::now() + std::chrono::seconds(5);
-            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                c.text.Text("log.draw_unavailable",
-                    "Draw specials: entity draw APIs unavailable"));
-        }
+        c.entities == nullptr || c.entities->camera == nullptr)
         return;
-    }
     std::vector<MapSpecial> specials;
     { std::scoped_lock guard(c.markerLock); specials = c.mapSpecials; }
     if (specials.empty()) return;
     CabbirdEspCameraV1 camera{sizeof(camera)};
-    if (!Succeeded(c.entities->camera(c.entities->user, &camera))) {
-        if (Clock::now() >= c.nextDrawLog) {
-            c.nextDrawLog = Clock::now() + std::chrono::seconds(5);
-            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                c.text.Text("log.draw_camera", "Draw specials: camera unavailable"));
-        }
-        return;
-    }
-    if (Clock::now() >= c.nextDrawLog) {
-        c.nextDrawLog = Clock::now() + std::chrono::seconds(5);
-        const std::string countText = std::to_string(specials.size());
-        const std::string xText = std::to_string(static_cast<int>(specials.front().position[0]));
-        const std::string yText = std::to_string(static_cast<int>(specials.front().position[1]));
-        const std::string zText = std::to_string(static_cast<int>(specials.front().position[2]));
-        const std::string_view args[]{countText, xText, yText, zText};
-        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-            c.text.Format("log.draw_specials",
-                "Draw specials: {0} entries, first=({1},{2},{3})", args));
-    }
+    if (!Succeeded(c.entities->camera(c.entities->user, &camera))) return;
     int shown{};
     for (const auto& special : specials) {
         if (shown++ >= 12) break;
@@ -2008,17 +1166,15 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         checkbox("settings.capture_cd", "No capture cooldown", settings.captureNoCooldown);
         checkbox("settings.keep_rare", "Keep shiny/variant alive", settings.keepRare);
         checkbox("settings.map_scan", "Beyond-view map scan (MapStore)", settings.mapScan);
-        checkbox("settings.hud_range_on", "Beyond view: native HUD range", settings.hudRangeOn);
-        c.ui->slider_float(c.ui->user,
-            StringView(c.text.Text("settings.hud_range", "HUD range (m)")),
-            &settings.hudRange, 100.f, 5000.f);
+        checkbox("settings.api_probe", "Experimental: dump map APIs (diagnostic)", settings.apiProbe);
+        checkbox("settings.refresh_probe", "Experimental: force map object refresh", settings.refreshProbe);
+        checkbox("settings.hud_probe", "Experimental: HUD marker test", settings.hudProbe);
         checkbox("settings.include_boss", "Include bosses", settings.includeBoss);
         checkbox("settings.avoid_mimics", "Skip mimics", settings.avoidMimics);
         c.ui->separator(c.ui->user);
-        const std::string killsText = std::to_string(c.kills.load(std::memory_order_relaxed));
-        const std::string weakenedText = std::to_string(c.weakened.load(std::memory_order_relaxed));
-        const std::string rareText = std::to_string(c.rareFound.load(std::memory_order_relaxed));
-        const std::string_view stats[]{killsText, weakenedText, rareText};
+        const std::string_view stats[]{std::to_string(c.kills.load(std::memory_order_relaxed)),
+            std::to_string(c.weakened.load(std::memory_order_relaxed)),
+            std::to_string(c.rareFound.load(std::memory_order_relaxed))};
         c.ui->text(c.ui->user,
             StringView(c.text.Format("stats.summary", "Kills {0} | Weakened {1} | Rares {2}", stats)));
         std::string protectedList;
@@ -2044,9 +1200,8 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 if (shown++ >= 8) break;
                 const std::string name = marker.name.empty()
                     ? c.text.Text("markers.unnamed", "Kibo") : marker.name;
-                const std::string distanceText = std::to_string(
-                    static_cast<int>(std::lround(marker.distance)));
-                const std::string_view args[]{name, distanceText};
+                const std::string_view args[]{name,
+                    std::to_string(static_cast<int>(std::lround(marker.distance)))};
                 std::string label = c.text.Format("markers.teleport", "Teleport to {0} ({1} m)", args);
                 label += "###tp" + std::to_string(marker.id);
                 if (c.ui->button(c.ui->user, StringView(label), 0, 0) != 0)
@@ -2062,8 +1217,7 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 if (std::fabs(special.position[0]) + std::fabs(special.position[1]) +
                     std::fabs(special.position[2]) < 0.001)
                     continue;
-                const std::string distanceText = DistanceText(special.distance);
-                const std::string_view args[]{special.label, distanceText};
+                const std::string_view args[]{special.label, DistanceText(special.distance)};
                 std::string label = c.text.Format("markers.teleport_special",
                     "Teleport: {0} ({1})", args);
                 label += "###ms" + std::to_string(shown);
@@ -2191,6 +1345,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.19.5"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.4.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
