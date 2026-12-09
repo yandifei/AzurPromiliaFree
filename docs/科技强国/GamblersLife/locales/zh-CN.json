@@ -39,6 +39,7 @@
     "log.inject_probe": "HUD 插入实验：条目 {0}->{1} 触发={2}",
     "log.upsert_try": "Upsert {0}：条目={1}",
     "log.inject_bind": "HUD 插入：附近没有可绑定的怪物",
+    "log.hud_event": "HUD 事件 OnSpecialMonsterDataAdd 已发送（{0}）",
     "log.hud_range": "HUD 超视距已生效：{0} 米",
     "log.special": "特殊奇波（不杀）：{0}",
     "log.error": "赌狗的命：{0}",

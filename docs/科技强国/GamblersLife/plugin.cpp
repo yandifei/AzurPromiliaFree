@@ -1337,6 +1337,43 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                         }
                         after = count();
                     }
+                    if (after > before) {
+                        if (const auto* item = runtime.TryMethod(listClass, "get_Item", "@ref",
+                                {"System.Int32"})) {
+                            std::int32_t last = after - 1;
+                            auto* added = runtime.Invoke(item, list, {&last});
+                            if (added != nullptr) {
+                                try {
+                                    std::int32_t event = runtime.Enum(
+                                        "Azur.Gameplay.GameEvent.EWorldEvent",
+                                        "OnSpecialMonsterDataAdd");
+                                    auto* payload = runtime.New("Azur.Gameplay.Core.VarList");
+                                    if (const auto* addObject = runtime.TryMethod(
+                                            runtime.Api().v1.il2cpp_object_get_class(payload),
+                                            "AddObject", "System.Void", {"System.Object"}))
+                                        runtime.Invoke(addObject, payload, {added});
+                                    if (auto* hud = HudManager(runtime)) {
+                                        if (const auto* handler = runtime.TryMethod(
+                                                runtime.Api().v1.il2cpp_object_get_class(hud),
+                                                "OnSpecialMonsterDataAdd", "System.Void",
+                                                {"Azur.Gameplay.GameEvent.EWorldEvent",
+                                                 "Azur.Gameplay.Core.VarList"}))
+                                            runtime.Invoke(handler, hud, {&event, payload});
+                                    }
+                                    const std::string eventText = std::to_string(event);
+                                    const std::string_view args[]{eventText};
+                                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                                        c.text.Format("log.hud_event",
+                                            "HUD event OnSpecialMonsterDataAdd sent ({0})",
+                                            args));
+                                } catch (const std::exception& e) {
+                                    ReportError(c, e.what());
+                                } catch (...) {
+                                    ReportError(c, "hud event failed");
+                                }
+                            }
+                        }
+                    }
                     bool visible = false;
                     if (auto* hud = HudManager(runtime)) {
                         if (const auto* trigger = runtime.TryMethod(
@@ -1883,6 +1920,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.16.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.17.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
