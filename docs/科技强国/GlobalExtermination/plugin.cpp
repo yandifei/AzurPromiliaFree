@@ -2848,7 +2848,8 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
         c.aoiPending = false;
         if (c.cursor < c.route.size()) {
             const auto& visit = c.route[c.cursor];
-            if (visit.boss && !c.presenceDone) {
+            constexpr bool kPresenceEnabled = false;
+            if (kPresenceEnabled && visit.boss && !c.presenceDone) {
                 StartPresence(c, player, visit, now);
                 return;
             }
@@ -4156,7 +4157,7 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.14.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.14.2"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
 
