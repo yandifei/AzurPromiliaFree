@@ -880,6 +880,7 @@ struct Context {
     std::string runtimeDetail;
     int runtimeScenePets{};
     int lastSource{};  // 0 static, 1 runtime
+    int liveBossSkipped{};
 
     std::vector<Visit> route;
     std::size_t cursor{};
@@ -960,7 +961,7 @@ void __fastcall DeathDetour(std::int32_t id, bool server, const Method* method) 
                     c->passStarted = Clock::now();
                     c->passKilled = true;
                 }
-                if (c->visitBoss) c->advanceNow.store(true);
+                if (c->visitBoss && found->second.boss) c->advanceNow.store(true);
             }
         } catch (...) {}
     }
@@ -2261,7 +2262,7 @@ bool StartCurrent(Context& c, const Settings& s, const CabbirdUnityPlayerSnapsho
     c.interactTried = false;
     c.presenceDone = false;
     while (c.cursor < c.route.size()) {
-        if (s.aoiScan != 0 && !c.route[c.cursor].boss) {
+        if (s.aoiScan != 0) {
             c.aoiPending = true;
             c.phase = Phase::Travel;
             return true;
@@ -2640,6 +2641,7 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
         "live boss route scene " + std::to_string(scene) + " visits=" +
             std::to_string(route.size()));
+    c.liveBossSkipped = skippedNoCount;
     if (skippedNoCount > 0)
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "live boss skipped no-count=" + std::to_string(skippedNoCount));
@@ -2720,7 +2722,8 @@ void StartScene(Context& c, Runtime& runtime, const Settings& s,
     int groupCount{};
     if (s.routeMode == 0 && s.ordinary == 0 && (s.elite != 0 || s.boss != 0 || s.weekly != 0)) {
         c.route = BuildLiveBossRoute(c, runtime, scene, s, player);
-        if (c.route.empty()) c.route = BuildBossRoute(c, scene, s, player);
+        if (c.route.empty() && c.liveBossSkipped == 0)
+            c.route = BuildBossRoute(c, scene, s, player);
         groupCount = static_cast<int>(c.route.size());
         c.lastSource = 0;
     } else if (s.routeMode == 1) {
@@ -3054,7 +3057,7 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
         c.aoiPending = false;
         if (c.cursor < c.route.size()) {
             const auto& visit = c.route[c.cursor];
-            constexpr bool kPresenceEnabled = false;
+            constexpr bool kPresenceEnabled = true;
             if (kPresenceEnabled && visit.boss && !c.presenceDone) {
                 StartPresence(c, player, visit, now);
                 return;
@@ -3178,8 +3181,19 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
                 const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
     if (now < c.settleAt) return;
     if (c.advanceNow.exchange(false)) {
-        NextVisit(c, runtime, s, player, now);
-        return;
+        Access advanceAccess(runtime, c.bossTable);
+        bool remaining = false;
+        for (const auto& info : advanceAccess.Monsters()) {
+            if (!Wanted(advanceAccess, info, s)) continue;
+            if (c.killedIds.count(info.id) != 0) continue;
+            if (info.uuid != 0 && c.killedUuids.count(info.uuid) != 0) continue;
+            remaining = true;
+            break;
+        }
+        if (!remaining) {
+            NextVisit(c, runtime, s, player, now);
+            return;
+        }
     }
     if (c.aoiTargetValid && now >= c.aoiRefreshAt) {
         MoveAoi(c, runtime, c.aoiTarget.x, c.aoiTarget.y, c.aoiTarget.z);
@@ -4396,14 +4410,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.15.3"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.15.4"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
-
-
-
-
 
 
 
