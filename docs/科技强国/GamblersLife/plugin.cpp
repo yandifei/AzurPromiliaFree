@@ -360,6 +360,7 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
     float origin[3]{};
     const bool hasOrigin = PlayerPosition(runtime, origin);
     std::set<std::int32_t> seen;
+    int posFail{};
     for (std::int32_t index = 0; index < count; ++index) {
         try {
             auto* entry = runtime.Invoke(item, list, {&index});
@@ -415,7 +416,7 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
                     }
                 }
             }
-            if (!havePosition) continue;
+            if (!havePosition) { ++posFail; continue; }
             special.position[0] = position.x;
             special.position[1] = position.y;
             special.position[2] = position.z;
@@ -429,7 +430,8 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
         } catch (...) {}
     }
     if (out.empty() && count > 0) {
-        error = "special entries filtered: raw=" + std::to_string(count);
+        error = "special entries filtered: raw=" + std::to_string(count) +
+            " posFail=" + std::to_string(posFail);
         return false;
     }
     std::stable_sort(out.begin(), out.end(), [](const MapSpecial& a, const MapSpecial& b) {
@@ -615,6 +617,16 @@ void ProbeInjectApi(Runtime& runtime, std::vector<std::string>& lines) {
     }
     ProbeReflection(runtime, "Azur.Gameplay.GameEvent.EWorldEvent", lines);
     ProbeReflection(runtime, "Azur.Gameplay.Core.VarList", lines);
+    try {
+        auto* helper = runtime.Class("ProtoHelper");
+        if (const auto* toClient = runtime.TryMethod(helper, "ToClientPos",
+                "UnityEngine.Vector3", {"Protocal.Cs.Position"}, true))
+            lines.push_back("protohelper ToClientPos found");
+        else
+            lines.push_back("protohelper ToClientPos missing");
+    } catch (...) {
+        lines.push_back("protohelper unavailable");
+    }
 }
 
 void ProbeSignatures(Runtime& runtime, std::vector<std::string>& lines) {
@@ -1263,7 +1275,6 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                         c.text.Text("log.inject_bind", "HUD insert: waiting for a monster to bind"));
                 }
-                return Ok();
             }
             c.injectRan = true;
             try {
@@ -1948,6 +1959,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.18.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.18.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
