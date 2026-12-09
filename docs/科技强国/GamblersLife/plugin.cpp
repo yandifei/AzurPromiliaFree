@@ -1225,6 +1225,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                         std::uint32_t m2 = 1111112;
                         std::uint32_t m3 = 1111113;
                         std::uint32_t m4 = 1111114;
+                        const auto beforeProbe = SpecialEntryCount(runtime, store);
                         if (const auto* upsert = runtime.TryMethod(
                                 runtime.Api().v1.il2cpp_object_get_class(store),
                                 "UpsertSpecialMonsterFromMail", "System.Void",
@@ -1232,6 +1233,14 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                                  "System.UInt32", "UnityEngine.Vector3"})) {
                             try { runtime.Invoke(upsert, store, {&m1, &m2, &m3, &m4, &position}); }
                             catch (...) {}
+                        }
+                        const auto afterProbe = SpecialEntryCount(runtime, store);
+                        if (afterProbe <= beforeProbe) {
+                            const std::string_view probeArgs[]{std::to_string(beforeProbe),
+                                std::to_string(afterProbe)};
+                            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                                c.text.Format("log.upsert_reject",
+                                    "upsert probe rejected: {0} -> {1}", probeArgs));
                         }
                         auto* probeList = runtime.Ref(store, "m_specialPets", "@ref");
                         if (probeList == nullptr)
@@ -1292,7 +1301,6 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                         }
                     }
                     if (!c.entryDumped) {
-                        c.entryDumped = true;
                         auto* dumpList = runtime.Ref(store, "m_specialPets", "@ref");
                         if (dumpList == nullptr)
                             dumpList = runtime.Ref(store, "m_specialPets_sunc", "@ref");
@@ -1303,6 +1311,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                             const auto* item = runtime.TryMethod(listClass, "get_Item", "@ref",
                                 {"System.Int32"});
                             const int dumpLimit = dumpCount < 3 ? dumpCount : 3;
+                            if (dumpLimit > 0) c.entryDumped = true;
                             for (int index = 0; index < dumpLimit && item != nullptr; ++index) {
                                 try {
                                     auto* entry = runtime.Invoke(item, dumpList, {&index});
@@ -2097,6 +2106,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.12.2"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.12.3"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
