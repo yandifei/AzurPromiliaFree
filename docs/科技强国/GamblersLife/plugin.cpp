@@ -1097,6 +1097,14 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         if (!c.running.load(std::memory_order_acquire)) return Ok();
         Runtime runtime(*api, &c.cache);
         const auto now = Clock::now();
+        if (c.entities != nullptr) {
+            if (c.entities->generation != nullptr)
+                static_cast<void>(c.entities->generation(c.entities->user));
+            if (c.entities->entity_count != nullptr)
+                static_cast<void>(c.entities->entity_count(c.entities->user));
+            if (c.entities->set_want_labels != nullptr)
+                static_cast<void>(c.entities->set_want_labels(c.entities->user, 1));
+        }
         if (settings.captureNoCooldown != 0 && now >= c.nextCapture) {
             c.nextCapture = now + std::chrono::milliseconds(100);
             CooldownSnapshot snapshot;
@@ -2056,6 +2064,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.19.2"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.19.3"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
