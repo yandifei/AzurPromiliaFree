@@ -1221,21 +1221,58 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     Vec3f position{player[0] + 2.0f, player[1], player[2]};
                     if (!c.upsertProbed) {
                         c.upsertProbed = true;
-                        std::uint32_t m1 = static_cast<std::uint32_t>(mapId);
-                        std::uint32_t m2 = static_cast<std::uint32_t>(objectId > 0 ? objectId : 0);
-                        std::uint32_t m3 = 1;
-                        std::uint32_t m4 = 500220;
                         const auto beforeProbe = SpecialEntryCount(runtime, store);
-                        if (const auto* upsert = runtime.TryMethod(
-                                runtime.Api().v1.il2cpp_object_get_class(store),
-                                "UpsertSpecialMonsterFromMail", "System.Void",
-                                {"System.UInt32", "System.UInt32", "System.UInt32",
-                                 "System.UInt32", "UnityEngine.Vector3"})) {
-                            try { runtime.Invoke(upsert, store, {&m1, &m2, &m3, &m4, &position}); }
-                            catch (...) {}
+                        bool constructed = false;
+                        if (auto* constructedEntry =
+                                runtime.New("Protocal.Cs.WorldSpecialMonster")) {
+                            auto* entryClass =
+                                runtime.Api().v1.il2cpp_object_get_class(constructedEntry);
+                            const auto setInt = [&](const char* name, std::int32_t value) -> bool {
+                                const auto* method = runtime.TryMethod(entryClass, name,
+                                    "System.Void", {"System.Int32"});
+                                if (method == nullptr) return false;
+                                std::int32_t argument = value;
+                                try { runtime.Invoke(method, constructedEntry, {&argument}); return true; }
+                                catch (...) { return false; }
+                            };
+                            const auto setBool = [&](const char* name, bool value) -> bool {
+                                const auto* method = runtime.TryMethod(entryClass, name,
+                                    "System.Void", {"System.Boolean"});
+                                if (method == nullptr) return false;
+                                try { runtime.Invoke(method, constructedEntry, {&value}); return true; }
+                                catch (...) { return false; }
+                            };
+                            setInt("set_mapId", mapId);
+                            setInt("set_objId", objectId > 0 ? objectId : 0);
+                            setInt("set_petId", 500220);
+                            setInt("set_specialType", 1);
+                            setInt("set_groupId", objectId > 0 ? objectId : 0);
+                            setInt("set_index", 0);
+                            setBool("set_isRandomMonster", true);
+                            setBool("set_init", true);
+                            auto* addList = runtime.Ref(store, "m_specialPets", "@ref");
+                            if (addList == nullptr)
+                                addList = runtime.Ref(store, "m_specialPets_sunc", "@ref");
+                            if (addList != nullptr) {
+                                const auto* add = runtime.TryMethod(
+                                    runtime.Api().v1.il2cpp_object_get_class(addList), "Add",
+                                    "System.Void", {"Protocal.Cs.WorldSpecialMonster"});
+                                if (add != nullptr) {
+                                    try {
+                                        runtime.Invoke(add, addList, {constructedEntry});
+                                        constructed = true;
+                                    } catch (...) {}
+                                }
+                            }
                         }
                         const auto afterProbe = SpecialEntryCount(runtime, store);
-                        if (afterProbe <= beforeProbe) {
+                        if (constructed) {
+                            const std::string afterText = std::to_string(afterProbe);
+                            const std::string_view constructArgs[]{afterText};
+                            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                                c.text.Format("log.construct",
+                                    "construct entry ok: total={0}", constructArgs));
+                        } else {
                             const std::string beforeText = std::to_string(beforeProbe);
                             const std::string afterText = std::to_string(afterProbe);
                             const std::string_view probeArgs[]{beforeText, afterText};
@@ -2121,6 +2158,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.12.4"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.12.5"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
