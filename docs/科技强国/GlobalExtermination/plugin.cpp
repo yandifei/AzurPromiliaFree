@@ -813,6 +813,12 @@ struct Context {
     CabbirdGenerationHandleV1 window{}, cleanup{}, hold{};
     CabbirdUnityMethodHookInfoV1 deathHook{sizeof(CabbirdUnityMethodHookInfoV1)};
     std::atomic_bool deathHookActive{};
+    CabbirdUnityMethodHookInfoV1 presenceHook{sizeof(CabbirdUnityMethodHookInfoV1)};
+    std::atomic_bool presenceHookActive{};
+    std::atomic_bool presenceTargetValid{};
+    std::atomic<std::int32_t> presenceTarget[3]{};
+    std::atomic<std::uint64_t> presenceUuid{};
+    std::uintptr_t presenceStateClass{};
     bool hookAttempted{};
     std::set<std::int32_t> deathCounted;
     bool aoiScaleApplied{};
@@ -973,6 +979,113 @@ bool InstallDeathHook(Context& c, Runtime& r) {
         c.deathHook = CabbirdUnityMethodHookInfoV1{sizeof(CabbirdUnityMethodHookInfoV1)};
         if (!Succeeded(c.hooks->create(c.hooks->user, &request, &c.deathHook))) return false;
         c.deathHookActive.store(true);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+// Presence hook: the game builds StateUpdate from the real Transform; this
+// rewrites only the local player's MoveInfo.pos in the outgoing packet. The
+// Transform never changes, so the client camera/body stays where it is.
+void __fastcall PresenceDetour(void* message, std::int32_t channel, const Method* method) noexcept {
+    auto* c = g_context.load(std::memory_order_acquire);
+    if (c == nullptr) return;
+    using Fn = void(__fastcall*)(void*, std::int32_t, const Method*);
+    const auto original = reinterpret_cast<Fn>(c->presenceHook.original);
+    CabbirdGenerationHandleV1 lease{};
+    const bool leased = c->hooks != nullptr &&
+        Succeeded(c->hooks->begin_callback(c->hooks->user, c->presenceHook.handle, &lease));
+    if (leased && c->presenceHookActive.load(std::memory_order_acquire) &&
+        c->presenceTargetValid.load(std::memory_order_acquire) && message != nullptr) {
+        try {
+            auto read = [](std::uintptr_t address, void* out, std::size_t size) {
+                std::memcpy(out, reinterpret_cast<const void*>(address), size);
+            };
+            auto write = [](std::uintptr_t address, const void* in, std::size_t size) {
+                std::memcpy(reinterpret_cast<void*>(address), in, size);
+            };
+            const auto base = reinterpret_cast<std::uintptr_t>(message);
+            std::uint16_t opcode{};
+            read(base + 2, &opcode, sizeof(opcode));
+            const int expected = 0;  // checked by state class below
+            (void)expected;
+            if (opcode != 0) {
+                std::uintptr_t data{};
+                read(base + 8, &data, sizeof(data));
+                if (data != 0) {
+                    std::uintptr_t cls{};
+                    read(data, &cls, sizeof(cls));
+                    if (cls == c->presenceStateClass) {
+                        std::uintptr_t move{};
+                        read(data + 8, &move, sizeof(move));
+                        if (move != 0) {
+                            std::uintptr_t list{};
+                            std::int32_t count{};
+                            read(move + 8, &list, sizeof(list));
+                            if (list != 0) read(list + 24, &count, sizeof(count));
+                            if (count > 0 && count <= 64) {
+                                std::uintptr_t items{};
+                                read(list + 16, &items, sizeof(items));
+                                if (items != 0) {
+                                    std::uintptr_t item{};
+                                    read(items + 32, &item, sizeof(item));
+                                    if (item != 0) {
+                                        std::uint8_t has{};
+                                        std::uint64_t uuid{};
+                                        read(item + 16, &has, 1);
+                                        read(item + 24, &uuid, sizeof(uuid));
+                                        if (has == 1 && uuid == c->presenceUuid.load()) {
+                                            std::uintptr_t info{}, position{};
+                                            read(item + 8, &info, sizeof(info));
+                                            if (info != 0) read(info + 8, &position, sizeof(position));
+                                            if (position != 0) {
+                                                for (int axis = 0; axis < 3; ++axis) {
+                                                    std::uint8_t present{};
+                                                    read(position + axis * 8, &present, 1);
+                                                    if (present == 1) {
+                                                        std::int32_t value =
+                                                            c->presenceTarget[axis].load();
+                                                        write(position + axis * 8 + 4, &value,
+                                                            sizeof(value));
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (...) {}
+    }
+    try {
+        if (original != nullptr) original(message, channel, method);
+    } catch (...) {}
+    if (leased) static_cast<void>(c->hooks->end_callback(c->hooks->user, lease));
+}
+
+bool InstallPresenceHook(Context& c, Runtime& r) {
+    if (c.hooks == nullptr || c.presenceHook.handle.id != 0)
+        return c.presenceHookActive.load();
+    try {
+        auto* cls = r.Class("Azur.Gameplay.Core.Net.NetManager");
+        if (cls == nullptr) return false;
+        CabbirdStringViewV1 args[]{StringView("NetMsgData"),
+            StringView("Lens.Framework.Managers.NetChannel")};
+        CabbirdUnityMethodHookRequestV1 request{sizeof(request)};
+        request.method = {sizeof(request.method), CABBIRD_UNITY_METHOD_V1_STATIC,
+            StringView("GameAssembly.dll"), StringView("Azur.Gameplay.Core.Net.NetManager"),
+            StringView("SendMsg"), StringView("System.Void"), args, 2};
+        request.detour = reinterpret_cast<void*>(&PresenceDetour);
+        request.passthrough = &c.presenceHook.original;
+        request.label = StringView("global-extermination-presence");
+        c.presenceHook = CabbirdUnityMethodHookInfoV1{sizeof(CabbirdUnityMethodHookInfoV1)};
+        if (!Succeeded(c.hooks->create(c.hooks->user, &request, &c.presenceHook))) return false;
+        c.presenceStateClass = reinterpret_cast<std::uintptr_t>(r.Class("Protocal.Cs.StateUpdate"));
+        c.presenceHookActive.store(true);
         return true;
     } catch (...) {
         return false;
@@ -2699,6 +2812,40 @@ Object* ControllingMoveNetwork(Runtime& r) {
     return networkMethod ? r.Invoke(networkMethod, entity) : nullptr;
 }
 
+void SetPresenceTarget(Context& c, Runtime& r, double x, double y, double z) {
+    try {
+        const Method* toServer = r.TryMethod("ProtoHelper", "ToServerPos",
+            "Protocal.Cs.Position", {"UnityEngine.Vector3"}, true);
+        if (toServer == nullptr) return;
+        Vector3 p{static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)};
+        auto* pos = r.Invoke(toServer, nullptr, {&p});
+        if (pos == nullptr) return;
+        auto* cls = r.Api().v1.il2cpp_object_get_class(pos);
+        const char* names[]{"get_x", "get_y", "get_z"};
+        for (int axis = 0; axis < 3; ++axis) {
+            const Method* get = r.TryMethod(cls, names[axis], "System.Int32", {});
+            if (get == nullptr) continue;
+            auto* boxed = r.Invoke(get, pos);
+            if (boxed != nullptr) c.presenceTarget[axis].store(r.Value<std::int32_t>(boxed));
+        }
+        c.presenceTargetValid.store(true);
+    } catch (...) {}
+}
+
+void PulsePresence(Context& c, Runtime& r) {
+    try {
+        Object* network = ControllingMoveNetwork(r);
+        if (network == nullptr) return;
+        if (const Method* getUuid = r.TryMethod(r.Api().v1.il2cpp_object_get_class(network),
+                "get_UUID", "System.UInt64"))
+            if (auto* boxed = r.Invoke(getUuid, network))
+                c.presenceUuid.store(r.Value<std::uint64_t>(boxed));
+        if (const Method* force = r.TryMethod(r.Api().v1.il2cpp_object_get_class(network),
+                "ForceSyncMove", "System.Void", {}))
+            r.Invoke(force, network);
+    } catch (...) {}
+}
+
 void SendPresenceMove(Context& c, Runtime& r, double x, double y, double z,
                       double vx, double vz, std::uint64_t timestamp) {
     try {
@@ -2807,6 +2954,10 @@ void StartPresence(Context& c, const CabbirdUnityPlayerSnapshotV1& player,
     c.presenceNext = now;
     c.presenceActive = true;
     c.presenceDone = false;
+    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+        "presence walk " + std::to_string(c.presenceFromX) + "," +
+            std::to_string(c.presenceFromZ) + " -> " + std::to_string(c.presenceToX) + "," +
+            std::to_string(c.presenceToZ));
 }
 
 bool TickPresence(Context& c, Runtime& r, Clock::time_point now) {
@@ -2823,8 +2974,8 @@ bool TickPresence(Context& c, Runtime& r, Clock::time_point now) {
         nx = c.presenceX + dx / distance * step;
         nz = c.presenceZ + dz / distance * step;
     }
-    SendPresenceMove(c, r, nx, c.route.empty() ? 0.0 : c.route[c.cursor].y, nz,
-        (nx - c.presenceX) / 0.1, (nz - c.presenceZ) / 0.1, c.presenceTimestamp + 100);
+    SetPresenceTarget(c, r, nx, c.route.empty() ? 0.0 : c.route[c.cursor].y, nz);
+    PulsePresence(c, r);
     c.presenceX = nx;
     c.presenceZ = nz;
     c.presenceTimestamp += 100;
@@ -2840,6 +2991,7 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
     if (c.presenceActive) {
         if (!TickPresence(c, runtime, now)) return;
         c.presenceDone = true;
+        c.presenceTargetValid.store(false);
         c.aoiPending = true;
         c.phase = Phase::Travel;
         return;
@@ -2848,7 +3000,7 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
         c.aoiPending = false;
         if (c.cursor < c.route.size()) {
             const auto& visit = c.route[c.cursor];
-            constexpr bool kPresenceEnabled = false;
+            constexpr bool kPresenceEnabled = true;
             if (kPresenceEnabled && visit.boss && !c.presenceDone) {
                 StartPresence(c, player, visit, now);
                 return;
@@ -3663,6 +3815,9 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     const bool active = InstallDeathHook(c, probe);
                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                         active ? "death event hook active" : "death event hook unavailable, using aliveState fallback");
+                    const bool presence = InstallPresenceHook(c, probe);
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        presence ? "presence hook active" : "presence hook unavailable");
                 }
             } catch (...) {
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING, "PROBE failed");
@@ -3994,6 +4149,12 @@ CabbirdStatusV1 CABBIRD_CALL CleanupTick(void* raw, const CabbirdIl2CppApiV2* ap
                 c.deathHook = CabbirdUnityMethodHookInfoV1{sizeof(CabbirdUnityMethodHookInfoV1)};
                 c.deathHookActive.store(false);
             }
+            if (c.hooks != nullptr && c.presenceHook.handle.id != 0) {
+                static_cast<void>(c.hooks->release(c.hooks->user, c.presenceHook.handle));
+                c.presenceHook = CabbirdUnityMethodHookInfoV1{sizeof(CabbirdUnityMethodHookInfoV1)};
+                c.presenceHookActive.store(false);
+                c.presenceTargetValid.store(false);
+            }
             try { c.aura.Stop(*api); }
             catch (const std::exception& error) { ReportError(c, error.what()); }
             catch (...) { ReportError(c, "aura cleanup failed"); }
@@ -4157,14 +4318,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.14.3"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.14.5"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
-
-
-
-
 
 
 
