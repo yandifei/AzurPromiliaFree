@@ -1012,6 +1012,7 @@ struct Context {
     bool syncLocked{};
     bool injectRan{};
     bool injectWaitLogged{};
+    bool injectPosLogged{};
     int lastSpecialCount{-1};
     bool hudRangeApplied{};
     float hudOuterOriginal{};
@@ -1322,6 +1323,19 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                         c.text.Text("log.inject_bind", "HUD insert: waiting for a monster to bind"));
                 }
+            }
+            float playerCheck[3]{};
+            const bool playerReady = PlayerPosition(runtime, playerCheck) &&
+                (std::fabs(playerCheck[0]) + std::fabs(playerCheck[1]) +
+                 std::fabs(playerCheck[2]) > 1.f);
+            if (!playerReady) {
+                if (!c.injectPosLogged) {
+                    c.injectPosLogged = true;
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        c.text.Text("log.inject_pos",
+                            "HUD insert: waiting for a valid player position"));
+                }
+                return Ok();
             }
             c.injectRan = true;
             try {
@@ -2016,6 +2030,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("1.19.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("1.19.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
