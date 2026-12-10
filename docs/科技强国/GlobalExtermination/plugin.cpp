@@ -2334,6 +2334,7 @@ void RouteExhausted(Context& c, Runtime& runtime, const Settings& s,
 void NextVisit(Context& c, Runtime& runtime, const Settings& s,
                const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
     c.travel.active = false;
+    c.presenceTargetValid.store(false);
     c.interactTried = false;
     c.aoiTargetValid = false;
     ReleaseHold(c);
@@ -3101,16 +3102,22 @@ bool TickPresence(Context& c, Runtime& r, Clock::time_point now) {
     const auto before = c.presenceRewrites.load(std::memory_order_relaxed);
     PulsePresence(c, r);
     if (c.presenceRewrites.load(std::memory_order_relaxed) == before) {
-        c.presenceTargetValid.store(false);
         c.presenceActive = false;
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
-            "presence not applied by hook; skipping this chief to avoid a bad packet");
+            "presence not applied by hook; keeping target for the next packets");
         return true;
     }
     c.presenceX = c.presenceToX;
     c.presenceZ = c.presenceToZ;
     c.presenceActive = false;
     return true;
+}
+
+void HoldPresence(Context& c, Runtime& r, Clock::time_point now) {
+    if (!c.presenceTargetValid.load(std::memory_order_relaxed)) return;
+    if (now < c.presenceNext) return;
+    c.presenceNext = now + std::chrono::milliseconds(100);
+    PulsePresence(c, r);
 }
 
 void TickTravel(Context& c, Runtime& runtime, const Settings& s,
@@ -3253,6 +3260,7 @@ std::string NearbySummary(Context& c, Runtime& runtime, const CabbirdUnityPlayer
 void TickSettle(Context& c, Runtime& runtime, const Settings& s,
                 const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
     if (now < c.settleAt) return;
+    HoldPresence(c, runtime, now);
     if (c.advanceNow.exchange(false)) {
         Access advanceAccess(runtime, c.bossTable);
         bool remaining = false;
@@ -3426,6 +3434,7 @@ void SettleStruck(Context& c, Runtime& runtime, Clock::time_point now) {
 
 void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const Settings& s,
               const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
+    HoldPresence(c, runtime, now);
     if (c.advanceNow.exchange(false)) {
         NextVisit(c, runtime, s, player, now);
         return;
@@ -4495,7 +4504,7 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.15.9"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.16.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
 
