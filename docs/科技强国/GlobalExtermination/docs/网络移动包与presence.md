@@ -1,0 +1,305 @@
+# 网络移动包、presence 与 hook 记录
+
+> 作者：yandifei
+> 日期：2026-12-14
+> 适用插件：Global Extermination
+> 目的：记录移动包结构、发包入口、presence 接管代码、hook 细节、频率统计方法与已知结论。
+
+---
+
+## 1. 发包入口
+
+### 1.1 已确认签名
+
+```text
+Azur.Gameplay.Core.Net.NetManager.SendMsg(
+    NetMsgData message,
+    Lens.Framework.Managers.NetChannel channel
+) -> System.Void   // static
+```
+
+```text
+Azur.Gameplay.Core.Net.NetManager.SendMessage(
+    Protocal.ProtoID.CSProtoIDType id,
+    ProtoBuf.IExtensible data,
+    Azur.Gameplay.Core.Net.OnNetMsgCallback callback,
+    System.Boolean mask,
+    Lens.Framework.Managers.NetChannel channel
+) -> System.Void   // static
+```
+
+`NetChannel.Main` 用于普通游戏消息。
+
+### 1.2 移动包构造链
+
+```text
+NetMsgData
+  <msgId>        UInt16
+  protoData      IExtensible
+
+StateUpdate
+  <moveMsg>      MoveMsg
+
+MoveMsg
+  <moves>        List<MoveItem>
+  <mapId>        Nullable<UInt32>
+
+MoveItem
+  <info>         MoveInfo
+  __pbn__uuid    Nullable<UInt64>
+
+MoveInfo
+  <pos>          Position
+  moveStatus     Nullable<UInt32>
+  angle          Nullable<UInt32>
+  areaId         Nullable<UInt32>
+  dirX/Y/Z       Nullable<Int32>
+  isGround       Nullable<UInt32>
+  <velocity>     Position
+  timestamp      Nullable<UInt64>
+  pitch          Nullable<UInt32>
+  axisX/Y        Nullable<Int32>
+
+Position
+  __pbn__x       Nullable<Int32>
+  __pbn__y       Nullable<Int32>
+  __pbn__z       Nullable<Int32>
+```
+
+`Nullable<T>` 的内存布局：
+
+```text
++0   hasValue (1 byte)
++4   value    (T，按对齐)
+```
+
+`Position` 的 x/y/z 三个 Nullable 在对象内连续，偏移约：
+
+```text
+x: 0
+y: 8
+z: 16
+```
+
+实际偏移由 IL2CPP 字段动态读取，不硬编码。
+
+---
+
+## 2. 已确认的 IL2CPP 字段偏移来源
+
+安装 hook 时使用：
+
+```text
+il2cpp_class_get_field_from_name
+il2cpp_field_get_type
+il2cpp_field_get_offset
+```
+
+解析字段：
+
+```text
+NetMsgData.<msgId>k__BackingField
+NetMsgData.protoData
+StateUpdate.<moveMsg>k__BackingField
+MoveMsg.<moves>k__BackingField
+MoveItem.<info>k__BackingField
+MoveItem.__pbn__uuid
+MoveInfo.<pos>k__BackingField
+Position.__pbn__x/y/z
+```
+
+如果动态解析失败，回退到 SpecialKiboMarkers 已验证的 profile：
+
+```text
+msgId=2
+protoData=8
+stateMove=8
+moves=8
+itemUuid=16
+itemInfo=8
+pos=8
+axes=0/8/16
+```
+
+---
+
+## 3. Hook 代码结构
+
+### 3.1 注册
+
+```cpp
+CabbirdUnityMethodHookRequestV1 request{sizeof(request)};
+request.method = {
+    sizeof(request.method),
+    CABBIRD_UNITY_METHOD_V1_STATIC,
+    StringView("GameAssembly.dll"),
+    StringView("Azur.Gameplay.Core.Net.NetManager"),
+    StringView("SendMsg"),
+    StringView("System.Void"),
+    args, 2
+};
+request.detour = &PresenceDetour;
+request.passthrough = &presenceHook.original;
+request.label = "global-extermination-presence";
+hooks->create(hooks->user, &request, &presenceHook);
+```
+
+参数：
+
+```text
+NetMsgData
+Lens.Framework.Managers.NetChannel
+```
+
+### 3.2 Detour
+
+```cpp
+void __fastcall PresenceDetour(void* message, int channel, const Method* method) {
+    auto* c = g_context.load();
+    if (!c) return;
+
+    // 所有 SendMsg 调用
+    c->netSendCalls++;
+
+    // 每个 callback 必须取 lease
+    CabbirdGenerationHandleV1 lease{};
+    bool leased = hooks->begin_callback(hooks->user, presenceHook.handle, &lease);
+
+    if (leased && presenceTargetValid && message) {
+        // 只处理 StateUpdate
+        // 读 NetMsgData.msgId / protoData
+        // 校验 protoData 的 class == StateUpdate
+        // 读 StateUpdate.moveMsg
+        // 读 MoveMsg.moves
+        // 遍历 MoveItem
+        // 找 uuid == 自己
+        // 读 MoveItem.info.pos
+        // 写 Position.__pbn__x/y/z 的 value
+    }
+
+    original(message, channel, method);
+
+    if (leased) hooks->end_callback(lease);
+}
+```
+
+### 3.3 发包计数
+
+```text
+netSendCalls       每次 SendMsg
+stateUpdatePackets 其中 class == StateUpdate
+presencePackets    其中 presenceTargetValid 为真
+presenceRewrites   实际写入坐标的次数
+```
+
+每秒日志：
+
+```text
+net send calls=N stateUpdates=M rewrites=R
+```
+
+### 3.4 为什么不会发两份包
+
+hook 只修改游戏已经构造好的 `MoveInfo.pos`，然后调用 `original` 放行同一个对象：
+
+```text
+游戏构造一个 StateUpdate
+  -> hook 改 pos
+  -> original 发送这个对象
+```
+
+没有额外 `SendMessage`，所以服务器只会收到一份被修改的包。
+
+---
+
+## 4. 触发游戏发包
+
+### 4.1 已验证可用的方式（SpecialKiboMarkers）
+
+```text
+MoveNetwork.MarkDirty()
+ServiceProxy.get_Instance()
+ServiceProxy.m_ServiceData[StateUpdateService]
+ServiceProxy.RequestUpdate(service)
+```
+
+### 4.2 不可用的方式
+
+```text
+MoveNetwork.ForceSyncMove()
+```
+
+实测 0.15.7：
+
+```text
+presence done packets=0 rewrites=0
+```
+
+说明 `ForceSyncMove` 没有触发 `SendMsg`。
+
+### 4.3 当前实现
+
+```text
+StartPresence
+  -> SetPresenceTarget
+  -> PulsePresence:
+       MarkDirty
+       RequestUpdate(StateUpdateService)
+```
+
+`TickSettle` / `TickKill` 每 100ms `HoldPresence`，保持改写直到 `NextVisit`。
+
+---
+
+## 5. 发包频率
+
+### 5.1 当前状态
+
+0.16.1 只加入了计数，还没有实际频率日志。
+
+需要观察：
+
+```text
+net send calls=N stateUpdates=M rewrites=R
+```
+
+### 5.2 判断方法
+
+- `calls` 每秒增长：游戏持续发包；
+- `stateUpdates` 每秒增长：位置包周期性发送；
+- `rewrites` 与 `stateUpdates` 同步：hook 接管每个位置包；
+- `stateUpdates=0`：idle 不发位置包，单次改包必然被下一次真实包覆盖。
+
+### 5.3 待补充
+
+测试后把以下数据写入本文件：
+
+```text
+空闲时 stateUpdates / 秒
+移动时 stateUpdates / 秒
+战斗时 stateUpdates / 秒
+timestamp 间隔
+MoveInfo 是否每包都有 pos/velocity
+```
+
+---
+
+## 6. 已知结论
+
+1. 服务器只按最新移动包位置判断 presence；
+2. 单次改包会被下一次真实位置包覆盖；
+3. 要维持 presence，必须在整个挑战期间改写每一个位置包；
+4. 当前 hook 是“同一个包改 pos 后放行”，不会双包；
+5. `ForceSyncMove` 不触发 SendMsg；
+6. `MarkDirty + RequestUpdate` 是下一个验证点；
+7. 传送玩家仍是目前唯一已验证能稳定触发挑战并扣次数的方式。
+
+---
+
+## 7. 风险
+
+- 持续改写位置可能导致服务器速度/位移校验异常；
+- 客户端输入与服务端位置长期不一致；
+- 战斗中的技能/脱战判定可能异常；
+- 服务器可能判定异常移动并踢线；
+- 只应在单人/私服环境测试。
