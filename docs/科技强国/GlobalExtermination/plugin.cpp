@@ -1291,7 +1291,7 @@ void BeginSwitch(Context& c, int scene, Clock::time_point now) {
 
 void FinishScene(Context& c, const Settings& s, Clock::time_point now);
 std::string SceneName(Context& c, int scene);
-bool EntityDead(Runtime& r, std::int32_t id);
+void SettleStruck(Context& c, Runtime& runtime, Clock::time_point now);
 
 void RefreshRuntimePets(Context& c, Runtime& runtime) {
     WorldView view;
@@ -1351,15 +1351,12 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
                const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
     c.travel.active = false;
     ReleaseHold(c);
-    for (const auto& [id, uuid] : c.struck) {
-        (void)uuid;
-        if (EntityDead(runtime, id)) {
-            c.kills.fetch_add(1, std::memory_order_relaxed);
-            if (!c.passKilled) {
-                c.passStarted = now;
-                c.passKilled = true;
-            }
-        }
+    SettleStruck(c, runtime, now);
+    const auto visitKills = c.kills.load(std::memory_order_relaxed) - c.visitKillsStart;
+    if (visitKills > 0) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "spot kills +" + std::to_string(visitKills) + " total=" +
+                std::to_string(c.kills.load(std::memory_order_relaxed)));
     }
     c.struck.clear();
     c.killedIds.clear();
@@ -1614,33 +1611,46 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
 }
 
 // EntityManager.IsEntityDead is the same check the exploration tools use to
-// confirm a kill; it is server-driven and lags Strike by at most one pass.
-bool EntityDead(Runtime& r, std::int32_t id) {
+// confirm a kill; it is server-driven and can lag. The entity's own aliveState
+// is the client-side truth and updates on the death frame, so it is read first.
+int AliveStateOf(Runtime& r, std::int32_t id) {
     try {
-        const Method* method = r.TryMethod(kManager, "IsEntityDead", "System.Boolean",
-            {"System.Int32"}, true);
-        if (method == nullptr) return false;
+        const Method* get = r.TryMethod(kManager, "GetEntity", kHandle, {"System.Int32"}, true);
+        if (get == nullptr) return -1;
         auto value = id;
-        auto* boxed = r.Invoke(method, nullptr, {&value});
-        return boxed != nullptr && r.Value<bool>(boxed);
+        Object* handle = r.Invoke(get, nullptr, {&value});
+        if (handle == nullptr) return -1;
+        auto* handleClass = r.Api().v1.il2cpp_object_get_class(handle);
+        const Method* valid = r.TryMethod(handleClass, "IsValid", "System.Boolean");
+        if (valid == nullptr || !r.Value<bool>(r.Invoke(valid, handle))) return -1;
+        const Method* entity = r.TryMethod(handleClass, "get_entity", "@ref");
+        if (entity == nullptr) return -1;
+        Object* entityObject = r.Invoke(entity, handle);
+        if (entityObject == nullptr) return -1;
+        Object* data = r.Ref(entityObject, "data", "@ref");
+        if (data == nullptr) return -1;
+        const Method* state = r.TryMethod(r.Api().v1.il2cpp_object_get_class(data),
+            "get_aliveState", kAliveState);
+        if (state == nullptr) return -1;
+        auto* boxed = r.Invoke(state, data);
+        return boxed ? r.Value<std::int32_t>(boxed, kAliveState) : -1;
     } catch (...) {
-        return false;
+        return -1;
     }
 }
 
-void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const Settings& s,
-              const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
-    if (now < c.nextKill) return;
-    c.nextKill = now + std::chrono::milliseconds(static_cast<int>(s.killInterval * 1000.f));
-    Access access(runtime, c.bossTable);
-    const auto infos = access.Monsters();
-    std::set<std::int32_t> present;
-    for (const auto& info : infos) present.insert(info.id);
-    // Strike's own kill counter only fires when the death is already visible in
-    // the same call. The game settles a death a moment later, so count the
-    // entities this visit has struck once they are dead or no longer loaded.
+// Count the entities this spot has struck whose own aliveState is no longer
+// Alive. A gone handle is not counted: it may simply have left the loaded area.
+void SettleStruck(Context& c, Runtime& runtime, Clock::time_point now) {
+    int alive{};
+    try {
+        alive = runtime.Enum(kAliveState, "Alive");
+    } catch (...) {
+        return;
+    }
     for (auto it = c.struck.begin(); it != c.struck.end();) {
-        if (present.count(it->first) == 0 || EntityDead(runtime, it->first)) {
+        const int state = AliveStateOf(runtime, it->first);
+        if (state >= 0 && state != alive) {
             c.kills.fetch_add(1, std::memory_order_relaxed);
             if (!c.passKilled) {
                 c.passStarted = now;
@@ -1649,10 +1659,21 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
             if (it->second != 0) c.killedUuids.insert(it->second);
             else c.killedIds.insert(it->first);
             it = c.struck.erase(it);
+        } else if (state < 0) {
+            it = c.struck.erase(it);
         } else {
             ++it;
         }
     }
+}
+
+void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const Settings& s,
+              const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
+    if (now < c.nextKill) return;
+    c.nextKill = now + std::chrono::milliseconds(static_cast<int>(s.killInterval * 1000.f));
+    SettleStruck(c, runtime, now);
+    Access access(runtime, c.bossTable);
+    const auto infos = access.Monsters();
     struct Target {
         double distance{};
         std::int32_t id{};
@@ -1695,11 +1716,8 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
         c.struck[target.id] = target.uuid;
     }
     const auto result = c.aura.Strike(api, ids, static_cast<std::uint32_t>(s.maxHits));
-    if (result.kills > 0 && !c.passKilled) {
-        c.passStarted = now;
-        c.passKilled = true;
-    }
     if (!result.error.empty()) ReportError(c, result.error);
+    SettleStruck(c, runtime, now);
     ++c.killRounds;
     const int maxRounds = c.visitBoss ? 120 : 40;
     if (c.killRounds >= maxRounds) {
@@ -2182,9 +2200,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.1.3"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.1.4"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
