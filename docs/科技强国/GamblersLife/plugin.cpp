@@ -1531,26 +1531,69 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                         }
                     }
                     if (targetVisible || targetState >= 0) {
-                        bool headVisible = false;
-                        bool hudVisible = false;
+                        bool battleActive = false;
+                        bool stateChanged = false;
+                        bool headChanged = false;
+                        bool hudMethod = false;
+                        bool hudValue = false;
                         if (auto* hud = HudManager(runtime)) {
                             auto* hudClass = runtime.Api().v1.il2cpp_object_get_class(hud);
                             std::int32_t targetId = objectId;
-                            if (const auto* setHead = runtime.TryMethod(hudClass,
-                                    "SetHeadHudVisible", "System.Void",
-                                    {"System.Int32", "System.Boolean"})) {
+                            if (const auto* battle = runtime.TryMethod(hudClass,
+                                    "SetMainScreenTipsBattleActive", "System.Void",
+                                    {"System.Boolean"})) {
                                 bool wanted = true;
-                                try { runtime.Invoke(setHead, hud, {&targetId, &wanted}); headVisible = true; }
+                                try { runtime.Invoke(battle, hud, {&wanted}); battleActive = true; }
                                 catch (...) {}
                             }
                             if (const auto* getHud = runtime.TryMethod(hudClass,
                                     "TryGetMainScreenHudVisible", "System.Boolean",
                                     {"System.Int32", "System.Boolean&"})) {
                                 bool visibleValue = false;
-                                try { hudVisible = runtime.Value<bool>(runtime.Invoke(getHud, hud,
-                                    {&targetId, &visibleValue})) && visibleValue; }
-                                catch (...) {}
+                                try {
+                                    hudMethod = runtime.Value<bool>(runtime.Invoke(getHud, hud,
+                                        {&targetId, &visibleValue}));
+                                    hudValue = visibleValue;
+                                } catch (...) {}
                             }
+                            try {
+                                auto* target = runtime.New(
+                                    "Lens.Gameplay.Modules.Azur.WorldHud.SpecialMonsterHudManager."
+                                    "MainScreenTipsTarget");
+                                if (target != nullptr) {
+                                    void* payload = runtime.Payload(target, 0);
+                                    auto* targetClass =
+                                        runtime.Api().v1.il2cpp_object_get_class(target);
+                                    const auto* change = runtime.TryMethod(targetClass,
+                                        "ChangeMainScreenTipsState", "System.Void",
+                                        {"Lens.Gameplay.Modules.Azur.WorldHud."
+                                         "SpecialMonsterHudManager.MainScreenTipsTarget",
+                                         "Lens.Gameplay.Modules.Azur.WorldHud."
+                                         "SpecialMonsterHudManager.EMainScreenTipsState"});
+                                    if (change == nullptr)
+                                        change = runtime.TryMethod(hudClass,
+                                            "ChangeMainScreenTipsState", "System.Void",
+                                            {"Lens.Gameplay.Modules.Azur.WorldHud."
+                                             "SpecialMonsterHudManager.MainScreenTipsTarget",
+                                             "Lens.Gameplay.Modules.Azur.WorldHud."
+                                             "SpecialMonsterHudManager.EMainScreenTipsState"});
+                                    if (change != nullptr && payload != nullptr) {
+                                        std::int32_t stateValue = 1;
+                                        runtime.Invoke(change, hud, {payload, &stateValue});
+                                        stateChanged = true;
+                                    }
+                                    const auto* setHead = runtime.TryMethod(hudClass,
+                                        "SetHeadHudVisible", "System.Void",
+                                        {"Lens.Gameplay.Modules.Azur.WorldHud."
+                                         "SpecialMonsterHudManager.MainScreenTipsTarget",
+                                         "System.Boolean"});
+                                    if (setHead != nullptr && payload != nullptr) {
+                                        bool wanted = true;
+                                        runtime.Invoke(setHead, hud, {payload, &wanted});
+                                        headChanged = true;
+                                    }
+                                }
+                            } catch (...) {}
                         }
                         const std::string stateText = std::to_string(targetState);
                         const std::string visibleText = targetVisible ? "1" : "0";
@@ -1558,10 +1601,13 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                             "," + std::to_string(static_cast<int>(targetPosition.y)) + "," +
                             std::to_string(static_cast<int>(targetPosition.z));
                         const std::string_view args[]{visibleText, stateText, posText,
-                            headVisible ? "1" : "0", hudVisible ? "1" : "0"};
+                            headChanged ? "1" : "0", battleActive ? "1" : "0",
+                            stateChanged ? "1" : "0", hudMethod ? "1" : "0",
+                            hudValue ? "1" : "0"};
                         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                             c.text.Format("log.hud_target",
-                                "HUD target visible={0} state={1} pos={2} head={3} hud={4}", args));
+                                "HUD target visible={0} state={1} pos={2} head={3} battle={4} "
+                                "stateSet={5} hudMethod={6} hudValue={7}", args));
                     }
                     int eventState = 0;
                     if (called && variant == 3) {
@@ -2273,6 +2319,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.13.2"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.13.3"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
