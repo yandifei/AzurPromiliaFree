@@ -782,6 +782,7 @@ struct Context {
     Stage visitStage{Stage::Lone};
     std::uint64_t visitKillsStart{};
     int teleportFailures{};
+    bool enumLogged{};
     Clock::time_point nextScan{};
     Clock::time_point settleAt{}, settleDeadline{}, nextKill{};
     TravelState travel;
@@ -855,6 +856,63 @@ int SceneIndex(int scene) {
 bool IsRouteSpecies(std::int32_t petId) {
     return std::find(kRouteSpecies.begin(), kRouteSpecies.end(), petId) != kRouteSpecies.end();
 }
+// The game's area of a world position. The quick route only keeps the area
+// that owns most butterfly/bat stops (雾叶密林), which drops the exported
+// points that sit in other regions of the same scene.
+std::int32_t AreaAt(Runtime& r, Object* manager, int scene, double x, double y, double z) {
+    if (manager == nullptr) return 0;
+    try {
+        auto* cls = r.Api().v1.il2cpp_object_get_class(manager);
+        const Method* method = r.TryMethod(cls, "GetItemAreaIdWithPos", "System.Int32",
+            {"System.Int32", "UnityEngine.Vector3"});
+        if (method == nullptr) return 0;
+        Vector3 position{static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)};
+        auto id = scene;
+        auto* boxed = r.Invoke(method, manager, {&id, &position});
+        return boxed ? r.Value<std::int32_t>(boxed) : 0;
+    } catch (...) {
+        return 0;
+    }
+}
+// GetItemAreaIdWithPos returns the smallest area. Walk TDWorldArea.mainArea
+// up to the map-level area the exploration UI calls the main area.
+std::int32_t MainArea(Runtime& r, std::int32_t area) {
+    const auto isMain = [](std::int32_t id) {
+        return (id >= 100001 && id <= 100005) || (id >= 101001 && id <= 101004);
+    };
+    for (int level = 0; level < 5 && area > 0; ++level) {
+        if (isMain(area)) return area;
+        try {
+            auto* cls = r.Class("Azur.Gameplay.Table.TDWorldAreaTable");
+            const Method* get = r.TryMethod(cls, "GetData", "@ref",
+                {"System.Int32", "System.Boolean"}, true);
+            if (get == nullptr) get = r.TryMethod(cls, "GetData", "@ref", {"System.Int32"}, true);
+            if (get == nullptr) return area;
+            std::int32_t id = area;
+            bool errors = false;
+            Object* row = nullptr;
+            if (r.Api().v1.il2cpp_method_get_param_count(get) == 2)
+                row = r.Invoke(get, nullptr, {&id, &errors});
+            else
+                row = r.Invoke(get, nullptr, {&id});
+            if (row == nullptr) return area;
+            std::int32_t main{};
+            auto* field = r.TryField(r.Api().v1.il2cpp_object_get_class(row), "mainArea", "System.Int32");
+            if (field != nullptr) {
+                main = r.Read<std::int32_t>(row, field);
+            } else if (const Method* getter = r.TryMethod(
+                           r.Api().v1.il2cpp_object_get_class(row), "get_mainArea", "System.Int32")) {
+                auto* boxed = r.Invoke(getter, row);
+                if (boxed) main = r.Value<std::int32_t>(boxed);
+            }
+            if (main <= 0 || main == area) return area;
+            area = main;
+        } catch (...) {
+            return area;
+        }
+    }
+    return area;
+}
 // The maps the user selected. The quick route lives on 100 only, so it forces that map.
 std::vector<int> SelectedScenes(const Settings& s) {
     std::vector<int> scenes;
@@ -880,11 +938,12 @@ bool Enabled(const Settings& s, Category category) {
     }
 }
 bool Wanted(Access& access, const EntityInfo& info, const Settings& s) {
+    (void)access;
     if (info.petId <= 0 || info.category == Category::Protected) return false;
     if (info.variant) return false;
-    if (!access.MonsterKind(info.entityType)) return false;
-    // The quick route is a species farm: only butterflies and bats are targets.
-    if (s.routeMode == 1) return IsRouteSpecies(info.petId);
+    // GetMonsters already only publishes monsters; the pet id plus the boss
+    // switches decide. The quick route changes the stops, not the kill rule:
+    // everything loaded around a stop is cleared, exactly like the full route.
     return Enabled(s, info.category);
 }
 
@@ -1024,7 +1083,7 @@ std::vector<Visit> ClusterRoute(const std::vector<Group>& groups, int scene, dou
 }
 
 // The quick route: only butterfly/bat spawn points, nearest first.
-std::vector<Visit> RouteModeRoute(const Context& c, const Settings& s,
+std::vector<Visit> RouteModeRoute(Context& c, Runtime& runtime, const Settings& s,
                                   const CabbirdUnityPlayerSnapshotV1& player) {
     (void)s;
     std::vector<Visit> route;
@@ -1045,6 +1104,37 @@ std::vector<Visit> RouteModeRoute(const Context& c, const Settings& s,
         visit.groups = 1;
         visit.stage = Stage::Route;
         route.push_back(visit);
+    }
+    // Keep only the area that owns most of these stops: the exported table has
+    // a handful of butterfly/bat rows in other regions of scene 100 where the
+    // user observes none of the six species.
+    WorldView view;
+    std::string detail;
+    std::int32_t dominantArea{};
+    if (!route.empty() && OpenWorld(runtime, view, detail)) {
+        std::map<std::int32_t, int> counts;
+        for (const auto& visit : route) {
+            const auto area = MainArea(runtime,
+                AreaAt(runtime, view.worldManager, visit.scene, visit.x, visit.y, visit.z));
+            if (area > 0) ++counts[area];
+        }
+        int best{};
+        for (const auto& [area, count] : counts) {
+            if (count > best) { best = count; dominantArea = area; }
+        }
+        if (dominantArea > 0) {
+            const auto before = route.size();
+            std::vector<Visit> filtered;
+            for (const auto& visit : route) {
+                const auto area = MainArea(runtime,
+                    AreaAt(runtime, view.worldManager, visit.scene, visit.x, visit.y, visit.z));
+                if (area == dominantArea) filtered.push_back(visit);
+            }
+            if (!filtered.empty()) route = std::move(filtered);
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "route area filter: area=" + std::to_string(dominantArea) + " kept=" +
+                    std::to_string(route.size()) + "/" + std::to_string(before));
+        }
     }
     std::sort(route.begin(), route.end(), [&](const Visit& a, const Visit& b) {
         const double ax = player.position[0] - a.x, ay = player.position[1] - a.y,
@@ -1296,7 +1386,7 @@ void StartScene(Context& c, Runtime& runtime, const Settings& s,
     c.verifying = false;
     int groupCount{};
     if (s.routeMode == 1) {
-        c.route = RouteModeRoute(c, s, player);
+        c.route = RouteModeRoute(c, runtime, s, player);
         groupCount = static_cast<int>(c.route.size());
         c.lastSource = 0;
     } else {
@@ -1356,6 +1446,19 @@ void TickScan(Context& c, Runtime& runtime, const Settings& s,
         c.current = "loading scene " + std::to_string(scene);
         c.nextScan = now + std::chrono::seconds(1);
         return;
+    }
+    if (!c.enumLogged) {
+        c.enumLogged = true;
+        const auto value = [&](const char* type, const char* name) {
+            try { return std::to_string(runtime.Enum(type, name)); }
+            catch (...) { return std::string("?"); }
+        };
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "enum EEntityType Monster=" + value(kEntityType, "Monster") + " KiboMonster=" +
+                value(kEntityType, "KiboMonster") + " KiBoMonster=" +
+                value(kEntityType, "KiBoMonster") + " KiboBoss=" +
+                value(kEntityType, "KiboBoss") + " KiBoBoss=" +
+                value(kEntityType, "KiBoBoss"));
     }
     c.runtimePets.clear();
     c.runtimeDetail.clear();
@@ -1782,16 +1885,22 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         }
         if (!c.current.empty()) ui->text(ui->user, StringView(c.current));
         ui->separator(ui->user);
+        ui->text(ui->user, StringView(c.text.Text("settings.route", "Route")));
         {
-            int full = settings.routeMode == 0 ? 1 : 0;
-            int quick = settings.routeMode == 1 ? 1 : 0;
-            ui->text(ui->user, StringView(c.text.Text("settings.route", "Route")));
-            if (ui->checkbox(ui->user,
-                    StringView(c.text.Text("settings.route_full", "Whole-map route")), &full) != 0)
-                settings.routeMode = 0;
-            if (ui->checkbox(ui->user,
-                    StringView(c.text.Text("settings.route_quick", "Butterfly/bat route")), &quick) != 0)
-                settings.routeMode = 1;
+            const std::string fullLabel =
+                c.text.Text("settings.route_full", "Whole-map route") + "##route-full";
+            const std::string quickLabel =
+                c.text.Text("settings.route_quick", "Butterfly/bat route") + "##route-quick";
+            const auto selectTab = [&](const std::string& label, bool selected) {
+                if (ui->button_selected != nullptr)
+                    return ui->button_selected(ui->user, StringView(label), 0, 0,
+                        selected ? 1 : 0, 1) != 0;
+                return ui->button(ui->user,
+                    StringView((selected ? "> " : "") + label), 0, 0) != 0;
+            };
+            if (selectTab(fullLabel, settings.routeMode == 0)) settings.routeMode = 0;
+            ui->same_line(ui->user, 0, -1);
+            if (selectTab(quickLabel, settings.routeMode == 1)) settings.routeMode = 1;
         }
         if (settings.routeMode == 0) {
             ui->text(ui->user, StringView(c.text.Text("settings.maps", "Maps")));
@@ -1799,21 +1908,26 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 StringView(c.text.Text("settings.map100", "Newbud Valley")), &settings.map100);
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.map101", "Ferris City-State")), &settings.map101);
-            ui->separator(ui->user);
-            ui->checkbox(ui->user,
-                StringView(c.text.Text("settings.ordinary", "Kill ordinary Kibo")), &settings.ordinary);
-            ui->checkbox(ui->user,
-                StringView(c.text.Text("settings.elite", "Kill small bosses")), &settings.elite);
-            ui->checkbox(ui->user,
-                StringView(c.text.Text("settings.boss", "Kill bosses")), &settings.boss);
-            ui->checkbox(ui->user,
-                StringView(c.text.Text("settings.weekly", "Kill weekly bosses")), &settings.weekly);
+        }
+        ui->separator(ui->user);
+        ui->checkbox(ui->user,
+            StringView(c.text.Text("settings.ordinary", "Kill ordinary Kibo")), &settings.ordinary);
+        ui->checkbox(ui->user,
+            StringView(c.text.Text("settings.elite", "Kill small bosses")), &settings.elite);
+        ui->checkbox(ui->user,
+            StringView(c.text.Text("settings.boss", "Kill bosses")), &settings.boss);
+        ui->checkbox(ui->user,
+            StringView(c.text.Text("settings.weekly", "Kill weekly bosses")), &settings.weekly);
+        if (settings.routeMode == 0) {
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.verify", "Verify with the live entity list")), &settings.verify);
+            ui->slider_float(ui->user,
+                StringView(c.text.Text("settings.cluster_radius", "Cluster radius (m)")),
+                &settings.clusterRadius, 40.f, 200.f);
+            ui->slider_float(ui->user,
+                StringView(c.text.Text("settings.boss_wait", "Boss trigger wait (s)")),
+                &settings.bossWait, 5.f, 60.f);
         }
-        ui->slider_float(ui->user,
-            StringView(c.text.Text("settings.cluster_radius", "Cluster radius (m)")),
-            &settings.clusterRadius, 40.f, 200.f);
         ui->slider_float(ui->user,
             StringView(c.text.Text("settings.kill_interval", "Kill pass interval (s)")),
             &settings.killInterval, 0.2f, 2.f);
@@ -1821,9 +1935,6 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         ui->input_uint32(ui->user,
             StringView(c.text.Text("settings.max_hits", "Hits per target")), &maxHits, 1, 8);
         settings.maxHits = static_cast<int>(std::clamp<std::uint32_t>(maxHits, 1, 64));
-        ui->slider_float(ui->user,
-            StringView(c.text.Text("settings.boss_wait", "Boss trigger wait (s)")),
-            &settings.bossWait, 5.f, 60.f);
         ui->slider_float(ui->user,
             StringView(c.text.Text("settings.respawn_wait", "Respawn wait (s)")),
             &settings.respawnWait, 60.f, 900.f);
@@ -1956,7 +2067,7 @@ CabbirdStatusV1 CABBIRD_CALL Start(void* raw) noexcept {
         spec.id = StringView("global-extermination");
         spec.title = StringView(title);
         spec.initial_width = 480;
-        spec.initial_height = 560;
+        spec.initial_height = 660;
         spec.minimum_width = 100;
         spec.minimum_height = 100;
         spec.maximum_width = 8192;
@@ -1999,7 +2110,8 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.1.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.1.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
