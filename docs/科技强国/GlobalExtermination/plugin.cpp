@@ -104,11 +104,12 @@ struct Settings {
     float respawnWait{610.f};
     float rescanInterval{10.f};
     float bossWait{30.f};
+    float aoiScale{1.f};
     bool operator==(const Settings&) const = default;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings, ordinary, elite, boss, weekly, verify,
     map100, map101, routeMode, clusterRadius, killInterval, maxHits, respawnWait, rescanInterval,
-    bossWait)
+    bossWait, aoiScale)
 
 Json Toggle() { return {{"type", "integer"}, {"minimum", 0}, {"maximum", 1}}; }
 Json Number(double minimum, double maximum) {
@@ -132,7 +133,8 @@ Json Schema() {
         {"maxHits", Integer(1, 64)},
         {"respawnWait", Number(60, 900)},
         {"rescanInterval", Number(5, 120)},
-        {"bossWait", Number(5, 60)}};
+        {"bossWait", Number(5, 60)},
+        {"aoiScale", Number(1, 5)}};
     Json required = Json::array();
     for (const auto& item : properties.items()) required.push_back(item.key());
     return {{"type", "object"},
@@ -149,7 +151,8 @@ bool Valid(const Settings& s) {
         s.maxHits >= 1 && s.maxHits <= 64 && std::isfinite(s.respawnWait) &&
         s.respawnWait >= 60.f && s.respawnWait <= 900.f && std::isfinite(s.rescanInterval) &&
         s.rescanInterval >= 5.f && s.rescanInterval <= 120.f && std::isfinite(s.bossWait) &&
-        s.bossWait >= 5.f && s.bossWait <= 60.f;
+        s.bossWait >= 5.f && s.bossWait <= 60.f && std::isfinite(s.aoiScale) &&
+        s.aoiScale >= 1.f && s.aoiScale <= 5.f;
 }
 
 CabbirdStatusV1 Status(std::uint32_t code) noexcept { return {code, 0, {}}; }
@@ -189,7 +192,7 @@ public:
     bool Stop() noexcept { return queue_.Flush(); }
 
 private:
-    static constexpr std::uint32_t kSchemaVersion = 2;
+    static constexpr std::uint32_t kSchemaVersion = 3;
     const CabbirdConfigServiceV1* config_{};
     std::string id_;
     ConfigSaveQueue queue_;
@@ -773,6 +776,8 @@ struct Context {
     std::atomic_bool deathHookActive{};
     bool hookAttempted{};
     std::set<std::int32_t> deathCounted;
+    bool aoiScaleApplied{};
+    float aoiOriginalScale{1.f};
 
     std::mutex lock;
     Settings settings;
@@ -914,6 +919,43 @@ std::string Format(Context& c, const char* key, const char* english,
     views.reserve(arguments.size());
     for (const auto& value : arguments) views.emplace_back(value);
     return c.text.Format(key, english, std::span<const std::string_view>(views.data(), views.size()));
+}
+
+// AOI loading radius multiplier. WorldAOIMgr.AOIRangeScale is a static float
+// the streaming system multiplies its create range by; raising it loads more
+// entities around the player, lowering it restores the original value.
+void ApplyAoiScale(Context& c, Runtime& r, float scale) {
+    try {
+        auto* cls = r.Class("Lens.Gameplay.Modules.Azur.WorldAOIMgr");
+        const Method* get = r.TryMethod(cls, "get_AOIRangeScale", "System.Single", {}, true);
+        const Method* set = r.TryMethod(cls, "set_AOIRangeScale", "System.Void",
+            {"System.Single"}, true);
+        if (get == nullptr || set == nullptr) return;
+        auto* boxed = r.Invoke(get, nullptr);
+        const float original = boxed ? r.Value<float>(boxed) : 1.f;
+        c.aoiOriginalScale = original;
+        float value = scale;
+        r.Invoke(set, nullptr, {&value});
+        c.aoiScaleApplied = true;
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "AOI range scale " + std::to_string(original) + " -> " + std::to_string(value));
+    } catch (...) {}
+}
+
+void RestoreAoiScale(Context& c, Runtime& r) {
+    if (!c.aoiScaleApplied) return;
+    try {
+        auto* cls = r.Class("Lens.Gameplay.Modules.Azur.WorldAOIMgr");
+        const Method* set = r.TryMethod(cls, "set_AOIRangeScale", "System.Void",
+            {"System.Single"}, true);
+        if (set != nullptr) {
+            float value = c.aoiOriginalScale;
+            r.Invoke(set, nullptr, {&value});
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "AOI range scale restored to " + std::to_string(value));
+        }
+    } catch (...) {}
+    c.aoiScaleApplied = false;
 }
 
 void ReleaseHold(Context& c) {
@@ -2015,6 +2057,13 @@ void ProbeApi(Context& c, Runtime& r) {
             "Lens.Gameplay.Modules.BigWorld.AliveProperty",
             "Lens.Gameplay.Modules.BigWorld.DamageElement",
             "Lens.Gameplay.Modules.Azur.EnemyUnit",
+            "Lens.Gameplay.Modules.Azur.WorldAOIMgr",
+            "Azur.Gameplay.World.Service.Map.MapService",
+            "Azur.Gameplay.World.Service.Map.LocalMap",
+            "Azur.Gameplay.World.Service.Map.ServerMap",
+            "Lens.Gameplay.Modules.BigWorld.ExternalManager",
+            "Lens.Gameplay.Modules.BigWorld.PreloadMonsterComponent",
+            "Lens.Gameplay.Modules.BigWorld.EntityManager.CreateMonsterData",
         };
         for (const char* name : known) {
             try {
@@ -2042,7 +2091,7 @@ void ProbeApi(Context& c, Runtime& r) {
                     const char* namespaze = api.il2cpp_class_get_namespace(cls);
                     const std::string full = std::string(namespaze ? namespaze : "") + "." +
                         (className ? className : "");
-                    if (!HasAny(full, {"Dead", "Death", "Kill", "Alive", "Monster", "Entity", "Damage"}))
+                    if (!HasAny(full, {"Dead", "Death", "Kill", "Alive", "Monster", "Entity", "Damage", "AOI"}))
                         continue;
                     dumpMethods(cls, "scan " + full, true);
                 }
@@ -2093,6 +2142,8 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         { std::scoped_lock guard(c.lock); settings = c.settings; }
         Runtime runtime(*api, &c.cache);
         const auto now = Clock::now();
+        if (c.running.load(std::memory_order_acquire) && !c.aoiScaleApplied)
+            ApplyAoiScale(c, runtime, settings.aoiScale);
         // A map transfer unloads the controlling hero for a while, so the
         // switch and the respawn wait do not need a readable player.
         switch (c.phase) {
@@ -2313,6 +2364,9 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             ui->slider_float(ui->user,
                 StringView(c.text.Text("settings.boss_wait", "Boss trigger wait (s)")),
                 &settings.bossWait, 5.f, 60.f);
+            ui->slider_float(ui->user,
+                StringView(c.text.Text("settings.aoi_scale", "AOI load scale")),
+                &settings.aoiScale, 1.f, 5.f);
         }
         ui->slider_float(ui->user,
             StringView(c.text.Text("settings.kill_interval", "Kill pass interval (s)")),
@@ -2346,6 +2400,10 @@ CabbirdStatusV1 CABBIRD_CALL CleanupTick(void* raw, const CabbirdIl2CppApiV2* ap
     auto& c = *static_cast<Context*>(raw);
     try {
         if (api != nullptr) {
+            try {
+                Runtime runtime(*api, &c.cache);
+                RestoreAoiScale(c, runtime);
+            } catch (...) {}
             if (c.hooks != nullptr && c.deathHook.handle.id != 0) {
                 static_cast<void>(c.hooks->release(c.hooks->user, c.deathHook.handle));
                 c.deathHook = CabbirdUnityMethodHookInfoV1{sizeof(CabbirdUnityMethodHookInfoV1)};
@@ -2505,9 +2563,11 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.2.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.2.2"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
+
 
 
 
