@@ -5,7 +5,7 @@
   "description": "Walks every butterfly spawn point on the map, clears ordinary Kibo there and never kills special Kibo.",
   "author": "AzurPromiliaFree",
   "license": "AGPL-3.0-only",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "entry": "plugin.dll",
   "api": {
     "major": 1,
@@ -46,3 +46,4 @@
     "unity-player-motion"
   ]
 }
+

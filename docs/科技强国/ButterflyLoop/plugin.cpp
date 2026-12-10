@@ -63,16 +63,14 @@ constexpr auto kButterflyAsset = "assets/data/kibo_points.tsv";
 
 struct Settings {
     int allKibo{1};
-    float radius{50.f};
     float scanInterval{10.f};
-    float respawnWait{600.f};
+    float respawnWait{610.f};
     float killInterval{0.4f};
     int maxHits{24};
-    int maxTargets{8};
     bool operator==(const Settings&) const = default;
 };
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings, allKibo, radius, scanInterval,
-    respawnWait, killInterval, maxHits, maxTargets)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings, allKibo, scanInterval, respawnWait,
+    killInterval, maxHits)
 
 Json Toggle() { return {{"type", "integer"}, {"minimum", 0}, {"maximum", 1}}; }
 Json Number(double minimum, double maximum) {
@@ -84,12 +82,10 @@ Json Integer(std::uint32_t minimum, std::uint32_t maximum) {
 Json Schema() {
     Json properties = {
         {"allKibo", Toggle()},
-        {"radius", Number(5, 200)},
         {"scanInterval", Number(1, 60)},
         {"respawnWait", Number(60, 900)},
         {"killInterval", Number(0.2, 2)},
-        {"maxHits", Integer(1, 64)},
-        {"maxTargets", Integer(1, 20)}};
+        {"maxHits", Integer(1, 64)}};
     Json required = Json::array();
     for (const auto& item : properties.items()) required.push_back(item.key());
     return {{"type", "object"},
@@ -98,12 +94,10 @@ Json Schema() {
             {"additionalProperties", false}};
 }
 bool Valid(const Settings& s) {
-    return (s.allKibo == 0 || s.allKibo == 1) && std::isfinite(s.radius) && s.radius >= 5.f &&
-        s.radius <= 200.f && std::isfinite(s.scanInterval) && s.scanInterval >= 1.f &&
-        s.scanInterval <= 60.f && std::isfinite(s.respawnWait) && s.respawnWait >= 60.f &&
-        s.respawnWait <= 900.f && std::isfinite(s.killInterval) && s.killInterval >= 0.2f &&
-        s.killInterval <= 2.f && s.maxHits >= 1 && s.maxHits <= 64 && s.maxTargets >= 1 &&
-        s.maxTargets <= 20;
+    return (s.allKibo == 0 || s.allKibo == 1) && std::isfinite(s.scanInterval) &&
+        s.scanInterval >= 1.f && s.scanInterval <= 60.f && std::isfinite(s.respawnWait) &&
+        s.respawnWait >= 60.f && s.respawnWait <= 900.f && std::isfinite(s.killInterval) &&
+        s.killInterval >= 0.2f && s.killInterval <= 2.f && s.maxHits >= 1 && s.maxHits <= 64;
 }
 
 CabbirdStatusV1 Status(std::uint32_t code) noexcept { return {code, 0, {}}; }
@@ -143,7 +137,7 @@ public:
     bool Stop() noexcept { return queue_.Flush(); }
 
 private:
-    static constexpr std::uint32_t kSchemaVersion = 1;
+    static constexpr std::uint32_t kSchemaVersion = 2;
     const CabbirdConfigServiceV1* config_{};
     std::string id_;
     ConfigSaveQueue queue_;
@@ -247,7 +241,18 @@ std::vector<Point> LoadPoints(const std::filesystem::path& file) {
         if (!IsButterfly(petId)) continue;
         points.push_back(Point{scene, petId, x, y, z});
     }
-    return points;
+    // The same spawn group can list several butterfly members on one spot, and a
+    // point may appear under more than one species. Teleport once per spot.
+    std::vector<Point> unique;
+    unique.reserve(points.size());
+    for (const auto& point : points) {
+        const bool duplicate = std::any_of(unique.begin(), unique.end(), [&](const Point& other) {
+            return other.scene == point.scene && std::fabs(other.x - point.x) < 0.001 &&
+                std::fabs(other.y - point.y) < 0.001 && std::fabs(other.z - point.z) < 0.001;
+        });
+        if (!duplicate) unique.push_back(point);
+    }
+    return unique;
 }
 
 CabbirdUnityPlayerSnapshotV1 ReadPlayer(const CabbirdUnityPlayerServiceV1* service) {
@@ -498,8 +503,7 @@ double SquaredDistance(const CabbirdUnityPlayerSnapshotV1& player, const EntityI
 }
 
 bool Wanted(Access& access, const EntityInfo& info, const Settings& s,
-            const std::set<std::int32_t>& protectedPets, double radius2,
-            const CabbirdUnityPlayerSnapshotV1& player) {
+            const std::set<std::int32_t>& protectedPets) {
     if (info.petId <= 0) return false;
     if (protectedPets.count(info.petId) != 0) return false;
     if (info.variant) return false;
@@ -508,14 +512,12 @@ bool Wanted(Access& access, const EntityInfo& info, const Settings& s,
         if (!access.MonsterKind(info.entityType)) return false;
         if (!access.HostileCamp(info.camp)) return false;
     }
-    return SquaredDistance(player, info) <= radius2;
+    return true;
 }
 
-bool ButterflyPresent(Access& access, const CabbirdUnityPlayerSnapshotV1& player,
-                      double radius2) {
+bool ButterflyPresent(Access& access) {
     for (const auto& info : access.Monsters()) {
-        if (info.petId <= 0 || info.variant || !IsButterfly(info.petId)) continue;
-        if (SquaredDistance(player, info) <= radius2) return true;
+        if (info.petId > 0 && IsButterfly(info.petId) && !info.variant) return true;
     }
     return false;
 }
@@ -645,8 +647,7 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
     if (now - c.lastScanAt < std::chrono::milliseconds(250)) return;
     c.lastScanAt = now;
     Access access(runtime);
-    const double radius2 = static_cast<double>(s.radius) * s.radius;
-    const bool present = ButterflyPresent(access, player, radius2);
+    const bool present = ButterflyPresent(access);
     if (present) {
         c.phase = Phase::Kill;
         c.nextKill = now;
@@ -667,7 +668,6 @@ void TickKill(Context& c, const CabbirdIl2CppApiV2& api, Runtime& runtime, const
     if (now < c.nextKill) return;
     c.nextKill = now + std::chrono::milliseconds(static_cast<int>(s.killInterval * 1000.f));
     Access access(runtime);
-    const double radius2 = static_cast<double>(s.radius) * s.radius;
     const auto infos = access.Monsters();
     std::vector<std::pair<double, std::int32_t>> targets;
     bool butterflyAlive = false;
@@ -675,12 +675,11 @@ void TickKill(Context& c, const CabbirdIl2CppApiV2& api, Runtime& runtime, const
     c.lastEntities = static_cast<int>(infos.size());
     int butterflies{};
     for (const auto& info : infos) {
-        if (info.petId > 0 && IsButterfly(info.petId) && !info.variant &&
-            SquaredDistance(player, info) <= radius2) {
+        if (info.petId > 0 && IsButterfly(info.petId) && !info.variant) {
             butterflyAlive = true;
             ++butterflies;
         }
-        if (!Wanted(access, info, s, c.protectedPets, radius2, player)) continue;
+        if (!Wanted(access, info, s, c.protectedPets)) continue;
         targets.emplace_back(SquaredDistance(player, info), info.id);
         if (c.lastCandidates.size() < 24) c.lastCandidates.push_back(info);
     }
@@ -702,8 +701,11 @@ void TickKill(Context& c, const CabbirdIl2CppApiV2& api, Runtime& runtime, const
         StartNextPoint(c, s, player, now);
         return;
     }
+    // Every valid loaded entity is removed; a pass is only chunked so a single
+    // Strike call never takes an unbounded list.
     std::sort(targets.begin(), targets.end());
-    if (targets.size() > static_cast<std::size_t>(s.maxTargets)) targets.resize(s.maxTargets);
+    constexpr std::size_t kChunk = 16;
+    if (targets.size() > kChunk) targets.resize(kChunk);
     std::vector<std::int32_t> ids;
     ids.reserve(targets.size());
     for (const auto& target : targets) ids.push_back(target.second);
@@ -711,7 +713,7 @@ void TickKill(Context& c, const CabbirdIl2CppApiV2& api, Runtime& runtime, const
     c.kills.fetch_add(result.kills, std::memory_order_relaxed);
     if (!result.error.empty()) ReportError(c, result.error);
     ++c.killRounds;
-    if (c.killRounds >= 6) {
+    if (c.killRounds >= 30) {
         ++c.cursor;
         StartNextPoint(c, s, player, now);
     }
@@ -861,9 +863,6 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             StringView(c.text.Text("settings.all_kibo", "Kill every ordinary Kibo in range")),
             &settings.allKibo);
         ui->slider_float(ui->user,
-            StringView(c.text.Text("settings.radius", "Kill radius (m)")), &settings.radius, 5.f,
-            200.f);
-        ui->slider_float(ui->user,
             StringView(c.text.Text("settings.scan_interval", "Rescan interval (s)")),
             &settings.scanInterval, 1.f, 60.f);
         ui->slider_float(ui->user,
@@ -876,10 +875,6 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         ui->input_uint32(ui->user,
             StringView(c.text.Text("settings.max_hits", "Hits per target")), &maxHits, 1, 8);
         settings.maxHits = static_cast<int>(std::clamp<std::uint32_t>(maxHits, 1, 64));
-        std::uint32_t maxTargets = static_cast<std::uint32_t>(settings.maxTargets);
-        ui->input_uint32(ui->user,
-            StringView(c.text.Text("settings.max_targets", "Targets per pass")), &maxTargets, 1, 4);
-        settings.maxTargets = static_cast<int>(std::clamp<std::uint32_t>(maxTargets, 1, 20));
         if (before == settings) return;
         {
             std::scoped_lock guard(c.lock);
@@ -1043,7 +1038,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.butterfly-loop"), StringView("Butterfly Loop"),
-        StringView("AzurPromiliaFree"), StringView("0.0.0"), Load, Start, Stop, Unload, Update,
+        StringView("AzurPromiliaFree"), StringView("0.0.1"), Load, Start, Stop, Unload, Update,
         Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
+

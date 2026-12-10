@@ -18,12 +18,10 @@
     "status.scan": "上次扫描 {0} 个实体 蝴蝶 {1} 目标 {2}",
     "status.next": "{0} 秒后重新扫描 冷却中 {1} 个点位",
     "settings.all_kibo": "范围内所有普通奇波",
-    "settings.radius": "击杀半径 米",
     "settings.scan_interval": "重新扫描间隔 秒",
     "settings.respawn_wait": "刷新等待 秒",
     "settings.kill_interval": "攻击轮间隔 秒",
     "settings.max_hits": "单目标段数",
-    "settings.max_targets": "每轮目标数",
     "log.error": "蝴蝶灭绝计划出错：{0}",
     "log.started": "循环已开始",
     "log.stopped": "循环已停止",
@@ -32,3 +30,4 @@
     "log.save": "蝴蝶灭绝计划设置保存失败"
   }
 }
+
