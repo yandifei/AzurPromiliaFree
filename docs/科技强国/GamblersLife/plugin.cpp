@@ -278,6 +278,7 @@ bool PlayerPosition(Runtime& runtime, float out[3]) {
 
 struct MapSpecial {
     std::int32_t petId{}, specialType{};
+    std::int32_t objectId{};
     double position[3]{};
     float distance{};
     float screen[2]{};
@@ -369,6 +370,7 @@ bool ScanMapSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::string
             MapSpecial special;
             special.petId = petId;
             special.specialType = specialType;
+            special.objectId = objectId;
             if (specialType > 0) {
                 special.label = SpecialLabel(petId, specialType);
             } else if (petId == 500220 || petId == 500313) {
@@ -852,6 +854,7 @@ bool ScanServerSpecials(Runtime& runtime, std::vector<MapSpecial>& out, std::str
                 if (specialType <= 0) continue;
                 MapSpecial entry;
                 entry.specialType = specialType;
+                entry.objectId = objectId;
                 entry.label = SpecialTypeLabel(specialType);
                 Vec3f position{};
                 if (createPos != nullptr) {
@@ -1247,7 +1250,18 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                 if (store != nullptr) {
                     const auto before = SpecialEntryCount(runtime, store);
                     const auto mapId = WorldId(runtime, AzurWorldInstance(runtime));
-                    const auto objectId = FirstGroupObject(runtime, SceneMapService(runtime), mapId);
+                    std::int32_t objectId = 0;
+                    {
+                        std::scoped_lock guard(c.markerLock);
+                        for (const auto& special : c.mapSpecials) {
+                            if (special.objectId > 0) {
+                                objectId = special.objectId;
+                                break;
+                            }
+                        }
+                    }
+                    if (objectId <= 0)
+                        objectId = FirstGroupObject(runtime, SceneMapService(runtime), mapId);
                     float player[3]{};
                     PlayerPosition(runtime, player);
                     Vec3f position{player[0] + 2.0f, player[1], player[2]};
@@ -2319,6 +2333,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.13.3"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.13.4"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
