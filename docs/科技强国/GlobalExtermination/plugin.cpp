@@ -369,8 +369,8 @@ bool OpenWorld(Runtime& r, WorldView& view, std::string& detail) {
         if (!mapField) { detail = "SceneService.map unavailable"; return false; }
         view.map = r.Read<Object*>(view.scene, mapField);
         if (!view.map) { detail = "MapService null"; return false; }
-        const Method* getManager = r.TryMethod(worldClass, "get_WorldMapMgr", "Azur.Gameplay.World.WorldMapMgr", {}, true);
-        if (!getManager) getManager = r.TryMethod(worldClass, "get_MapMgr", "Azur.Gameplay.World.WorldMapMgr", {}, true);
+        const Method* getManager = r.TryMethod(worldClass, "get_WorldMapMgr", "@ref", {}, true);
+        if (!getManager) getManager = r.TryMethod(worldClass, "get_MapMgr", "@ref", {}, true);
         if (!getManager) { detail = "AzurWorld.get_WorldMapMgr unavailable"; return false; }
         view.manager = r.Invoke(getManager);
         if (!view.manager) { detail = "WorldMapMgr null"; return false; }
@@ -1323,7 +1323,17 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
 void TickSwitch(Context& c, Runtime& runtime, Clock::time_point now) {
     WorldView view;
     std::string detail;
-    if (!OpenWorld(runtime, view, detail)) return;
+    if (!OpenWorld(runtime, view, detail)) {
+        if (now >= c.switching.deadline) {
+            c.switching.active = false;
+            const int index = SceneIndex(c.switching.target);
+            if (index >= 0) c.done[index] = true;
+            c.phase = Phase::Wait;
+            c.waitUntil = now + std::chrono::seconds(120);
+            ReportError(c, "the map could not be read while switching");
+        }
+        return;
+    }
     const int scene = CurrentScene(runtime, view);
     if (scene == c.switching.target) {
         if (ScenePrepared(runtime, view)) {
@@ -1348,7 +1358,8 @@ void TickSwitch(Context& c, Runtime& runtime, Clock::time_point now) {
             const int index = SceneIndex(c.switching.target);
             if (index >= 0) c.done[index] = true;
             ReportError(c, "world transfer request was rejected");
-            c.phase = Phase::Scan;
+            c.phase = Phase::Wait;
+            c.waitUntil = now + std::chrono::seconds(120);
             return;
         }
     }
@@ -1357,7 +1368,8 @@ void TickSwitch(Context& c, Runtime& runtime, Clock::time_point now) {
         const int index = SceneIndex(c.switching.target);
         if (index >= 0) c.done[index] = true;
         ReportError(c, "world transfer timed out");
-        c.phase = Phase::Scan;
+        c.phase = Phase::Wait;
+        c.waitUntil = now + std::chrono::seconds(120);
     }
 }
 
