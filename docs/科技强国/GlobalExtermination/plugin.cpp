@@ -752,6 +752,7 @@ struct SwitchState {
 struct StruckEntity {
     std::uint64_t uuid{};
     std::int32_t state{};
+    std::int32_t petId{};
 };
 
 struct Context {
@@ -830,58 +831,6 @@ struct Context {
 
 std::atomic<Context*> g_context{};
 
-struct DeathRead {
-    Context* c{};
-    std::int32_t id{};
-};
-
-CabbirdStatusV1 CABBIRD_CALL ClassifyDeath(void* user, const CabbirdIl2CppApiV2* api) noexcept {
-    auto& frame = *static_cast<DeathRead*>(user);
-    auto& c = *frame.c;
-    try {
-        Runtime r(*api, &c.cache);
-        auto value = frame.id;
-        Object* handle = r.Invoke(r.Method(kManager, "GetEntity", kHandle, {"System.Int32"}, true),
-            nullptr, {&value});
-        bool classified = false;
-        if (handle != nullptr) {
-            auto* handleClass = r.Api().v1.il2cpp_object_get_class(handle);
-            const Method* valid = r.TryMethod(handleClass, "IsValid", "System.Boolean");
-            if (valid != nullptr && r.Value<bool>(r.Invoke(valid, handle))) {
-                const Method* entity = r.TryMethod(handleClass, "get_entity", "@ref");
-                Object* entityObject = entity ? r.Invoke(entity, handle) : nullptr;
-                Object* data = entityObject ? r.Ref(entityObject, "data", "@ref") : nullptr;
-                if (data != nullptr) {
-                    const Method* configGetter = r.TryMethod(
-                        r.Api().v1.il2cpp_object_get_class(data), "get_config", "@ref");
-                    Object* config = configGetter ? r.Invoke(configGetter, data) : nullptr;
-                    if (config != nullptr) {
-                        const Method* petGetter = r.TryMethod(
-                            r.Api().v1.il2cpp_object_get_class(config), "get_petId", "System.Int32");
-                        if (petGetter != nullptr) {
-                            auto* boxed = r.Invoke(petGetter, config);
-                            const auto petId = boxed ? r.Value<std::int32_t>(boxed) : 0;
-                            if (std::find(kButterflyPets.begin(), kButterflyPets.end(), petId) !=
-                                kButterflyPets.end()) {
-                                c.butterflyKills.fetch_add(1, std::memory_order_relaxed);
-                                classified = true;
-                            } else if (std::find(kBatPets.begin(), kBatPets.end(), petId) !=
-                                kBatPets.end()) {
-                                c.batKills.fetch_add(1, std::memory_order_relaxed);
-                                classified = true;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if (!classified) c.otherKills.fetch_add(1, std::memory_order_relaxed);
-    } catch (...) {
-        c.otherKills.fetch_add(1, std::memory_order_relaxed);
-    }
-    return Ok();
-}
-
 // Death event hook: EntityManager.OnEntityDead(System.Int32, System.Boolean) is
 // the game's own death notification (it also feeds AddOnEntityDeadHandler), so
 // every death of an entity this spot has struck is counted exactly once.
@@ -895,17 +844,24 @@ void __fastcall DeathDetour(std::int32_t id, bool server, const Method* method) 
         Succeeded(c->hooks->begin_callback(c->hooks->user, c->deathHook.handle, &lease));
     if (leased) {
         try {
-            if (c->running.load(std::memory_order_acquire) &&
-                c->deathHookActive.load(std::memory_order_acquire) &&
-                c->struck.find(id) != c->struck.end() && c->deathCounted.insert(id).second) {
+            const auto found = c->running.load(std::memory_order_acquire) &&
+                    c->deathHookActive.load(std::memory_order_acquire)
+                ? c->struck.find(id) : c->struck.end();
+            if (found != c->struck.end() && c->deathCounted.insert(id).second) {
                 c->kills.fetch_add(1, std::memory_order_relaxed);
+                if (std::find(kButterflyPets.begin(), kButterflyPets.end(), found->second.petId) !=
+                    kButterflyPets.end()) {
+                    c->butterflyKills.fetch_add(1, std::memory_order_relaxed);
+                } else if (std::find(kBatPets.begin(), kBatPets.end(), found->second.petId) !=
+                    kBatPets.end()) {
+                    c->batKills.fetch_add(1, std::memory_order_relaxed);
+                } else {
+                    c->otherKills.fetch_add(1, std::memory_order_relaxed);
+                }
                 if (!c->passKilled) {
                     c->passStarted = Clock::now();
                     c->passKilled = true;
                 }
-                DeathRead frame{c, id};
-                if (!Succeeded(c->hooks->with_runtime(c->hooks->user, lease, ClassifyDeath, &frame)))
-                    c->otherKills.fetch_add(1, std::memory_order_relaxed);
             }
         } catch (...) {}
     }
@@ -1853,6 +1809,7 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
         std::int32_t id{};
         std::uint64_t uuid{};
         std::int32_t state{};
+        std::int32_t petId{};
     };
     std::vector<Target> targets;
     targets.reserve(infos.size());
@@ -1865,7 +1822,8 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
         const double dx = player.position[0] - info.x;
         const double dy = player.position[1] - info.y;
         const double dz = player.position[2] - info.z;
-        targets.push_back(Target{dx * dx + dy * dy + dz * dz, info.id, info.uuid, info.aliveState});
+        targets.push_back(Target{dx * dx + dy * dy + dz * dz, info.id, info.uuid, info.aliveState,
+            info.petId});
     }
     c.lastEntities = static_cast<int>(infos.size());
     c.lastTargets = static_cast<int>(targets.size());
@@ -1888,7 +1846,7 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
     ids.reserve(targets.size());
     for (const auto& target : targets) {
         ids.push_back(target.id);
-        c.struck[target.id] = StruckEntity{target.uuid, target.state};
+        c.struck[target.id] = StruckEntity{target.uuid, target.state, target.petId};
     }
     const auto result = c.aura.Strike(api, ids, static_cast<std::uint32_t>(s.maxHits));
     if (!result.error.empty()) ReportError(c, result.error);
@@ -2243,11 +2201,13 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         }
         ui->text(ui->user, StringView(Format(c, "status.kills", "Kills: {0}",
             {std::to_string(c.kills.load(std::memory_order_relaxed))})));
-        ui->text(ui->user, StringView(Format(c, "status.species",
-            "Butterfly {0} | bat {1} | other {2}",
-            {std::to_string(c.butterflyKills.load(std::memory_order_relaxed)),
-                std::to_string(c.batKills.load(std::memory_order_relaxed)),
-                std::to_string(c.otherKills.load(std::memory_order_relaxed))})));
+        if (settings.routeMode == 1) {
+            ui->text(ui->user, StringView(Format(c, "status.species",
+                "Butterfly {0} | bat {1} | other {2}",
+                {std::to_string(c.butterflyKills.load(std::memory_order_relaxed)),
+                    std::to_string(c.batKills.load(std::memory_order_relaxed)),
+                    std::to_string(c.otherKills.load(std::memory_order_relaxed))})));
+        }
         {
             const auto source = c.lastSource == 1
                 ? c.text.Text("source.runtime", "runtime list")
@@ -2508,9 +2468,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.1.7"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.1.8"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
