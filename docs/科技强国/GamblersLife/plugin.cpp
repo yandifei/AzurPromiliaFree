@@ -974,6 +974,7 @@ struct Context {
         nextNativeProbe{}, nextHudRefresh{};
     bool upsertProbed{};
     bool entryDumped{};
+    bool nearSkipLogged{};
     int hudLayout{};
     std::string lastError;
 };
@@ -1815,7 +1816,28 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             c.aura.Stop(*api);
             c.rareLocks = false;
         }
-        auto killed = c.aura.Pass(*api, options);
+        bool specialNearby = false;
+        if (settings.keepRare != 0) {
+            std::scoped_lock guard(c.markerLock);
+            for (const auto& special : c.mapSpecials) {
+                if (special.specialType > 0 && special.distance <= 300.f) {
+                    specialNearby = true;
+                    break;
+                }
+            }
+        }
+        native_aura::Result killed;
+        if (specialNearby) {
+            if (!c.nearSkipLogged) {
+                c.nearSkipLogged = true;
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    c.text.Text("log.kill_skip",
+                        "Kill pass skipped: special Kibo nearby"));
+            }
+        } else {
+            c.nearSkipLogged = false;
+            killed = c.aura.Pass(*api, options);
+        }
         std::uint64_t killedCount = killed.kills;
         c.kills.fetch_add(killed.kills, std::memory_order_relaxed);
         if (!killed.error.empty()) ReportError(c, killed.error);
@@ -2333,6 +2355,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.13.4"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.14.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
