@@ -535,6 +535,7 @@ struct EntityInfo {
     std::int32_t special{};
     bool flash{};
     std::int32_t colorful{};
+    std::int32_t aliveState{};
     double x{}, y{}, z{};
     bool variant{};
     Category category{Category::Ordinary};
@@ -596,6 +597,7 @@ private:
         out.uuid = Read<std::uint64_t>(data, "UUID", "System.UInt64");
         out.entityType = Value<std::int32_t>(data, "entityType", kEntityType);
         out.camp = Value<std::int32_t>(data, "campType", kCampType);
+        out.aliveState = Value<std::int32_t>(data, "aliveState", kAliveState);
         out.petId = PetId(data);
         if (out.petId <= 0) return false;
         out.special = OptionalInt(data, "SpecialTypeParam");
@@ -742,6 +744,13 @@ struct SwitchState {
     bool requested{};
 };
 
+// An entity this spot has already hit. Its aliveState at the moment of the
+// first hit is the baseline; any later value means the death was processed.
+struct StruckEntity {
+    std::uint64_t uuid{};
+    std::int32_t state{};
+};
+
 struct Context {
     explicit Context(const CabbirdHostApiV1* host) : text(host) {}
     Localizer text;
@@ -783,11 +792,12 @@ struct Context {
     bool visitBoss{};
     Stage visitStage{Stage::Lone};
     std::uint64_t visitKillsStart{};
-    std::map<std::int32_t, std::uint64_t> struck;
+    std::map<std::int32_t, StruckEntity> struck;
     std::set<std::int32_t> killedIds;
     std::set<std::uint64_t> killedUuids;
     int teleportFailures{};
     bool enumLogged{};
+    bool stateLogged{};
     Clock::time_point nextScan{};
     Clock::time_point settleAt{}, settleDeadline{}, nextKill{};
     TravelState travel;
@@ -1292,6 +1302,7 @@ void BeginSwitch(Context& c, int scene, Clock::time_point now) {
 void FinishScene(Context& c, const Settings& s, Clock::time_point now);
 std::string SceneName(Context& c, int scene);
 void SettleStruck(Context& c, Runtime& runtime, Clock::time_point now);
+bool EntityDead(Runtime& r, std::int32_t id);
 
 void RefreshRuntimePets(Context& c, Runtime& runtime) {
     WorldView view;
@@ -1583,6 +1594,19 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
     if (now < c.settleAt) return;
     Access access(runtime, c.bossTable);
     const auto infos = access.Monsters();
+    if (!c.stateLogged && !infos.empty()) {
+        c.stateLogged = true;
+        std::string aliveEnum = "?";
+        try { aliveEnum = std::to_string(runtime.Enum(kAliveState, "Alive")); } catch (...) {}
+        std::string sample;
+        for (const auto& info : infos) {
+            if (!sample.empty()) sample += ' ';
+            sample += std::to_string(info.petId) + "=" + std::to_string(info.aliveState);
+            if (sample.size() > 200) break;
+        }
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "aliveState Alive=" + aliveEnum + " sample " + sample);
+    }
     int targets{};
     for (const auto& info : infos) if (Wanted(access, info, s)) ++targets;
     c.lastEntities = static_cast<int>(infos.size());
@@ -1639,27 +1663,48 @@ int AliveStateOf(Runtime& r, std::int32_t id) {
     }
 }
 
-// Count the entities this spot has struck whose own aliveState is no longer
-// Alive. A gone handle is not counted: it may simply have left the loaded area.
-void SettleStruck(Context& c, Runtime& runtime, Clock::time_point now) {
-    int alive{};
+// Server-side death flag; lags the client aliveState but is authoritative once
+// it flips. Used only when the entity handle is already gone.
+bool EntityDead(Runtime& r, std::int32_t id) {
     try {
-        alive = runtime.Enum(kAliveState, "Alive");
+        const Method* method = r.TryMethod(kManager, "IsEntityDead", "System.Boolean",
+            {"System.Int32"}, true);
+        if (method == nullptr) return false;
+        auto value = id;
+        auto* boxed = r.Invoke(method, nullptr, {&value});
+        return boxed != nullptr && r.Value<bool>(boxed);
     } catch (...) {
-        return;
+        return false;
     }
+}
+
+// Count the entities this spot has struck whose own aliveState left the value
+// it had when the first hit landed. The baseline is read from the entity, so
+// no assumption is made about which enum value means "alive".
+void SettleStruck(Context& c, Runtime& runtime, Clock::time_point now) {
     for (auto it = c.struck.begin(); it != c.struck.end();) {
         const int state = AliveStateOf(runtime, it->first);
-        if (state >= 0 && state != alive) {
+        if (state < 0) {
+            // The handle is gone. Only a positive server death flag counts it;
+            // an entity that merely left the loaded area does not.
+            if (EntityDead(runtime, it->first)) {
+                c.kills.fetch_add(1, std::memory_order_relaxed);
+                if (!c.passKilled) {
+                    c.passStarted = now;
+                    c.passKilled = true;
+                }
+                if (it->second.uuid != 0) c.killedUuids.insert(it->second.uuid);
+                else c.killedIds.insert(it->first);
+            }
+            it = c.struck.erase(it);
+        } else if (state != it->second.state) {
             c.kills.fetch_add(1, std::memory_order_relaxed);
             if (!c.passKilled) {
                 c.passStarted = now;
                 c.passKilled = true;
             }
-            if (it->second != 0) c.killedUuids.insert(it->second);
+            if (it->second.uuid != 0) c.killedUuids.insert(it->second.uuid);
             else c.killedIds.insert(it->first);
-            it = c.struck.erase(it);
-        } else if (state < 0) {
             it = c.struck.erase(it);
         } else {
             ++it;
@@ -1678,6 +1723,7 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
         double distance{};
         std::int32_t id{};
         std::uint64_t uuid{};
+        std::int32_t state{};
     };
     std::vector<Target> targets;
     targets.reserve(infos.size());
@@ -1690,7 +1736,7 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
         const double dx = player.position[0] - info.x;
         const double dy = player.position[1] - info.y;
         const double dz = player.position[2] - info.z;
-        targets.push_back(Target{dx * dx + dy * dy + dz * dz, info.id, info.uuid});
+        targets.push_back(Target{dx * dx + dy * dy + dz * dz, info.id, info.uuid, info.aliveState});
     }
     c.lastEntities = static_cast<int>(infos.size());
     c.lastTargets = static_cast<int>(targets.size());
@@ -1713,7 +1759,7 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
     ids.reserve(targets.size());
     for (const auto& target : targets) {
         ids.push_back(target.id);
-        c.struck[target.id] = target.uuid;
+        c.struck[target.id] = StruckEntity{target.uuid, target.state};
     }
     const auto result = c.aura.Strike(api, ids, static_cast<std::uint32_t>(s.maxHits));
     if (!result.error.empty()) ReportError(c, result.error);
@@ -2200,9 +2246,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.1.4"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.1.5"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
