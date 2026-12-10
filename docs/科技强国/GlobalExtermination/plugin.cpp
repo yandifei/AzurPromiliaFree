@@ -826,6 +826,7 @@ struct Context {
     std::atomic<std::uint64_t> presencePackets{}, presenceRewrites{};
     std::atomic<std::uint64_t> netSendCalls{}, stateUpdatePackets{};
     Clock::time_point netLogAt{};
+    Clock::time_point netProbeUntil{};
     bool hookAttempted{};
     std::set<std::int32_t> deathCounted;
     bool aoiScaleApplied{};
@@ -4006,6 +4007,16 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING, "PROBE failed");
             }
         }
+        {
+            const auto probeNow = Clock::now();
+            if (probeNow < c.netProbeUntil && probeNow >= c.netLogAt) {
+                c.netLogAt = probeNow + std::chrono::seconds(1);
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "net probe calls=" + std::to_string(c.netSendCalls.load()) +
+                        " stateUpdates=" + std::to_string(c.stateUpdatePackets.load()) +
+                        " rewrites=" + std::to_string(c.presenceRewrites.load()));
+            }
+        }
         if (!c.running.load(std::memory_order_acquire)) return Ok();
         if (!c.auraError.empty()) {
             ReportError(c, c.auraError);
@@ -4430,6 +4441,7 @@ CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** out) noex
                 }
             } catch (...) {}
         }
+        context->netProbeUntil = Clock::now() + std::chrono::seconds(120);
         const auto ids = LoadProfileIds(host);
         if (ids) {
             try {
@@ -4515,11 +4527,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.16.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.16.2"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
-
 
 
 
