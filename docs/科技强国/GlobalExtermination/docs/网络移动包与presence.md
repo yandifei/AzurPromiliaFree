@@ -519,3 +519,50 @@ net probe calls=... stateUpdates=... rewrites=...
 ```
 
 如果 `calls` 增长，说明抓到真实发送路径。
+
+---
+
+## 14. 0.16.8：修正计数器归属 + 30 秒移动探针
+
+### 0.16.7 的 calls 是假数据
+
+`netSendCalls++` 被错误地插到了 `DeathDetour`，所以：
+
+```text
+net probe calls=84...
+```
+
+统计的是死亡事件，不是发送包。已删除。
+
+现在 `netSendCalls` 只在真正的 `NetManager.SendMessage` detour 中增加：
+
+```text
+calls        SendMessage 调用次数
+protocol     最后一次协议的 CSProtoIDType
+stateUpdates 其中 data 类是 StateUpdate 的数量
+rewrites     实际改写 pos 的次数
+```
+
+### 30 秒移动探针
+
+按钮改为：
+
+```text
+Network probe (30s)
+```
+
+点击后 30 秒窗口，期间移动角色，日志每秒：
+
+```text
+net probe calls=N stateUpdates=M rewrites=R protocol=P
+```
+
+用途：
+
+- `calls` 增长：SendMessage 路径正确；
+- `protocol` 变化：看到移动包真实协议 ID；
+- `stateUpdates` 仍为 0：说明 StateUpdate 类判断/偏移不对，需要按 protocol 再查。
+
+### 热重载
+
+已确认 Cabbird 能在游戏运行中重新加载插件 DLL，不需要重启游戏；之前要求重启两次是错误流程，后续优先热重载。
