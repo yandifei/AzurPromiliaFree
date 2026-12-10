@@ -8,7 +8,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：yandifei
-- 当前版本：0.1.5
+- 当前版本：0.1.6
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -24,6 +24,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 | 特殊排除 | 变体（`SpecialTypeParam` / `IsFlash` / `ColorfulId`）与保护物种（500220 星云伊欧、500313 绒心布里尼）在进入伤害管线前就被过滤 |
 | 自动切图 | 通过 `ProxyManager.RequestTransfer` 切到选中地图；失败 120 秒后重试 |
 | 刷新循环 | 第一只奇波被击杀的时刻 + 610 秒（可调）+ 0–10 秒随机抖动后重新扫描 |
+| 精确击杀数 | hook 游戏自己的死亡通知 `EntityManager.OnEntityDead`，只统计本插件打过的实体，一实体一次 |
 | 配置持久化 | 全部设置走 `cabbird.config` + `ConfigSaveQueue`，schema v2 |
 
 ## 界面
@@ -76,7 +77,7 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird\.build\windows-vs2026\RelWithDebIn
 
 ## 依赖的宿主服务
 
-`cabbird.core`、`ui`、`window`、`localization`、`config`、`scheduler`、`json`、`profile`、`unity.il2cpp`(v2)、`unity.player`、`unity.player-teleport`、`unity.player-motion`（可选）、`game-lifecycle`。
+`cabbird.core`、`ui`、`window`、`localization`、`config`、`scheduler`、`json`、`profile`、`unity.il2cpp`(v2)、`unity.player`、`unity.player-teleport`、`unity.player-motion`（可选）、`cabbird.unity.method-hook`、`game-lifecycle`。
 
 ## 首领分类
 
@@ -109,6 +110,8 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird\.build\windows-vs2026\RelWithDebIn
 | 0.1.3 | 击杀计数按 entityId + UUID 去重，修复死亡实体留在 `GetAllMonsters` 里被每轮重复计数导致数字飙升；蝴蝶/蝙蝠路线隐藏全部击杀开关，固定只灭杀普通奇波 |
 | 0.1.4 | 击杀判定改为只认 `MonsterData.aliveState != Alive`，移除「从怪物列表消失即击杀」的误判；每次 Strike 后立即结算，并按点打印 `spot kills +N` 方便核对 |
 | 0.1.5 | 击杀判定改为 `aliveState` 相对首次命中基线的跃迁，不再依赖 Alive 枚举值；句柄消失时才用 `IsEntityDead` 兜底，并打印 `aliveState` 样本 |
+| 0.1.6 | IL2CPP 探针定位到游戏死亡通知 `EntityManager.OnEntityDead`，改用 method-hook 事件计数（一实体一次，不再轮询状态）；hook 不可用时自动退回 0.1.5 方案 |
+
 
 
 

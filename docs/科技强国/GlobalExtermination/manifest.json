@@ -5,7 +5,7 @@
   "description": "Sweeps every Kibo spawn on the two wilderness maps, teleports to each cluster, clears every loaded ordinary Kibo through the game's damage pipeline and never kills special Kibo. Small bosses, daily bosses and weekly bosses are switches and off by default.",
   "author": "yandifei",
   "license": "AGPL-3.0-only",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "entry": "plugin.dll",
   "api": {
     "major": 1,
@@ -32,6 +32,7 @@
     { "id": "cabbird.unity.player", "minVersion": 1 },
     { "id": "cabbird.unity.player-teleport", "minVersion": 1 },
     { "id": "cabbird.unity.player-motion", "minVersion": 1, "optional": true },
+    { "id": "cabbird.unity.method-hook", "minVersion": 1 },
     { "id": "cabbird.game-lifecycle", "minVersion": 1 }
   ],
   "capabilities": [
@@ -43,9 +44,13 @@
     "unity-il2cpp",
     "unity-player-snapshot",
     "unity-player-teleport",
-    "unity-player-motion"
+    "unity-player-motion",
+    "interop-hook"
   ]
 }
+
+
+
 
 
 
