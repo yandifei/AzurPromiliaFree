@@ -53,6 +53,7 @@
     "log.scene_done": "地图 {0} 已清空 累计击杀 {1}",
     "log.pass_done": "已选地图全部清空 等待刷新",
     "log.no_points": "全图点位数据不可用",
-    "log.save": "全图灭绝计划设置保存失败"
+    "log.save": "全图灭绝计划设置保存失败",
+    "status.species": "蝴蝶 {0} 蝙蝠 {1} 其他 {2}"
   }
 }

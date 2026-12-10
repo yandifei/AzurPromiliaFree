@@ -66,6 +66,8 @@ using Class = CabbirdIl2CppClassV1;
 constexpr std::array<int, 2> kScenes{100, 101};
 // Butterfly line (小浮蝶/浮蝶/幻蝶) and bat line (小夜蝠/夜蝠/影蝠). The quick
 // route visits only these spawn points and only kills these species.
+constexpr std::array<std::int32_t, 3> kButterflyPets{500043, 500044, 500045};
+constexpr std::array<std::int32_t, 3> kBatPets{500573, 500574, 500575};
 constexpr std::array<std::int32_t, 6> kRouteSpecies{500043, 500044, 500045, 500573, 500574, 500575};
 
 constexpr auto kManager = "Lens.Gameplay.Modules.BigWorld.EntityManager";
@@ -815,6 +817,9 @@ struct Context {
     int lastEntities{};
     int lastTargets{};
     std::atomic<std::uint64_t> kills{};
+    std::atomic<std::uint64_t> butterflyKills{};
+    std::atomic<std::uint64_t> batKills{};
+    std::atomic<std::uint64_t> otherKills{};
     std::string current;
 
     std::string auraError;
@@ -824,6 +829,58 @@ struct Context {
 };
 
 std::atomic<Context*> g_context{};
+
+struct DeathRead {
+    Context* c{};
+    std::int32_t id{};
+};
+
+CabbirdStatusV1 CABBIRD_CALL ClassifyDeath(void* user, const CabbirdIl2CppApiV2* api) noexcept {
+    auto& frame = *static_cast<DeathRead*>(user);
+    auto& c = *frame.c;
+    try {
+        Runtime r(*api, &c.cache);
+        auto value = frame.id;
+        Object* handle = r.Invoke(r.Method(kManager, "GetEntity", kHandle, {"System.Int32"}, true),
+            nullptr, {&value});
+        bool classified = false;
+        if (handle != nullptr) {
+            auto* handleClass = r.Api().v1.il2cpp_object_get_class(handle);
+            const Method* valid = r.TryMethod(handleClass, "IsValid", "System.Boolean");
+            if (valid != nullptr && r.Value<bool>(r.Invoke(valid, handle))) {
+                const Method* entity = r.TryMethod(handleClass, "get_entity", "@ref");
+                Object* entityObject = entity ? r.Invoke(entity, handle) : nullptr;
+                Object* data = entityObject ? r.Ref(entityObject, "data", "@ref") : nullptr;
+                if (data != nullptr) {
+                    const Method* configGetter = r.TryMethod(
+                        r.Api().v1.il2cpp_object_get_class(data), "get_config", "@ref");
+                    Object* config = configGetter ? r.Invoke(configGetter, data) : nullptr;
+                    if (config != nullptr) {
+                        const Method* petGetter = r.TryMethod(
+                            r.Api().v1.il2cpp_object_get_class(config), "get_petId", "System.Int32");
+                        if (petGetter != nullptr) {
+                            auto* boxed = r.Invoke(petGetter, config);
+                            const auto petId = boxed ? r.Value<std::int32_t>(boxed) : 0;
+                            if (std::find(kButterflyPets.begin(), kButterflyPets.end(), petId) !=
+                                kButterflyPets.end()) {
+                                c.butterflyKills.fetch_add(1, std::memory_order_relaxed);
+                                classified = true;
+                            } else if (std::find(kBatPets.begin(), kBatPets.end(), petId) !=
+                                kBatPets.end()) {
+                                c.batKills.fetch_add(1, std::memory_order_relaxed);
+                                classified = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (!classified) c.otherKills.fetch_add(1, std::memory_order_relaxed);
+    } catch (...) {
+        c.otherKills.fetch_add(1, std::memory_order_relaxed);
+    }
+    return Ok();
+}
 
 // Death event hook: EntityManager.OnEntityDead(System.Int32, System.Boolean) is
 // the game's own death notification (it also feeds AddOnEntityDeadHandler), so
@@ -846,6 +903,9 @@ void __fastcall DeathDetour(std::int32_t id, bool server, const Method* method) 
                     c->passStarted = Clock::now();
                     c->passKilled = true;
                 }
+                DeathRead frame{c, id};
+                if (!Succeeded(c->hooks->with_runtime(c->hooks->user, lease, ClassifyDeath, &frame)))
+                    c->otherKills.fetch_add(1, std::memory_order_relaxed);
             }
         } catch (...) {}
     }
@@ -1429,7 +1489,10 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
     const auto visitKills = c.kills.load(std::memory_order_relaxed) - c.visitKillsStart;
     if (visitKills > 0) {
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-            "spot kills +" + std::to_string(visitKills) + " total=" +
+            "spot kills +" + std::to_string(visitKills) + " butterfly=" +
+                std::to_string(c.butterflyKills.load(std::memory_order_relaxed)) + " bat=" +
+                std::to_string(c.batKills.load(std::memory_order_relaxed)) + " other=" +
+                std::to_string(c.otherKills.load(std::memory_order_relaxed)) + " total=" +
                 std::to_string(c.kills.load(std::memory_order_relaxed)));
     }
     c.struck.clear();
@@ -2180,6 +2243,11 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         }
         ui->text(ui->user, StringView(Format(c, "status.kills", "Kills: {0}",
             {std::to_string(c.kills.load(std::memory_order_relaxed))})));
+        ui->text(ui->user, StringView(Format(c, "status.species",
+            "Butterfly {0} | bat {1} | other {2}",
+            {std::to_string(c.butterflyKills.load(std::memory_order_relaxed)),
+                std::to_string(c.batKills.load(std::memory_order_relaxed)),
+                std::to_string(c.otherKills.load(std::memory_order_relaxed))})));
         {
             const auto source = c.lastSource == 1
                 ? c.text.Text("source.runtime", "runtime list")
@@ -2440,9 +2508,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.1.6"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.1.7"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
