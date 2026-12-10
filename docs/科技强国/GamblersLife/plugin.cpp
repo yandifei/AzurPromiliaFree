@@ -597,6 +597,10 @@ void ProbeSignatures(Runtime& runtime, std::vector<std::string>& lines) {
         {"Lens.Gameplay.Modules.Azur.WorldHud.SpecialMonsterHudManager", "AddMainScreenTipsTarget"},
         {"Lens.Gameplay.Modules.Azur.WorldHud.SpecialMonsterHudManager", "RemoveMainScreenTipsTarget"},
         {"Lens.Gameplay.Modules.Azur.WorldHud.SpecialMonsterHudManager", "TryGetMainScreenTipsTarget"},
+        {"Lens.Gameplay.Modules.Azur.WorldHud.SpecialMonsterHudManager", "SetHeadHudVisible"},
+        {"Lens.Gameplay.Modules.Azur.WorldHud.SpecialMonsterHudManager", "TryGetMainScreenHudVisible"},
+        {"Lens.Gameplay.Modules.Azur.WorldHud.SpecialMonsterHudManager", "ChangeMainScreenTipsState"},
+        {"Lens.Gameplay.Modules.Azur.WorldHud.SpecialMonsterHudManager", "SetMainScreenTipsBattleActive"},
         {"Lens.Gameplay.UI.MapStore", "SetSpecialMonsterPos"},
         {"Lens.Gameplay.UI.MapStore", "SyncMarkInfosSpecial"},
         {"Lens.Gameplay.UI.MapStore", "UpsertSpecialMonsterFromMail"},
@@ -1527,15 +1531,37 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                         }
                     }
                     if (targetVisible || targetState >= 0) {
+                        bool headVisible = false;
+                        bool hudVisible = false;
+                        if (auto* hud = HudManager(runtime)) {
+                            auto* hudClass = runtime.Api().v1.il2cpp_object_get_class(hud);
+                            std::int32_t targetId = objectId;
+                            if (const auto* setHead = runtime.TryMethod(hudClass,
+                                    "SetHeadHudVisible", "System.Void",
+                                    {"System.Int32", "System.Boolean"})) {
+                                bool wanted = true;
+                                try { runtime.Invoke(setHead, hud, {&targetId, &wanted}); headVisible = true; }
+                                catch (...) {}
+                            }
+                            if (const auto* getHud = runtime.TryMethod(hudClass,
+                                    "TryGetMainScreenHudVisible", "System.Boolean",
+                                    {"System.Int32", "System.Boolean&"})) {
+                                bool visibleValue = false;
+                                try { hudVisible = runtime.Value<bool>(runtime.Invoke(getHud, hud,
+                                    {&targetId, &visibleValue})) && visibleValue; }
+                                catch (...) {}
+                            }
+                        }
                         const std::string stateText = std::to_string(targetState);
                         const std::string visibleText = targetVisible ? "1" : "0";
                         const std::string posText = std::to_string(static_cast<int>(targetPosition.x)) +
                             "," + std::to_string(static_cast<int>(targetPosition.y)) + "," +
                             std::to_string(static_cast<int>(targetPosition.z));
-                        const std::string_view args[]{visibleText, stateText, posText};
+                        const std::string_view args[]{visibleText, stateText, posText,
+                            headVisible ? "1" : "0", hudVisible ? "1" : "0"};
                         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                             c.text.Format("log.hud_target",
-                                "HUD target visible={0} state={1} pos={2}", args));
+                                "HUD target visible={0} state={1} pos={2} head={3} hud={4}", args));
                     }
                     int eventState = 0;
                     if (called && variant == 3) {
@@ -2247,6 +2273,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPlug
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.gamblers-life"), StringView("Gambler's Life"),
-        StringView("AzurPromiliaFree"), StringView("2.13.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("AzurPromiliaFree"), StringView("2.13.2"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
