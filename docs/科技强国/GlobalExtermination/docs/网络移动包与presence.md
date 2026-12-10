@@ -452,3 +452,35 @@ net probe calls=0 stateUpdates=0 rewrites=0
 dump `Azur.Gameplay.Core.Net.NetManager` 的全部方法，确认真正被调用的发送函数，再改 hook 目标。
 
 `cabbird.unity.dump` 只能导类型/方法/字段，不能抓包；必须选对方法后 hook 才能计数。
+
+---
+
+## 12. 0.16.5 为什么没有 probe_NetManager.txt
+
+0.16.5 加载后日志仍是：
+
+```text
+dump EnemyUnit start
+dump WorldAOIMgr start
+```
+
+说明 dump 过滤器没有被替换成功，仍然导出了旧的 presence 类，没有导出 NetManager。
+
+0.16.6 已修正：
+
+```cpp
+kDumpFilters = {"NetManager"}
+```
+
+重启后应生成：
+
+```text
+C:\probe_NetManager.txt
+```
+
+### 当前确定事实
+
+- `network probe requested: death=1 presence=1`：hook 安装函数返回成功；
+- `net probe calls=0`：detour 一次都没执行；
+- 只能说明 `SendMsg` 不是实际发送路径，不能说明游戏不发包；
+- 需要 NetManager 方法列表来选正确 hook 目标。
