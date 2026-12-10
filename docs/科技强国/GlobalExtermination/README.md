@@ -8,7 +8,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：yandifei
-- 当前版本：0.1.2
+- 当前版本：0.1.3
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -33,9 +33,8 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 设置区：
 
 - 路线：全图路线 / 蝴蝶 蝙蝠路线（矩形选项卡，宿主 `button_selected`）
-- 两种路线都显示：普通奇波开关
-- 全图路线额外显示：小boss / boss / 每周boss 开关、清扫地图、补漏开关、聚簇半径、boss 触发等待
-- 蝴蝶/蝙蝠路线不显示小boss/boss/每周boss 开关、聚簇半径与 boss 触发等待，到点后只灭杀周围已加载的普通奇波
+- 全图路线显示：普通奇波 / 小boss / boss / 每周boss 开关、清扫地图、补漏开关、聚簇半径、boss 触发等待
+- 蝴蝶/蝙蝠路线不显示任何击杀开关、聚簇半径与 boss 触发等待；该路线固定只灭杀普通奇波，不含 boss
 - 参数：灭杀轮间隔 0.2–2 秒（默认 0.35）、单目标段数（默认 32）、刷新等待 60–900 秒（默认 610）、重扫间隔 5–120 秒（默认 10）；全图路线另有聚簇半径 40–200 米（默认 120）与 boss 触发等待 5–60 秒（默认 30）
 
 ## 数据来源
@@ -107,5 +106,7 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird\.build\windows-vs2026\RelWithDebIn
 | 0.1.0 | 地图多选（默认新芽山谷）、蝴蝶/蝙蝠路线、每图独立三级清扫的阶段显示、boss 触发等待与连击、修复 MapStore 管理器取错、修复传送落点判定过严、补诊断日志 |
 | 0.1.1 | 蝴蝶/蝙蝠路线改为到点全灭并按主区域过滤到雾叶密林、路线选择改成矩形选项卡、路线模式隐藏聚簇半径与 boss 等待 |
 | 0.1.2 | 击杀数改由 `EntityManager.IsEntityDead` + 实体消失确认（参考探索工具），修复「实际击杀了但 UI 显示 0」；蝴蝶/蝙蝠路线只用固定刷新点、隐藏小boss/boss/每周boss 开关 |
+| 0.1.3 | 击杀计数按 entityId + UUID 去重，修复死亡实体留在 `GetAllMonsters` 里被每轮重复计数导致数字飙升；蝴蝶/蝙蝠路线隐藏全部击杀开关，固定只灭杀普通奇波 |
+
 
 

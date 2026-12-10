@@ -784,6 +784,8 @@ struct Context {
     Stage visitStage{Stage::Lone};
     std::uint64_t visitKillsStart{};
     std::map<std::int32_t, std::uint64_t> struck;
+    std::set<std::int32_t> killedIds;
+    std::set<std::uint64_t> killedUuids;
     int teleportFailures{};
     bool enumLogged{};
     Clock::time_point nextScan{};
@@ -944,9 +946,9 @@ bool Wanted(Access& access, const EntityInfo& info, const Settings& s) {
     (void)access;
     if (info.petId <= 0 || info.category == Category::Protected) return false;
     if (info.variant) return false;
-    // GetMonsters already only publishes monsters; the pet id plus the boss
-    // switches decide. The quick route changes the stops, not the kill rule:
-    // everything loaded around a stop is cleared, exactly like the full route.
+    // The quick route only passes butterfly/bat spawns, so nothing but ordinary
+    // Kibo can be there; it always kills them and exposes no boss switches.
+    if (s.routeMode == 1) return info.category == Category::Ordinary;
     return Enabled(s, info.category);
 }
 
@@ -1360,6 +1362,8 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
         }
     }
     c.struck.clear();
+    c.killedIds.clear();
+    c.killedUuids.clear();
     if (c.cursor < c.route.size()) {
         c.sweepPositions.push_back({c.route[c.cursor].x, c.route[c.cursor].y, c.route[c.cursor].z});
         c.groupsDone += c.route[c.cursor].groups;
@@ -1529,6 +1533,8 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
             c.visitStage = visit.stage;
             c.visitKillsStart = c.kills.load(std::memory_order_relaxed);
             c.struck.clear();
+            c.killedIds.clear();
+            c.killedUuids.clear();
         } else {
             c.visitBoss = false;
         }
@@ -1640,19 +1646,30 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
                 c.passStarted = now;
                 c.passKilled = true;
             }
+            if (it->second != 0) c.killedUuids.insert(it->second);
+            else c.killedIds.insert(it->first);
             it = c.struck.erase(it);
         } else {
             ++it;
         }
     }
-    std::vector<std::pair<double, std::int32_t>> targets;
+    struct Target {
+        double distance{};
+        std::int32_t id{};
+        std::uint64_t uuid{};
+    };
+    std::vector<Target> targets;
     targets.reserve(infos.size());
     for (const auto& info : infos) {
         if (!Wanted(access, info, s)) continue;
+        // A dead entity can stay in the monster list for a few frames; never
+        // strike or count the same identity twice.
+        if (c.killedIds.count(info.id) != 0) continue;
+        if (info.uuid != 0 && c.killedUuids.count(info.uuid) != 0) continue;
         const double dx = player.position[0] - info.x;
         const double dy = player.position[1] - info.y;
         const double dz = player.position[2] - info.z;
-        targets.emplace_back(dx * dx + dy * dy + dz * dz, info.id);
+        targets.push_back(Target{dx * dx + dy * dy + dz * dz, info.id, info.uuid});
     }
     c.lastEntities = static_cast<int>(infos.size());
     c.lastTargets = static_cast<int>(targets.size());
@@ -1667,14 +1684,15 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
         }
         return;
     }
-    std::sort(targets.begin(), targets.end());
+    std::sort(targets.begin(), targets.end(),
+        [](const Target& a, const Target& b) { return a.distance < b.distance; });
     constexpr std::size_t kChunk = 16;
     if (targets.size() > kChunk) targets.resize(kChunk);
     std::vector<std::int32_t> ids;
     ids.reserve(targets.size());
     for (const auto& target : targets) {
-        ids.push_back(target.second);
-        c.struck[target.second] = 0;
+        ids.push_back(target.id);
+        c.struck[target.id] = target.uuid;
     }
     const auto result = c.aura.Strike(api, ids, static_cast<std::uint32_t>(s.maxHits));
     if (result.kills > 0 && !c.passKilled) {
@@ -1964,9 +1982,9 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 StringView(c.text.Text("settings.map101", "Ferris City-State")), &settings.map101);
         }
         ui->separator(ui->user);
-        ui->checkbox(ui->user,
-            StringView(c.text.Text("settings.ordinary", "Kill ordinary Kibo")), &settings.ordinary);
         if (settings.routeMode == 0) {
+            ui->checkbox(ui->user,
+                StringView(c.text.Text("settings.ordinary", "Kill ordinary Kibo")), &settings.ordinary);
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.elite", "Kill small bosses")), &settings.elite);
             ui->checkbox(ui->user,
@@ -2164,9 +2182,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.1.2"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.1.3"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
