@@ -1195,6 +1195,10 @@ void StartScene(Context& c, Runtime& runtime, const Settings& s,
     }
     c.current = "scene " + std::to_string(scene) + " routes " + std::to_string(c.route.size()) +
         " groups " + std::to_string(groupCount);
+    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+        "route scene " + std::to_string(scene) + " source=" +
+            (c.lastSource == 1 ? "runtime" : "static") + " groups=" + std::to_string(groupCount) +
+            " visits=" + std::to_string(c.route.size()));
     if (!StartCurrent(c, player, now)) RouteExhausted(c, runtime, s, player, now);
 }
 
@@ -1239,6 +1243,13 @@ void TickScan(Context& c, Runtime& runtime, const Settings& s,
             if ((pet.mapId == 0 || pet.mapId == scene) && pet.hasPosition) ++c.runtimeScenePets;
     }
     if (c.runtimeScenePets == 0) c.lastSource = 0;
+    {
+        std::string line = "scan scene " + std::to_string(scene) + " runtime=" +
+            (c.runtimeOk ? "ok" : "fail") + " pets=" + std::to_string(c.runtimePets.size()) +
+            " usable=" + std::to_string(c.runtimeScenePets);
+        if (!c.runtimeDetail.empty()) line += " detail=" + c.runtimeDetail;
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, line);
+    }
     StartScene(c, runtime, s, player, now, scene);
 }
 
