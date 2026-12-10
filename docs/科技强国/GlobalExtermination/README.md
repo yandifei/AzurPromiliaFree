@@ -8,7 +8,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：yandifei
-- 当前版本：0.1.8
+- 当前版本：0.1.9
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -113,6 +113,8 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird\.build\windows-vs2026\RelWithDebIn
 | 0.1.6 | IL2CPP 探针定位到游戏死亡通知 `EntityManager.OnEntityDead`，改用 method-hook 事件计数（一实体一次，不再轮询状态）；hook 不可用时自动退回 0.1.5 方案 |
 | 0.1.7 | 死亡事件按 `petId` 拆分为蝴蝶/蝙蝠/其它三个计数，界面与按点日志可直接和肉眼统计对账 |
 | 0.1.8 | 物种分类改用命中前记录在 `struck` 里的 `petId`，修复死亡回调里读不到实体导致全部落到「其它」；物种行只在蝴蝶/蝙蝠路线显示 |
+| 0.1.9 | 蝴蝶/蝙蝠/其它计数移到「蝴蝶/蝙蝠路线」选项卡内容里；实测总账 59 = 蝴蝶 26 + 蝙蝠 11 + 其它 22，蝙蝠与肉眼完全一致 |
+
 
 
 

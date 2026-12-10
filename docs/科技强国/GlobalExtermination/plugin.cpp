@@ -2201,13 +2201,6 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         }
         ui->text(ui->user, StringView(Format(c, "status.kills", "Kills: {0}",
             {std::to_string(c.kills.load(std::memory_order_relaxed))})));
-        if (settings.routeMode == 1) {
-            ui->text(ui->user, StringView(Format(c, "status.species",
-                "Butterfly {0} | bat {1} | other {2}",
-                {std::to_string(c.butterflyKills.load(std::memory_order_relaxed)),
-                    std::to_string(c.batKills.load(std::memory_order_relaxed)),
-                    std::to_string(c.otherKills.load(std::memory_order_relaxed))})));
-        }
         {
             const auto source = c.lastSource == 1
                 ? c.text.Text("source.runtime", "runtime list")
@@ -2250,6 +2243,13 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             if (selectTab(fullLabel, settings.routeMode == 0)) settings.routeMode = 0;
             ui->same_line(ui->user, 0, -1);
             if (selectTab(quickLabel, settings.routeMode == 1)) settings.routeMode = 1;
+        }
+        if (settings.routeMode == 1) {
+            ui->text(ui->user, StringView(Format(c, "status.species",
+                "Butterfly {0} | bat {1} | other {2}",
+                {std::to_string(c.butterflyKills.load(std::memory_order_relaxed)),
+                    std::to_string(c.batKills.load(std::memory_order_relaxed)),
+                    std::to_string(c.otherKills.load(std::memory_order_relaxed))})));
         }
         if (settings.routeMode == 0) {
             ui->text(ui->user, StringView(c.text.Text("settings.maps", "Maps")));
@@ -2468,9 +2468,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.1.8"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.1.9"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
