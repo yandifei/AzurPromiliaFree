@@ -210,3 +210,28 @@ target.execute(damage)                             # 走游戏自己的扣血、
 2. 再单独开「AOI 中心扫描」，观察玩家是否掉地形、击杀数是否增长（远端伤害是否生效）；
 3. 最后开「按地图快照创建实体」，只看日志的 before/after，不要求真的杀怪；
 4. 三项日志都拿到后，再决定产品化路线（AOI 中心扫描 or 快照创建 or 只保留倍率）。
+
+## 10. 0.3.0 实测与 0.3.4 修正
+
+### 10.1 0.3.0 结果
+
+- `AOIRangeScale 1 -> 2.01` 生效，但场景 100 传送点仍 49 个（说明创建半径没有明显放大，或被服务器/AOI 质量钳制）；
+- AOI 中心扫描：移动后只加载到保护物种 500220，普通奇波没有出现；`UpdateAOI` 只移动流式中心，不会自动把远处敌人实例化；
+- 快照：`FixedEnemies 478`、`RandomEnemies 68`，样本都有坐标和服务器数据；
+- 直接 `CreateEnemeyEntity(worldMapId)` 不创建实体（`monsters 9 -> 9`），参数不是 worldMapId。
+
+### 10.2 0.3.4 正确创建链（字段来自 dump）
+
+```text
+AOIBaseInfo{ pos, logicType=Enemy, createSource=WorldMap, aoiRange=50, ignoreHeight=true, ignoreView=true }
+AOIWorldMapCreateData{ worldMapId=objectId, isFromServerSync=true }
+  -> CreateBriefItem(info, createData) -> itemId
+  -> CreateEnemeyEntity(itemId)
+```
+
+字段偏移全部来自 `probe_AOIBaseInfo.txt` / `probe_AOIWorldMapCreateData.txt`，不再猜测参数类型。
+
+### 10.3 待验证
+
+- brief item 创建后实体是否真的出现；出现后能否被 `Strike` 打死、服务器是否回滚；
+- AOI 中心扫描需要配合 `ForceCompleteLoadingAOI()`（已加）；若仍无效，再试 `CalcImmediately(int)` / `SetNeedRefreshPos`。
