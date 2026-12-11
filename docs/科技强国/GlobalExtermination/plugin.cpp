@@ -4731,9 +4731,11 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.17.9"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.18.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
+
 
 
 
