@@ -635,6 +635,13 @@ private:
             std::any_of(rare_.begin(), rare_.end(),
                 [&](std::int32_t value) { return value == out.special; });
         out.monsterType = OptionalInt(data, "monsterType");
+        if (out.monsterType == 0) {
+            if (const Method* getType = r_.TryMethod(ClassOf(data), "get_monsterType",
+                    "Lens.Gameplay.Modules.BigWorld.EMonsterType")) {
+                if (auto* boxed = r_.Invoke(getType, data))
+                    out.monsterType = r_.Value<std::int32_t>(boxed);
+            }
+        }
         out.category = table_.Of(out.petId);
         if (out.category == Category::Ordinary && !table_.Known(out.petId)) {
             // A species the packaged tables do not name yet: only a name match
@@ -2306,7 +2313,7 @@ void StartScene(Context& c, Runtime& runtime, const Settings& s,
         groupCount = static_cast<int>(c.route.size());
         c.lastSource = 0;
     } else {
-        if (s.aoiScan != 0) {
+        if (s.aoiScan != 0 && s.ordinary != 0) {
             WorldView view;
             std::string detail;
             if (OpenWorld(runtime, view, detail)) {
@@ -3748,9 +3755,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.9.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.9.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
