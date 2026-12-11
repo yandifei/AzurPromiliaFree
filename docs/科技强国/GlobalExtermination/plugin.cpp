@@ -785,7 +785,7 @@ struct Context {
     const CabbirdUnityDumpServiceV1* dump{};
     std::filesystem::path directory;
     std::filesystem::path probeDirectory;
-    int dumpIndex{-1};
+    int dumpIndex{};
     bool dumpPending{};
     CabbirdGenerationHandleV1 window{}, cleanup{}, hold{};
     CabbirdUnityMethodHookInfoV1 deathHook{sizeof(CabbirdUnityMethodHookInfoV1)};
@@ -816,6 +816,7 @@ struct Context {
     Clock::time_point planAItemAt{};
     Clock::time_point hookRetryAt{};
     bool forcedProbeDone{};
+    bool tableProbed{};
     float aoiOriginalScale{1.f};
 
     std::mutex lock;
@@ -1318,6 +1319,43 @@ void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene, Cl
             spawnerId = r.Read<std::int32_t>(cfg, field);
         if (auto* field = r.TryField(cfgClass, "pos", "UnityEngine.Vector3"))
             point = r.Read<Vector3>(cfg, field);
+        // The real row lives in TDWorldmapTable; its get_expandId() is the enemy config.
+        try {
+            auto* tableClass = r.Class("Azur.Gameplay.Table.TDWorldmapTable");
+            const Method* getData = tableClass ? r.TryMethod(tableClass, "GetData",
+                "Azur.Gameplay.Table.TDWorldmap",
+                {"System.Int32", "System.Int32"}, true) : nullptr;
+            if (getData == nullptr && tableClass)
+                getData = r.TryMethod(tableClass, "GetData", "@ref",
+                    {"System.Int32", "System.Int32"}, true);
+            if (getData != nullptr) {
+                for (int order = 0; order < 2 && expandId <= 0; ++order) {
+                    int first = order == 0 ? scene : id;
+                    int second = order == 0 ? id : scene;
+                    Object* row = r.Invoke(getData, nullptr, {&first, &second});
+                    if (row == nullptr) continue;
+                    auto* rowClass = r.Api().v1.il2cpp_object_get_class(row);
+                    int rowExpand = 0;
+                    int rowSpawner = 0;
+                    if (const Method* getter = r.TryMethod(rowClass, "get_expandId",
+                            "System.Int32", {})) {
+                        auto* boxed = r.Invoke(getter, row, {});
+                        rowExpand = boxed ? r.Value<std::int32_t>(boxed) : 0;
+                    }
+                    if (const Method* getter = r.TryMethod(rowClass, "get_spawnerId",
+                            "System.Int32", {})) {
+                        auto* boxed = r.Invoke(getter, row, {});
+                        rowSpawner = boxed ? r.Value<std::int32_t>(boxed) : 0;
+                    }
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        "planA table order=" + std::to_string(order) + " expand=" +
+                            std::to_string(rowExpand) + " spawner=" +
+                            std::to_string(rowSpawner));
+                    if (rowExpand > 0) expandId = rowExpand;
+                    if (rowSpawner > 0) spawnerId = rowSpawner;
+                }
+            }
+        } catch (...) {}
         if (expandId <= 0) {
             if (const Method* remote = r.TryMethod(mapClass, "GetRemoteDynamicData", "@ref",
                     {"System.Int32", "System.Int32"})) {
@@ -2827,7 +2865,7 @@ void ProbeApi(Context& c, Runtime& r) {
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "PROBE end lines=" + std::to_string(lines));
 }
 
-constexpr const char* kDumpFilters[] = {"ServerPresenceData"};
+constexpr const char* kDumpFilters[] = {"TDWorldmap"};
 
 void TickFieldDumps(Context& c) {
     if (c.dump == nullptr || c.dump->run == nullptr || c.dump->state == nullptr ||
@@ -2855,7 +2893,7 @@ void TickFieldDumps(Context& c) {
     std::filesystem::path path = c.probeDirectory / ("probe_" + name + ".txt");
     std::wstring output = path.wstring();
     CabbirdDumpRequestV1 request{sizeof(request)};
-    request.flags = CABBIRD_DUMP_V1_FIELDS;
+    request.flags = CABBIRD_DUMP_V1_FIELDS | CABBIRD_DUMP_V1_METHODS;
     request.image_filter = nullptr;
     request.image_filter_size = 0;
     request.class_filter = name.c_str();
@@ -2925,6 +2963,59 @@ void TickPlanAItem(Context& c, Runtime& r, const Settings& s, Clock::time_point 
         c.current = "planA test done";
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA test finished, loop stopped");
     }
+}
+
+void ProbeWorldTable(Context& c, Runtime& r) {
+    if (c.tableProbed) return;
+    c.tableProbed = true;
+    try {
+        auto* tableClass = r.Class("Azur.Gameplay.Table.TDWorldmapTable");
+        if (tableClass == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "table probe: class missing");
+            return;
+        }
+        const Method* getData = r.TryMethod(tableClass, "GetData",
+            "Azur.Gameplay.Table.TDWorldmap", {"System.Int32", "System.Int32"}, true);
+        if (getData == nullptr)
+            getData = r.TryMethod(tableClass, "GetData", "@ref",
+                {"System.Int32", "System.Int32"}, true);
+        if (getData == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "table probe: GetData missing");
+            return;
+        }
+        for (int order = 0; order < 2; ++order) {
+            int first = order == 0 ? 100 : 200507;
+            int second = order == 0 ? 200507 : 100;
+            Object* row = r.Invoke(getData, nullptr, {&first, &second});
+            if (row == nullptr) {
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "table probe order=" + std::to_string(order) + " row=null");
+                continue;
+            }
+            auto* rowClass = r.Api().v1.il2cpp_object_get_class(row);
+            int expand = 0;
+            int spawner = 0;
+            int id = 0;
+            if (const Method* getter = r.TryMethod(rowClass, "get_expandId", "System.Int32", {})) {
+                auto* boxed = r.Invoke(getter, row, {});
+                expand = boxed ? r.Value<std::int32_t>(boxed) : 0;
+            }
+            if (const Method* getter = r.TryMethod(rowClass, "get_spawnerId", "System.Int32", {})) {
+                auto* boxed = r.Invoke(getter, row, {});
+                spawner = boxed ? r.Value<std::int32_t>(boxed) : 0;
+            }
+            if (const Method* getter = r.TryMethod(rowClass, "get_id", "System.Int32", {})) {
+                auto* boxed = r.Invoke(getter, row, {});
+                id = boxed ? r.Value<std::int32_t>(boxed) : 0;
+            }
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "table probe order=" + std::to_string(order) + " id=" + std::to_string(id) +
+                    " expand=" + std::to_string(expand) + " spawner=" + std::to_string(spawner));
+        }
+    } catch (const std::exception& error) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            std::string("table probe exception: ") + error.what());
+    } catch (...) {}
 }
 
 CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noexcept {
@@ -3439,9 +3530,16 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.5.7"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.6.2"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
+
+
+
+
+
+
 
 
 
