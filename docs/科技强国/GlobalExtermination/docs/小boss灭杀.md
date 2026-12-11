@@ -1,0 +1,129 @@
+# 小boss 灭杀与挑战次数研究
+
+> 作者：yandifei
+> 日期：2026-12-12
+> 目标：搞清「本日剩余挑战次数 5/5」为什么击杀后不变，以及小boss 到底该怎么打。
+
+---
+
+## 1. 先回答：开放世界击杀是什么意思
+
+游戏里同一个名字的小boss 有两层：
+
+```text
+开放世界实体：地图上能看见、能被打的普通实体
+首领挑战：从入口进入的挑战副本/战斗，有每日 5 次次数
+```
+
+当前插件做的是第一层：
+
+```text
+传送到 b 刷新点 / 移动 AOI 到 b 刷新点
+  -> 加载开放世界实体
+  -> 按 Elite 过滤
+  -> Strike
+```
+
+它打的是开放世界里的同名/附近实体，**没有进入首领挑战**。所以：
+
+- 客户端可能确实击杀了某个怪；
+- 但服务器没有收到“开始挑战/完成挑战”；
+- 挑战次数 `BossRefreshInfo.refreshCount` 不会扣；
+- 地图仍然显示 5/5。
+
+这就是“开放世界击杀不消耗挑战次数”的意思。
+
+---
+
+## 2. 0.9.4 实测证据
+
+```text
+19:29:43 fixed boss route scene 100 visits=10
+19:29:46 spot kills +2
+19:29:57 spot kills +11
+19:30:33 地图 新芽山谷 已清空 累计击杀 13
+```
+
+`nearby` 里是：
+
+```text
+500133/t14/c0
+500134/t14/c0
+500023/t14/c0
+500047/t14/c0
+500046/t14/c0
+```
+
+全是 `c0` 普通，没有小boss 的 `c1`。说明：
+
+- b 刷新点加载到的是开放世界普通怪；
+- 挑战boss 根本没有进入战斗；
+- 所以既没有“挑战次数变化”，也没有真正的小boss 击杀记录。
+
+---
+
+## 3. dump 到的相关接口
+
+### 3.1 BossRefreshInfo
+
+```text
+Protocal.Cs.BossRefreshInfo:
+  bossId           uint
+  refreshCount     uint
+  lastRefreshTime  ulong
+```
+
+### 3.2 MapService
+
+```text
+SyncBossRefreshInfos(IList<BossRefreshInfo>, int)
+GetBossRefreshCount(int scene, uint bossId) -> uint
+TryGetBossRefreshCount(int scene, uint bossId, out uint)
+RequestRemoteBossRefreshInfos(int scene)
+```
+
+### 3.3 挑战/入口相关
+
+```text
+EWorldObjectType.AffixBoss
+EWorldObjectType.WeeklyBossEntrance
+BossCoffinItem
+EntityManager.CreateKiBoBossEntity(CreateKiBoBossData, ...)
+EnemyUnit.GetKiboBossCreateData()
+```
+
+`AffixBoss` / `WeeklyBossEntrance` / `BossChallenge` 在 dump 中没有独立类（只有同名字段/枚举），说明挑战入口更多是 **UI/交互/服务器协议**，不是一个可直接调用的 `StartBossChallenge()` 方法。
+
+---
+
+## 4. 为什么切图回来还是 5/5
+
+`refreshCount` 是服务器角色数据：
+
+- 客户端切图、重载不会改；
+- 只有服务器处理“开始挑战/完成挑战”才扣；
+- 开放世界击杀不会触发这个流程。
+
+---
+
+## 5. 真正要打小boss，需要什么
+
+```text
+1. 找到该小boss 的挑战入口（地图图标/NPC/传送点）
+2. 触发交互，客户端发“开始挑战”
+3. 服务器扣 refreshCount，进入挑战场景/生成挑战boss
+4. 击杀挑战boss，服务器结算奖励
+```
+
+当前插件缺的是 1–2 步，不是击杀伤害。
+
+---
+
+## 6. 下一步探针方向
+
+1. dump 地图图标/交互相关的 UI 类（`ModuleMap...`、`Boss...`）；
+2. dump `MapService` 的挑战请求方法（是否有 `RequestBossChallenge`/`EnterBoss`）；
+3. 检查 `BossRefreshInfo` 与 `TDEnemy.bossId` 的映射；
+4. 如果找到入口，再实现“走到入口 → 交互 → 进入挑战 → 击杀”。
+
+在找到入口之前，继续在开放世界 b 点找同名怪不会改变 5/5。
