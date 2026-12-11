@@ -8,7 +8,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：yandifei
-- 当前版本：0.3.4
+- 当前版本：0.3.5
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -25,7 +25,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 | 自动切图 | 通过 `ProxyManager.RequestTransfer` 切到选中地图；失败 120 秒后重试 |
 | 刷新循环 | 第一只奇波被击杀的时刻 + 610 秒（可调）+ 0–10 秒随机抖动后重新扫描 |
 | 精确击杀数 | hook 游戏自己的死亡通知 `EntityManager.OnEntityDead`，只统计本插件打过的实体，一实体一次 |
-| AOI 加载倍率 | 全图路线可调 1–5 倍 `WorldAOIMgr.AOIRangeScale`，开始应用、停止恢复（实验功能） |
+| AOI 加载倍率 | 已移除 UI（实测不降低传送点，默认 1 不启用） |
 | 实验：AOI 中心扫描 | 不传送玩家，移动 AOI 加载窗口到每个点后灭杀（实验功能） |
 | 实验：快照创建实体 | 读取整图对象快照并尝试 `CreateEnemeyEntity` 实例化远处实体（采样验证） |
 | 配置持久化 | 全部设置走 `cabbird.config` + `ConfigSaveQueue`，schema v2 |
@@ -121,6 +121,8 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird\.build\windows-vs2026\RelWithDebIn
 | 0.2.2 | 新增 AOI 加载倍率实验设置；探针研究 AOI/整图对象 API 与攻击链，结论见 [AOI与整图加载研究](docs/AOI与整图加载研究.md) |
 | 0.3.0 | 一次上线三个最小验证：AOI 倍率、AOI 中心扫描（不传送）、按地图快照创建实体采样 |
 | 0.3.4 | 用 dump 服务导出 AOI/实体创建相关结构字段；按 `CreateBriefItem -> CreateEnemeyEntity` 真实创建链实现快照建实体；AOI 移动后追加 `ForceCompleteLoadingAOI` |
+| 0.3.5 | 修复 dump 写插件目录导致宿主无限热重载（点击开始无反应）；移除无效的 AOI 倍率 UI |
+
 
 
 
