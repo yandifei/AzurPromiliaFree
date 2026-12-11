@@ -788,6 +788,9 @@ struct Context {
     bool aoiScaleApplied{};
     bool aoiMoved{};
     bool aoiPending{};
+    Vector3 aoiTarget{};
+    bool aoiTargetValid{};
+    Clock::time_point aoiRefreshAt{};
     bool snapshotAttempted{};
     float aoiOriginalScale{1.f};
 
@@ -1095,6 +1098,8 @@ void TrySnapshotCreate(Context& c, Runtime& r, const WorldView& view, int scene,
                 std::to_string(firstId) + " logic=" + std::to_string(logic) +
                 " source=" + std::to_string(source));
         if (itemId <= 0) return;
+        const Method* process = r.TryMethod(aoiClass, "ProcessBriefItemCreateQueue", "System.Void");
+        if (process != nullptr) r.Invoke(process, aoi);
         const Method* create = r.TryMethod(aoiClass, "CreateEnemeyEntity", "System.Void",
             {"System.Int32"});
         if (create == nullptr) {
@@ -1113,6 +1118,14 @@ void TrySnapshotCreate(Context& c, Runtime& r, const WorldView& view, int scene,
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "snapshot create item=" + std::to_string(itemId) + " monsters " +
                 std::to_string(before) + " -> " + std::to_string(after));
+        if (const Method* created = r.TryMethod(aoiClass, "IsEntityCreated", "System.Boolean",
+                {"System.Int32"})) {
+            auto probe = itemId;
+            auto* boxed = r.Invoke(created, aoi, {&probe});
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                std::string("snapshot IsEntityCreated=") +
+                    (boxed && r.Value<bool>(boxed) ? "true" : "false"));
+        }
     } catch (const std::exception& error) {
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, std::string("snapshot exception: ") + error.what());
     } catch (...) {
@@ -1655,6 +1668,7 @@ void RouteExhausted(Context& c, Runtime& runtime, const Settings& s,
 void NextVisit(Context& c, Runtime& runtime, const Settings& s,
                const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
     c.travel.active = false;
+    c.aoiTargetValid = false;
     ReleaseHold(c);
     SettleStruck(c, runtime, now);
     const auto visitKills = c.kills.load(std::memory_order_relaxed) - c.visitKillsStart;
@@ -1860,6 +1874,10 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
                 c.struck.clear();
                 c.killedIds.clear();
                 c.killedUuids.clear();
+                c.aoiTarget = Vector3{static_cast<float>(visit.x), static_cast<float>(visit.y),
+                    static_cast<float>(visit.z)};
+                c.aoiTargetValid = true;
+                c.aoiRefreshAt = now + std::chrono::milliseconds(500);
                 c.settleAt = now + std::chrono::milliseconds(500);
                 c.settleDeadline = now + std::chrono::milliseconds(5000);
                 c.killRounds = 0;
@@ -1950,6 +1968,10 @@ std::string NearbySummary(Context& c, Runtime& runtime, const CabbirdUnityPlayer
 void TickSettle(Context& c, Runtime& runtime, const Settings& s,
                 const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
     if (now < c.settleAt) return;
+    if (c.aoiTargetValid && now >= c.aoiRefreshAt) {
+        MoveAoi(c, runtime, c.aoiTarget.x, c.aoiTarget.y, c.aoiTarget.z);
+        c.aoiRefreshAt = now + std::chrono::milliseconds(500);
+    }
     Access access(runtime, c.bossTable);
     const auto infos = access.Monsters();
     if (!c.stateLogged && !infos.empty()) {
@@ -2604,6 +2626,12 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             ui->slider_float(ui->user,
                 StringView(c.text.Text("settings.boss_wait", "Boss trigger wait (s)")),
                 &settings.bossWait, 5.f, 60.f);
+            std::uint32_t aoiScale = static_cast<std::uint32_t>(
+                std::clamp(std::lround(settings.aoiScale), 1L, 5L));
+            if (ui->input_uint32(ui->user,
+                    StringView(c.text.Text("settings.aoi_scale", "AOI load scale")),
+                    &aoiScale, 1, 1) != 0)
+                settings.aoiScale = static_cast<float>(aoiScale);
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.aoi_scan", "AOI scan without teleport")),
                 &settings.aoiScan);
@@ -2729,7 +2757,11 @@ CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** out) noex
         if (auto saved = context->config.Read()) {
             try {
                 const auto loaded = saved->get<Settings>();
-                if (Valid(loaded)) context->settings = loaded;
+                if (Valid(loaded)) {
+                    context->settings = loaded;
+                    context->settings.aoiScale = static_cast<float>(
+                        std::clamp(std::lround(context->settings.aoiScale), 1L, 5L));
+                }
             } catch (...) {}
         }
         const auto ids = LoadProfileIds(host);
@@ -2817,9 +2849,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.3.5"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.3.6"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
