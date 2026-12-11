@@ -8,7 +8,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：yandifei
-- 当前版本：0.3.6
+- 当前版本：0.3.7
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -27,7 +27,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 | 精确击杀数 | hook 游戏自己的死亡通知 `EntityManager.OnEntityDead`，只统计本插件打过的实体，一实体一次 |
 | AOI 加载倍率 | 整数输入 1–5（默认 1）；实验用，配合 AOI 中心扫描测试 |
 | 实验：AOI 中心扫描 | 不传送玩家，移动 AOI 加载窗口到每个点后灭杀（实验功能） |
-| 实验：快照创建实体 | 读取整图对象快照并尝试 `CreateEnemeyEntity` 实例化远处实体（采样验证） |
+| 实验：快照创建实体 | 读取整图对象快照并尝试 `CreateEnemeyEntity` 实例化远处实体（采样验证，brief item 已能创建） |
 | 配置持久化 | 全部设置走 `cabbird.config` + `ConfigSaveQueue`，schema v2 |
 
 ## 界面
@@ -123,6 +123,8 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird\.build\windows-vs2026\RelWithDebIn
 | 0.3.4 | 用 dump 服务导出 AOI/实体创建相关结构字段；按 `CreateBriefItem -> CreateEnemeyEntity` 真实创建链实现快照建实体；AOI 移动后追加 `ForceCompleteLoadingAOI` |
 | 0.3.5 | 修复 dump 写插件目录导致宿主无限热重载（点击开始无反应）；移除无效的 AOI 倍率 UI |
 | 0.3.6 | AOI 倍率改整数输入；AOI 扫描期间每 0.5 秒刷新中心；brief item 创建后补 ProcessBriefItemCreateQueue + IsEntityCreated 诊断 |
+| 0.3.7 | 第三级补漏改用 `MapService.GetObjectsIdByType + GetServerData + GetWorldMapCreatePos` 的整图快照；实测 AOI 中心扫描 + 倍率 3 约 5 分钟清 1103 个普通奇波 |
+
 
 
 
