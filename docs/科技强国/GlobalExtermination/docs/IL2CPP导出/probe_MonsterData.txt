@@ -1,0 +1,791 @@
+// dump.cs generated from a Game-domain IL2CPP snapshot
+// module: GameAssembly.dll base=0x7FF9788A0000 size=0x12871000
+// method pointers: inside_module=146 outside_module=0
+// counters: images=175 classes=7 fields=87 methods=146 properties=0 contained_faults=0 thread_attached=1
+// walks requested: fields=1 methods=1 properties=0 interfaces=0 method_image_filter=(all images)
+
+// ===== image: mscorlib.dll (2087 classes)
+
+
+// ===== image: Unity.RenderPipelines.Azur.Runtime.dll (1323 classes)
+
+
+// ===== image: System.dll (1242 classes)
+
+
+// ===== image: UnityEngine.UIElementsModule.dll (1110 classes)
+
+
+// ===== image: System.Xml.dll (754 classes)
+
+
+// ===== image: UnityEngine.CoreModule.dll (997 classes)
+
+
+// ===== image: Unity.InputSystem.dll (640 classes)
+
+
+// ===== image: AstarPathfindingProject.dll (777 classes)
+
+
+// ===== image: Vuplex.WebView.dll (171 classes)
+
+
+// ===== image: System.Data.dll (241 classes)
+
+
+// ===== image: Newtonsoft.Json.dll (448 classes)
+
+
+// ===== image: AzurFrameworkRuntime.dll (661 classes)
+
+
+// ===== image: AlibabaCloud.SDK.Csas20230120.dll (696 classes)
+
+
+// ===== image: Proxima.dll (89 classes)
+
+
+// ===== image: System.Core.dll (728 classes)
+
+
+// ===== image: Unity.Mathematics.dll (95 classes)
+
+
+// ===== image: MagicaClothV2.dll (361 classes)
+
+
+// ===== image: MagicaCloth.dll (315 classes)
+
+
+// ===== image: UniTask.dll (510 classes)
+
+
+// ===== image: RootMotion.dll (234 classes)
+
+
+// ===== image: Unity.TextMeshPro.dll (177 classes)
+
+
+// ===== image: AK.Wwise.Unity.API.dll (194 classes)
+
+
+// ===== image: AzurShell.dll (340 classes)
+
+
+// ===== image: YooAsset.dll (404 classes)
+
+
+// ===== image: BestHTTP.dll (247 classes)
+
+
+// ===== image: Cinemachine.dll (244 classes)
+
+
+// ===== image: CriMw.CriWare.Runtime.dll (347 classes)
+
+
+// ===== image: ZString.dll (100 classes)
+
+
+// ===== image: UnityEngine.UI.dll (206 classes)
+
+
+// ===== image: BouncyCastle.Cryptography.dll (127 classes)
+
+
+// ===== image: Unity.RenderPipelines.Azur.Core.Runtime.dll (281 classes)
+
+
+// ===== image: Dreamteck.Splines.dll (152 classes)
+
+
+// ===== image: UnityEngine.TextCoreTextEngineModule.dll (68 classes)
+
+
+// ===== image: Lens.Framework.Animancer.dll (192 classes)
+
+
+// ===== image: Live2D.Cubism.dll (208 classes)
+
+
+// ===== image: AzurEngine.dll (268 classes)
+
+
+// ===== image: RenderHeads.AVProMovieCapture.Runtime.dll (117 classes)
+
+
+// ===== image: spine-csharp.dll (129 classes)
+
+
+// ===== image: Unity.Collections.dll (251 classes)
+
+
+// ===== image: AVProVideo.Runtime.dll (164 classes)
+
+
+// ===== image: UnityEngine.IMGUIModule.dll (54 classes)
+
+
+// ===== image: DOTween.dll (191 classes)
+
+
+// ===== image: proxima-websocket-sharp.dll (101 classes)
+
+
+// ===== image: Pathfinding.Ionic.Zip.Reduced.dll (87 classes)
+
+
+// ===== image: AzurCore.dll (143 classes)
+
+
+// ===== image: Protobuf-net.dll (119 classes)
+
+
+// ===== image: spine-unity.dll (104 classes)
+
+
+// ===== image: RuntimeInspector.Runtime.dll (116 classes)
+
+
+// ===== image: Unity.Splines.dll (107 classes)
+
+
+// ===== image: AzurPrecompile.dll (116 classes)
+
+
+// ===== image: UnityEngine.ParticleSystemModule.dll (94 classes)
+
+
+// ===== image: Drawing.dll (99 classes)
+
+
+// ===== image: Mono.Security.dll (110 classes)
+
+
+// ===== image: BurstAOT.dll (120 classes)
+
+
+// ===== image: UnityEngine.AnimationModule.dll (94 classes)
+
+
+// ===== image: UnityEngine.PhysicsModule.dll (69 classes)
+
+
+// ===== image: Unity.Timeline.dll (118 classes)
+
+
+// ===== image: UnityEngine.Physics2DModule.dll (59 classes)
+
+
+// ===== image: AzurAudio.Runtime.dll (99 classes)
+
+
+// ===== image: COSXML.dll (277 classes)
+
+
+// ===== image: Unity.SharpZipLib.dll (81 classes)
+
+
+// ===== image: com.bennykok.runtime-debug-action.dll (99 classes)
+
+
+// ===== image: UnityEngine.dll (1 classes)
+
+
+// ===== image: Aliyun.Credentials.dll (80 classes)
+
+
+// ===== image: System.Net.Http.dll (87 classes)
+
+
+// ===== image: Clipper2Lib.dll (55 classes)
+
+
+// ===== image: AK.Wwise.Unity.MonoBehaviour.dll (73 classes)
+
+
+// ===== image: Unity.2D.Animation.Runtime.dll (77 classes)
+
+
+// ===== image: UnityEngine.AndroidJNIModule.dll (16 classes)
+
+
+// ===== image: Unity.Burst.dll (64 classes)
+
+
+// ===== image: andywiecko.BurstTriangulator.dll (49 classes)
+
+
+// ===== image: NewAssembly.dll (38 classes)
+
+
+// ===== image: AlibabaCloud.OpenApiClient.dll (17 classes)
+
+
+// ===== image: Unity.ProBuilder.dll (36 classes)
+
+
+// ===== image: Poco.dll (42 classes)
+
+
+// ===== image: UnityEngine.TerrainModule.dll (26 classes)
+
+
+// ===== image: LitJson.dll (37 classes)
+
+
+// ===== image: System.Numerics.dll (20 classes)
+
+
+// ===== image: Sirenix.OdinInspector.Attributes.dll (7 classes)
+
+
+// ===== image: Streaming.Utils.dll (24 classes)
+
+
+// ===== image: System.Drawing.dll (11 classes)
+
+
+// ===== image: Ak.Wwise.Api.WAAPI.dll (80 classes)
+
+
+// ===== image: TaggedAlloc.dll (55 classes)
+
+
+// ===== image: UnityEngine.PropertiesModule.dll (105 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestModule.dll (18 classes)
+
+
+// ===== image: UnityEngine.AudioModule.dll (38 classes)
+
+
+// ===== image: BrgData.dll (54 classes)
+
+
+// ===== image: com.olegknyazev.softmask.dll (38 classes)
+
+
+// ===== image: AssetPerfCheck.Runtime.dll (60 classes)
+
+
+// ===== image: System.Xml.Linq.dll (38 classes)
+
+
+// ===== image: AzurEngine.QualityOverride.dll (26 classes)
+
+
+// ===== image: UnityEngine.AIModule.dll (21 classes)
+
+
+// ===== image: UnityEngine.TextCoreFontEngineModule.dll (24 classes)
+
+
+// ===== image: Dreamteck.Utilities.dll (16 classes)
+
+
+// ===== image: Assembly-CSharp-firstpass.dll (36 classes)
+
+
+// ===== image: XNode.dll (36 classes)
+
+
+// ===== image: Tea.dll (34 classes)
+
+
+// ===== image: UnityEngine.TilemapModule.dll (20 classes)
+
+
+// ===== image: Unity.Animation.Rigging.dll (40 classes)
+
+
+// ===== image: Unity.InputSystem.PS5.dll (28 classes)
+
+
+// ===== image: Azur.BackgroundDownload.dll (24 classes)
+
+
+// ===== image: UnityEngine.InputLegacyModule.dll (21 classes)
+
+
+// ===== image: _AVProVideo.Extensions.VideoPlayer.dll (12 classes)
+
+
+// ===== image: MJUnionSDK.dll (41 classes)
+
+
+// ===== image: UnityEngine.TextRenderingModule.dll (16 classes)
+
+
+// ===== image: UnityEngine.UIModule.dll (12 classes)
+
+
+// ===== image: AK.Wwise.Unity.Timeline.dll (24 classes)
+
+
+// ===== image: UnityEngine.NVIDIAModule.dll (27 classes)
+
+
+// ===== image: UnityEngine.XRModule.dll (31 classes)
+
+
+// ===== image: AlibabaCloud.TeaUtil.dll (14 classes)
+
+
+// ===== image: System.IO.Hashing.dll (23 classes)
+
+
+// ===== image: UnityWebSocket.Runtime.dll (21 classes)
+
+
+// ===== image: Animancer.FSM.dll (24 classes)
+
+
+// ===== image: NativeGallery.Runtime.dll (24 classes)
+
+
+// ===== image: AlibabaCloud.OpenApiUtil.dll (8 classes)
+
+
+// ===== image: UnityEngine.SharedInternalsModule.dll (31 classes)
+
+
+// ===== image: UnityEngine.VideoModule.dll (16 classes)
+
+
+// ===== image: AVProVideo.Extensions.UnityUI.dll (9 classes)
+
+
+// ===== image: UnityEngine.VFXModule.dll (14 classes)
+
+
+// ===== image: UnityEngine.AssetBundleModule.dll (6 classes)
+
+
+// ===== image: AK.Wwise.Unity.API.WwiseTypes.dll (30 classes)
+
+
+// ===== image: DOTweenPro.dll (13 classes)
+
+
+// ===== image: HlLOD.dll (21 classes)
+
+
+// ===== image: AzurEngine.WorldPartition.Abstractions.dll (25 classes)
+
+
+// ===== image: spine-timeline.dll (14 classes)
+
+
+// ===== image: UnityEngine.DirectorModule.dll (2 classes)
+
+
+// ===== image: AntiCheatExpert.dll (23 classes)
+
+
+// ===== image: UnityEngine.ImageConversionModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.SubsystemsModule.dll (14 classes)
+
+
+// ===== image: UnityEngine.ClothModule.dll (4 classes)
+
+
+// ===== image: AlibabaCloud.TeaXML.dll (6 classes)
+
+
+// ===== image: HybridCLR.Runtime.dll (11 classes)
+
+
+// ===== image: UnityEngine.InputModule.dll (7 classes)
+
+
+// ===== image: UnityEngine.UnityAnalyticsModule.dll (11 classes)
+
+
+// ===== image: UnityEngine.GridModule.dll (5 classes)
+
+
+// ===== image: AlibabaCloud.GatewaySpi.dll (7 classes)
+
+
+// ===== image: UnityEngine.JSONSerializeModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.VehiclesModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.SpriteMaskModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestTextureModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.VRModule.dll (4 classes)
+
+
+// ===== image: NReco.Csv.dll (9 classes)
+
+
+// ===== image: UnityEngine.ScreenCaptureModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.SpriteShapeModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.TerrainPhysicsModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.WindModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.StreamingModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestAssetBundleModule.dll (2 classes)
+
+
+// ===== image: AzurEngine.Events.dll (18 classes)
+
+
+// ===== image: PackageTools.dll (12 classes)
+
+
+// ===== image: System.Runtime.CompilerServices.Unsafe.dll (6 classes)
+
+
+// ===== image: UniTask.YooAsset.dll (7 classes)
+
+
+// ===== image: Unity.Formats.Fbx.Runtime.dll (9 classes)
+
+
+// ===== image: Unity.MemoryProfiler.dll (12 classes)
+
+
+// ===== image: System.Configuration.dll (15 classes)
+
+
+// ===== image: Unity.RenderPipeline.Azur.ShaderLibrary.dll (16 classes)
+
+
+// ===== image: AlibabaCloud.EndpointUtil.dll (2 classes)
+
+
+// ===== image: AssetsLoader.dll (8 classes)
+
+
+// ===== image: CriMw.CriWare.Vp9.Runtime.dll (7 classes)
+
+
+// ===== image: PerfdogExtension.dll (7 classes)
+
+
+// ===== image: System.Runtime.Serialization.dll (5 classes)
+
+
+// ===== image: Unity.Profiling.Core.dll (10 classes)
+
+
+// ===== image: AnimationCurveManipulationRuntime.dll (7 classes)
+
+
+// ===== image: OverdrawForURP.dll (7 classes)
+
+
+// ===== image: Unity.InternalAPIEngineBridge.001.dll (3 classes)
+
+
+// ===== image: AVProVideo.Extensions.Timeline.dll (3 classes)
+
+
+// ===== image: AVProVideo.Extensions.VisualEffectGraph.dll (3 classes)
+
+
+// ===== image: Unity.Collections.LowLevel.ILSupport.dll (2 classes)
+
+
+// ===== image: Unity.Burst.Unsafe.dll (3 classes)
+
+
+// ===== image: __Generated (5 classes)
+
+
+// ===== image: AzurLoader.dll (133 classes)
+
+
+// ===== image: AzurProto.dll (2134 classes)
+
+
+// ===== image: AzurFramework.dll (146 classes)
+
+
+// ===== image: Assembly-CSharp.dll (27793 classes)
+
+public class Lens.Gameplay.Modules.BigWorld.MonsterData : Lens.Gameplay.Modules.BigWorld.WorldEntityData
+{
+    private Lens.Gameplay.Modules.BigWorld.EMonsterType <monsterType>k__BackingField; // 0x4B8
+    private Azur.Gameplay.Table.TDEnemy <config>k__BackingField; // 0x4BC
+    private Lens.Gameplay.Modules.BigWorld.MonsterCatchProperty <catchProperty>k__BackingField; // 0x4C0
+    private Lens.Gameplay.Modules.BigWorld.WorldProperty <worldProperty>k__BackingField; // 0x4C8
+    private System.Int32 <lookAtCameraIndex>k__BackingField; // 0x4D0
+    private System.Int32 <flashParamMediaPackId>k__BackingField; // 0x4D4
+    private System.Boolean <IsWeaknessPointBreak>k__BackingField; // 0x4D8
+    private System.Int32 <WeaknessPointIdx>k__BackingField; // 0x4DC
+    private System.Single <WeaknessIdxCoolDownTime>k__BackingField; // 0x4E0
+    private System.Boolean <IsJointStrikeSkillLocked>k__BackingField; // 0x4E4
+    private System.Boolean <IsReleaseJointStrike>k__BackingField; // 0x4E5
+    private System.Boolean <IsJointStrikeRequesting>k__BackingField; // 0x4E6
+    private System.Collections.Generic.HashSet<System.UInt64> <JointStrikeHeros>k__BackingField; // 0x4E8
+    private System.UInt64 <EnterBreakStateStartTime>k__BackingField; // 0x4F0
+    private System.UInt64 <ServerCoolDownEndTime>k__BackingField; // 0x4F8
+    private System.UInt64 <TeamCombineCoolDownEndTime>k__BackingField; // 0x500
+    private Lens.Gameplay.Modules.BigWorld.EMonsterCreateState <createState>k__BackingField; // 0x508
+    private System.Boolean <IsInBreakCombineState>k__BackingField; // 0x50C
+    private System.Int32 <BreakCombinePlayerNum>k__BackingField; // 0x510
+    private System.UInt64 <BreakCombineCoolDownEndTime>k__BackingField; // 0x518
+    private System.Collections.Generic.List<Lens.Gameplay.Modules.BigWorld.MonsterData.BreakCombinePlayerInfo> <BreakCombineTriggeredPlayers>k__BackingField; // 0x520
+    private System.Boolean <IsBreakCombineFinished>k__BackingField; // 0x528
+    private System.Boolean <IsWorldMonster>k__BackingField; // 0x529
+    private Lens.Gameplay.Modules.Azur.EnemyUnit <BelongUnit>k__BackingField; // 0x530
+    private System.Int32 <EnemyPackId>k__BackingField; // 0x538
+    private System.Single <CorpseTimeOverride>k__BackingField; // 0x53C
+    private Lens.Gameplay.Modules.BigWorld.EMonsterSpecialType <SpecialTypeParam>k__BackingField; // 0x540
+    private System.Int32 <SpecialParam>k__BackingField; // 0x544
+    private System.Int32 <ColorfulId>k__BackingField; // 0x548
+    private Lens.Gameplay.Modules.BigWorld.MonsterData.ECatchType <CatchType>k__BackingField; // 0x54C
+    private System.Boolean <isAOIManaged>k__BackingField; // 0x550
+    private readonly Lens.Gameplay.Modules.BigWorld.MultipleHpInfoHandler <MultipleHpInfoHandler>k__BackingField; // 0x558
+    public Lens.Gameplay.Modules.BigWorld.EMonsterType get_monsterType(); // RVA: 0x1ADEBB0 Offset: 0x1ADEBB0 VA: 0x7FF97A37EBB0 Token: 0x600CC5E
+    private System.Void set_monsterType(Lens.Gameplay.Modules.BigWorld.EMonsterType); // RVA: 0x1ADF850 Offset: 0x1ADF850 VA: 0x7FF97A37F850 Token: 0x600CC5F
+    public Azur.Gameplay.Table.TDEnemy get_config(); // RVA: 0x1ADEA20 Offset: 0x1ADEA20 VA: 0x7FF97A37EA20 Token: 0x600CC60
+    private System.Void set_config(Azur.Gameplay.Table.TDEnemy); // RVA: 0x1ADF660 Offset: 0x1ADF660 VA: 0x7FF97A37F660 Token: 0x600CC61
+    public Lens.Gameplay.Modules.BigWorld.MonsterCatchProperty get_catchProperty(); // RVA: 0x1ADE9D0 Offset: 0x1ADE9D0 VA: 0x7FF97A37E9D0 Token: 0x600CC62
+    private System.Void set_catchProperty(Lens.Gameplay.Modules.BigWorld.MonsterCatchProperty); // RVA: 0x1ADF5F0 Offset: 0x1ADF5F0 VA: 0x7FF97A37F5F0 Token: 0x600CC63
+    public Lens.Gameplay.Modules.BigWorld.WorldProperty get_worldProperty(); // RVA: 0x1ADEC00 Offset: 0x1ADEC00 VA: 0x7FF97A37EC00 Token: 0x600CC64
+    private System.Void set_worldProperty(Lens.Gameplay.Modules.BigWorld.WorldProperty); // RVA: 0x1ADF8B0 Offset: 0x1ADF8B0 VA: 0x7FF97A37F8B0 Token: 0x600CC65
+    public System.Int32 get_lookAtCameraIndex(); // RVA: 0x1ADEB60 Offset: 0x1ADEB60 VA: 0x7FF97A37EB60 Token: 0x600CC66
+    public System.Void set_lookAtCameraIndex(System.Int32); // RVA: 0x1ADF7F0 Offset: 0x1ADF7F0 VA: 0x7FF97A37F7F0 Token: 0x600CC67
+    public System.Int32 get_flashParamMediaPackId(); // RVA: 0x1ADEAC0 Offset: 0x1ADEAC0 VA: 0x7FF97A37EAC0 Token: 0x600CC68
+    public System.Void set_flashParamMediaPackId(System.Int32); // RVA: 0x1ADF720 Offset: 0x1ADF720 VA: 0x7FF97A37F720 Token: 0x600CC69
+    public System.Boolean get_IsWeaknessPointBreak(); // RVA: 0x1ADE6B0 Offset: 0x1ADE6B0 VA: 0x7FF97A37E6B0 Token: 0x600CC6A
+    public System.Void set_IsWeaknessPointBreak(System.Boolean); // RVA: 0x1ADF230 Offset: 0x1ADF230 VA: 0x7FF97A37F230 Token: 0x600CC6B
+    public System.Int32 get_WeaknessPointIdx(); // RVA: 0x1ADE980 Offset: 0x1ADE980 VA: 0x7FF97A37E980 Token: 0x600CC6C
+    public System.Void set_WeaknessPointIdx(System.Int32); // RVA: 0x1ADF590 Offset: 0x1ADF590 VA: 0x7FF97A37F590 Token: 0x600CC6D
+    public System.Single get_WeaknessIdxCoolDownTime(); // RVA: 0x1ADE930 Offset: 0x1ADE930 VA: 0x7FF97A37E930 Token: 0x600CC6E
+    public System.Void set_WeaknessIdxCoolDownTime(System.Single); // RVA: 0x1ADF520 Offset: 0x1ADF520 VA: 0x7FF97A37F520 Token: 0x600CC6F
+    public System.Boolean get_IsJointStrikeSkillLocked(); // RVA: 0x1ADE610 Offset: 0x1ADE610 VA: 0x7FF97A37E610 Token: 0x600CC70
+    public System.Void set_IsJointStrikeSkillLocked(System.Boolean); // RVA: 0x1ADF150 Offset: 0x1ADF150 VA: 0x7FF97A37F150 Token: 0x600CC71
+    public System.Boolean get_IsReleaseJointStrike(); // RVA: 0x1ADE660 Offset: 0x1ADE660 VA: 0x7FF97A37E660 Token: 0x600CC72
+    public System.Void set_IsReleaseJointStrike(System.Boolean); // RVA: 0x1ADF1C0 Offset: 0x1ADF1C0 VA: 0x7FF97A37F1C0 Token: 0x600CC73
+    public System.Boolean get_IsJointStrikeRequesting(); // RVA: 0x1ADE5C0 Offset: 0x1ADE5C0 VA: 0x7FF97A37E5C0 Token: 0x600CC74
+    public System.Void set_IsJointStrikeRequesting(System.Boolean); // RVA: 0x1ADF0E0 Offset: 0x1ADF0E0 VA: 0x7FF97A37F0E0 Token: 0x600CC75
+    public System.Collections.Generic.HashSet<System.UInt64> get_JointStrikeHeros(); // RVA: 0x1ADE750 Offset: 0x1ADE750 VA: 0x7FF97A37E750 Token: 0x600CC76
+    public System.Void set_JointStrikeHeros(System.Collections.Generic.HashSet<System.UInt64>); // RVA: 0x1ADF310 Offset: 0x1ADF310 VA: 0x7FF97A37F310 Token: 0x600CC77
+    public System.UInt64 get_EnterBreakStateStartTime(); // RVA: 0x1ADE340 Offset: 0x1ADE340 VA: 0x7FF97A37E340 Token: 0x600CC78
+    public System.Void set_EnterBreakStateStartTime(System.UInt64); // RVA: 0x1ADEF90 Offset: 0x1ADEF90 VA: 0x7FF97A37EF90 Token: 0x600CC79
+    public System.UInt64 get_ServerCoolDownEndTime(); // RVA: 0x1ADE7F0 Offset: 0x1ADE7F0 VA: 0x7FF97A37E7F0 Token: 0x600CC7A
+    public System.Void set_ServerCoolDownEndTime(System.UInt64); // RVA: 0x1ADF380 Offset: 0x1ADF380 VA: 0x7FF97A37F380 Token: 0x600CC7B
+    public System.UInt64 get_TeamCombineCoolDownEndTime(); // RVA: 0x1ADE8E0 Offset: 0x1ADE8E0 VA: 0x7FF97A37E8E0 Token: 0x600CC7C
+    private System.Void set_TeamCombineCoolDownEndTime(System.UInt64); // RVA: 0x1ADF4B0 Offset: 0x1ADF4B0 VA: 0x7FF97A37F4B0 Token: 0x600CC7D
+    public System.Void SetTeamCombineCoolDownEndTime(System.UInt64); // RVA: 0x1ADD9E0 Offset: 0x1ADD9E0 VA: 0x7FF97A37D9E0 Token: 0x600CC7E
+    public Lens.Gameplay.Modules.BigWorld.EMonsterCreateState get_createState(); // RVA: 0x1ADEA70 Offset: 0x1ADEA70 VA: 0x7FF97A37EA70 Token: 0x600CC7F
+    private System.Void set_createState(Lens.Gameplay.Modules.BigWorld.EMonsterCreateState); // RVA: 0x1ADF6C0 Offset: 0x1ADF6C0 VA: 0x7FF97A37F6C0 Token: 0x600CC80
+    public System.Void SetMonsterCreateState(Lens.Gameplay.Modules.BigWorld.EMonsterCreateState); // RVA: 0x1ADD420 Offset: 0x1ADD420 VA: 0x7FF97A37D420 Token: 0x600CC81
+    public System.Boolean get_IsInBreakCombineState(); // RVA: 0x1ADE570 Offset: 0x1ADE570 VA: 0x7FF97A37E570 Token: 0x600CC82
+    public System.Void set_IsInBreakCombineState(System.Boolean); // RVA: 0x1ADF070 Offset: 0x1ADF070 VA: 0x7FF97A37F070 Token: 0x600CC83
+    public System.Int32 get_BreakCombinePlayerNum(); // RVA: 0x1ADE0D0 Offset: 0x1ADE0D0 VA: 0x7FF97A37E0D0 Token: 0x600CC84
+    public System.Void set_BreakCombinePlayerNum(System.Int32); // RVA: 0x1ADED30 Offset: 0x1ADED30 VA: 0x7FF97A37ED30 Token: 0x600CC85
+    public System.UInt64 get_BreakCombineCoolDownEndTime(); // RVA: 0x1ADE080 Offset: 0x1ADE080 VA: 0x7FF97A37E080 Token: 0x600CC86
+    private System.Void set_BreakCombineCoolDownEndTime(System.UInt64); // RVA: 0x1ADECC0 Offset: 0x1ADECC0 VA: 0x7FF97A37ECC0 Token: 0x600CC87
+    private System.Collections.Generic.List<Lens.Gameplay.Modules.BigWorld.MonsterData.BreakCombinePlayerInfo> get_BreakCombineTriggeredPlayers(); // RVA: 0x1ADE120 Offset: 0x1ADE120 VA: 0x7FF97A37E120 Token: 0x600CC88
+    private System.Void set_BreakCombineTriggeredPlayers(System.Collections.Generic.List<Lens.Gameplay.Modules.BigWorld.MonsterData.BreakCombinePlayerInfo>); // RVA: 0x1ADED90 Offset: 0x1ADED90 VA: 0x7FF97A37ED90 Token: 0x600CC89
+    public System.Boolean get_IsBreakCombineFinished(); // RVA: 0x1ADE430 Offset: 0x1ADE430 VA: 0x7FF97A37E430 Token: 0x600CC8A
+    public System.Void set_IsBreakCombineFinished(System.Boolean); // RVA: 0x1ADF000 Offset: 0x1ADF000 VA: 0x7FF97A37F000 Token: 0x600CC8B
+    public System.Void SetBreakCombineCoolDownEndTime(System.UInt64); // RVA: 0x1ADCD00 Offset: 0x1ADCD00 VA: 0x7FF97A37CD00 Token: 0x600CC8C
+    public System.Boolean HasPlayerTriggeredBreakCombine(System.UInt64); // RVA: 0x1ADB9E0 Offset: 0x1ADB9E0 VA: 0x7FF97A37B9E0 Token: 0x600CC8D
+    public System.Void AddPlayerTriggeredBreakCombine(System.UInt64, System.UInt64, System.UInt32); // RVA: 0x1AD9E30 Offset: 0x1AD9E30 VA: 0x7FF97A379E30 Token: 0x600CC8E
+    public System.Collections.Generic.List<Lens.Gameplay.Modules.BigWorld.MonsterData.BreakCombinePlayerInfo> GetBreakCombineTriggeredPlayers(); // RVA: 0x1ADA210 Offset: 0x1ADA210 VA: 0x7FF97A37A210 Token: 0x600CC8F
+    public System.Void ResetBreakCombineState(); // RVA: 0x1ADCB00 Offset: 0x1ADCB00 VA: 0x7FF97A37CB00 Token: 0x600CC90
+    public System.Boolean get_IsWorldMonster(); // RVA: 0x1ADE700 Offset: 0x1ADE700 VA: 0x7FF97A37E700 Token: 0x600CC91
+    private System.Void set_IsWorldMonster(System.Boolean); // RVA: 0x1ADF2A0 Offset: 0x1ADF2A0 VA: 0x7FF97A37F2A0 Token: 0x600CC92
+    public Lens.Gameplay.Modules.Azur.EnemyGroupUnit get_BelongGroup(); // RVA: 0x1ADDF70 Offset: 0x1ADDF70 VA: 0x7FF97A37DF70 Token: 0x600CC93
+    public Lens.Gameplay.Modules.Azur.EnemyUnit get_BelongUnit(); // RVA: 0x1ADE030 Offset: 0x1ADE030 VA: 0x7FF97A37E030 Token: 0x600CC94
+    private System.Void set_BelongUnit(Lens.Gameplay.Modules.Azur.EnemyUnit); // RVA: 0x1ADEC50 Offset: 0x1ADEC50 VA: 0x7FF97A37EC50 Token: 0x600CC95
+    public System.Int32 get_EnemyPackId(); // RVA: 0x1ADE2F0 Offset: 0x1ADE2F0 VA: 0x7FF97A37E2F0 Token: 0x600CC96
+    private System.Void set_EnemyPackId(System.Int32); // RVA: 0x1ADEF30 Offset: 0x1ADEF30 VA: 0x7FF97A37EF30 Token: 0x600CC97
+    public System.Single get_CorpseTimeOverride(); // RVA: 0x1ADE2A0 Offset: 0x1ADE2A0 VA: 0x7FF97A37E2A0 Token: 0x600CC98
+    private System.Void set_CorpseTimeOverride(System.Single); // RVA: 0x1ADEEC0 Offset: 0x1ADEEC0 VA: 0x7FF97A37EEC0 Token: 0x600CC99
+    public System.Boolean get_HasCorpseTimeOverride(); // RVA: 0x1ADE390 Offset: 0x1ADE390 VA: 0x7FF97A37E390 Token: 0x600CC9A
+    public Lens.Gameplay.Modules.BigWorld.EMonsterSpecialType get_SpecialTypeParam(); // RVA: 0x1ADE890 Offset: 0x1ADE890 VA: 0x7FF97A37E890 Token: 0x600CC9B
+    private System.Void set_SpecialTypeParam(Lens.Gameplay.Modules.BigWorld.EMonsterSpecialType); // RVA: 0x1ADF450 Offset: 0x1ADF450 VA: 0x7FF97A37F450 Token: 0x600CC9C
+    public System.Int32 get_SpecialParam(); // RVA: 0x1ADE840 Offset: 0x1ADE840 VA: 0x7FF97A37E840 Token: 0x600CC9D
+    private System.Void set_SpecialParam(System.Int32); // RVA: 0x1ADF3F0 Offset: 0x1ADF3F0 VA: 0x7FF97A37F3F0 Token: 0x600CC9E
+    public System.Int32 get_ColorfulId(); // RVA: 0x1ADE250 Offset: 0x1ADE250 VA: 0x7FF97A37E250 Token: 0x600CC9F
+    private System.Void set_ColorfulId(System.Int32); // RVA: 0x1ADEE60 Offset: 0x1ADEE60 VA: 0x7FF97A37EE60 Token: 0x600CCA0
+    public System.Boolean get_IsFlash(); // RVA: 0x1ADE480 Offset: 0x1ADE480 VA: 0x7FF97A37E480 Token: 0x600CCA1
+    public Lens.Gameplay.Modules.BigWorld.MonsterData.ECatchType get_CatchType(); // RVA: 0x1ADE200 Offset: 0x1ADE200 VA: 0x7FF97A37E200 Token: 0x600CCA2
+    private System.Void set_CatchType(Lens.Gameplay.Modules.BigWorld.MonsterData.ECatchType); // RVA: 0x1ADEE00 Offset: 0x1ADEE00 VA: 0x7FF97A37EE00 Token: 0x600CCA3
+    public System.Boolean get_CanBeChosen(); // RVA: 0x1ADE170 Offset: 0x1ADE170 VA: 0x7FF97A37E170 Token: 0x600CCA4
+    public virtual System.Void OnReset(); // RVA: 0x1ADC2B0 Offset: 0x1ADC2B0 VA: 0x7FF97A37C2B0 Token: 0x600CCA5
+    private System.Void InitCatchProperty(); // RVA: 0x1ADBB30 Offset: 0x1ADBB30 VA: 0x7FF97A37BB30 Token: 0x600CCA6
+    private System.Void ClearCatchProperty(); // RVA: 0x1ADA100 Offset: 0x1ADA100 VA: 0x7FF97A37A100 Token: 0x600CCA7
+    public System.Void SetEnemyType(Lens.Gameplay.Modules.BigWorld.EMonsterType); // RVA: 0x1ADD280 Offset: 0x1ADD280 VA: 0x7FF97A37D280 Token: 0x600CCA8
+    public System.Void SetConfig(Azur.Gameplay.Table.TDEnemy); // RVA: 0x1ADCEA0 Offset: 0x1ADCEA0 VA: 0x7FF97A37CEA0 Token: 0x600CCA9
+    public System.Void SetGroup(Lens.Gameplay.Modules.Azur.EnemyUnit); // RVA: 0x1ADD310 Offset: 0x1ADD310 VA: 0x7FF97A37D310 Token: 0x600CCAA
+    public System.Void SetWorldProperty(System.Int32, Lens.Gameplay.Modules.Azur.EnemyUnit); // RVA: 0x1ADDA70 Offset: 0x1ADDA70 VA: 0x7FF97A37DA70 Token: 0x600CCAB
+    public System.Void SetInWorldMonster(System.Boolean); // RVA: 0x1ADD390 Offset: 0x1ADD390 VA: 0x7FF97A37D390 Token: 0x600CCAC
+    public System.Boolean get_isAOIManaged(); // RVA: 0x1ADEB10 Offset: 0x1ADEB10 VA: 0x7FF97A37EB10 Token: 0x600CCAD
+    private System.Void set_isAOIManaged(System.Boolean); // RVA: 0x1ADF780 Offset: 0x1ADF780 VA: 0x7FF97A37F780 Token: 0x600CCAE
+    public System.Void SetAOIManaged(System.Boolean); // RVA: 0x1ADCC70 Offset: 0x1ADCC70 VA: 0x7FF97A37CC70 Token: 0x600CCAF
+    public System.Void SetSpecialParam(System.Int32, System.Int32, System.Int32); // RVA: 0x1ADD4B0 Offset: 0x1ADD4B0 VA: 0x7FF97A37D4B0 Token: 0x600CCB0
+    public System.Void SetCatchType(System.Int32); // RVA: 0x1ADCD90 Offset: 0x1ADCD90 VA: 0x7FF97A37CD90 Token: 0x600CCB1
+    public System.Void SetEnemyPackId(System.Int32); // RVA: 0x1ADD1F0 Offset: 0x1ADD1F0 VA: 0x7FF97A37D1F0 Token: 0x600CCB2
+    public System.Void SetCorpseTimeOverride(System.Single); // RVA: 0x1ADD0C0 Offset: 0x1ADD0C0 VA: 0x7FF97A37D0C0 Token: 0x600CCB3
+    public Lens.Gameplay.Modules.BigWorld.Config.LangString GetMonsterNameLangString(); // RVA: 0x1ADA840 Offset: 0x1ADA840 VA: 0x7FF97A37A840 Token: 0x600CCB4
+    public System.String GetMonsterNameString(); // RVA: 0x1ADAAC0 Offset: 0x1ADAAC0 VA: 0x7FF97A37AAC0 Token: 0x600CCB5
+    public virtual System.String GetWorldName(); // RVA: 0x1ADAD60 Offset: 0x1ADAD60 VA: 0x7FF97A37AD60 Token: 0x600CCB6
+    public System.String GetWorldName(System.Int32); // RVA: 0x1ADB2A0 Offset: 0x1ADB2A0 VA: 0x7FF97A37B2A0 Token: 0x600CCB7
+    public System.String GetDynamicWorldName(System.UInt64); // RVA: 0x1ADA290 Offset: 0x1ADA290 VA: 0x7FF97A37A290 Token: 0x600CCB8
+    public virtual Lens.Gameplay.Modules.BigWorld.MultipleHpInfoHandler get_MultipleHpInfoHandler(); // RVA: 0x1ADE7A0 Offset: 0x1ADE7A0 VA: 0x7FF97A37E7A0 Token: 0x600CCB9
+    protected virtual System.Boolean SetSubDynamicsPropertyData(); // RVA: 0x1ADD5E0 Offset: 0x1ADD5E0 VA: 0x7FF97A37D5E0 Token: 0x600CCBA
+    private System.Boolean SetSubPropertyData(); // RVA: 0x1ADD7B0 Offset: 0x1ADD7B0 VA: 0x7FF97A37D7B0 Token: 0x600CCBB
+    public System.Boolean IsCanJointStrike(); // RVA: 0x1ADBF20 Offset: 0x1ADBF20 VA: 0x7FF97A37BF20 Token: 0x600CCBC
+    public System.Boolean NotCanBePetcatchType(); // RVA: 0x1ADC140 Offset: 0x1ADC140 VA: 0x7FF97A37C140 Token: 0x600CCBD
+    public System.Void .ctor(); // RVA: 0x1ADDE20 Offset: 0x1ADDE20 VA: 0x7FF97A37DE20 Token: 0x600CCBE
+}
+
+public class Lens.Gameplay.Modules.BigWorld.KiBoMonsterData : Lens.Gameplay.Modules.BigWorld.AliveData
+{
+    private Azur.Gameplay.Table.TDEnemy <config>k__BackingField; // 0x3D0
+    private System.Int32 <enemyPackId>k__BackingField; // 0x3D4
+    private readonly Lens.Gameplay.Modules.BigWorld.MultipleHpInfoHandler <MultipleHpInfoHandler>k__BackingField; // 0x3D8
+    public Azur.Gameplay.Table.TDEnemy get_config(); // RVA: 0x1CA6DC0 Offset: 0x1CA6DC0 VA: 0x7FF97A546DC0 Token: 0x600DC58
+    private System.Void set_config(Azur.Gameplay.Table.TDEnemy); // RVA: 0x1CA6E60 Offset: 0x1CA6E60 VA: 0x7FF97A546E60 Token: 0x600DC59
+    public System.Void SetConfig(Azur.Gameplay.Table.TDEnemy); // RVA: 0x1CA6BB0 Offset: 0x1CA6BB0 VA: 0x7FF97A546BB0 Token: 0x600DC5A
+    public virtual System.Void OnReset(); // RVA: 0x1CA6A90 Offset: 0x1CA6A90 VA: 0x7FF97A546A90 Token: 0x600DC5B
+    public System.Int32 get_enemyPackId(); // RVA: 0x1CA6E10 Offset: 0x1CA6E10 VA: 0x7FF97A546E10 Token: 0x600DC5C
+    private System.Void set_enemyPackId(System.Int32); // RVA: 0x1CA6EC0 Offset: 0x1CA6EC0 VA: 0x7FF97A546EC0 Token: 0x600DC5D
+    public System.Void SetEnemyPackId(System.Int32); // RVA: 0x1CA6C40 Offset: 0x1CA6C40 VA: 0x7FF97A546C40 Token: 0x600DC5E
+    public virtual Lens.Gameplay.Modules.BigWorld.MultipleHpInfoHandler get_MultipleHpInfoHandler(); // RVA: 0x1CA6D70 Offset: 0x1CA6D70 VA: 0x7FF97A546D70 Token: 0x600DC5F
+    public System.Void .ctor(); // RVA: 0x1CA6CD0 Offset: 0x1CA6CD0 VA: 0x7FF97A546CD0 Token: 0x600DC60
+}
+
+public struct CreateMonsterData : System.ValueType
+{
+    public System.Int32 configID; // 0x10
+    public UnityEngine.Vector3 position; // 0x14
+    public UnityEngine.Quaternion rotation; // 0x20
+    public System.Collections.Generic.List<Lens.Gameplay.Modules.BigWorld.AttrInfo> injectAttrs; // 0x30
+    public System.Int32 lv; // 0x38
+    public Lens.Gameplay.Modules.BigWorld.ECampType campType; // 0x3C
+    public System.Int32 spawnerId; // 0x40
+    public System.Boolean isSummon; // 0x44
+    public System.Single corpseTime; // 0x48
+    public System.Boolean hideViewWhenCreate; // 0x4C
+    public Lens.Gameplay.Modules.BigWorld.EntityVisibleData.EEntityVisibleSourceType hideViewSource; // 0x50
+    public System.Collections.Generic.List<Lens.Gameplay.Modules.BigWorld.AttScale> attScale; // 0x58
+    public Gameplay.Modules.BigWorld.Core.Enum.EPlayerNetworkState networkState; // 0x60
+    public Lens.Gameplay.Modules.BigWorld.EntityHandle owner; // 0x68
+    public System.Int32 waveId; // 0x70
+    public System.Int32 subWaveId; // 0x74
+    public System.Int32 guid; // 0x78
+    public Lens.Gameplay.Modules.BigWorld.EEntityScene defaultScene; // 0x7C
+    public System.Boolean createWithEffect; // 0x80
+    public System.Boolean isWorldMonster; // 0x81
+    public Lens.Gameplay.Modules.Azur.EnemyUnit belongUnit; // 0x88
+    public System.Int32 aiId; // 0x90
+    public System.Int32 blueprintId; // 0x94
+    public System.Int32 worldFsmId; // 0x98
+    public System.Int32 enemyPackId; // 0x9C
+    public Protocal.Cs.FightObjType fightType; // 0xA0
+    public System.Int32 specialTypeParam; // 0xA4
+    public System.Int32 specialColorParam; // 0xA8
+    public System.Int32 colorfulId; // 0xAC
+    public System.Collections.Generic.List<System.Int32> randPropSkills; // 0xB0
+    public System.Int32 uncatchableType; // 0xB8
+    public System.Boolean isAOIManaged; // 0xBC
+    public System.Boolean isPreloadCreate; // 0xBD
+}
+
+public struct Lens.Gameplay.Modules.BigWorld.CreateSummonMonsterData : System.ValueType
+{
+    public System.Int32 configID; // 0x10
+    public UnityEngine.Vector3 position; // 0x14
+    public UnityEngine.Quaternion rotation; // 0x20
+    public System.Int32 lv; // 0x30
+    public Lens.Gameplay.Modules.BigWorld.ECampType campType; // 0x34
+    public Gameplay.Modules.BigWorld.Core.Enum.EPlayerNetworkState networkState; // 0x38
+    public System.Int32 specialTypeParam; // 0x3C
+    public System.Int32 specialColorParam; // 0x40
+    public System.Int32 colorfulId; // 0x44
+    public System.Int32 skillid; // 0x48
+    public System.Int64 skillTrackId; // 0x50
+    public System.Int32 elementId; // 0x58
+    public System.Int32 skillLevel; // 0x5C
+}
+
+public class Lens.Gameplay.Modules.BigWorld.CanvasNodes.WaveMonsterDataGenerator : Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.ActionTask
+{
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<System.Collections.Generic.List<System.Object>> boradMonsterSlotList; // 0x68
+    private System.Collections.Generic.List<Lens.Gameplay.Modules.BigWorld.MonsterSlotData> _monsterSlotDatas; // 0x70
+    private System.Collections.Generic.List<Lens.Gameplay.Modules.BigWorld.EntityManager.CreateMonsterData> _createMonsterDatas; // 0x78
+    private Lens.Gameplay.Modules.BigWorld.EntityHandle m_battleFieldEntity; // 0x80
+    protected virtual System.String get_info(); // RVA: 0x24923E0 Offset: 0x24923E0 VA: 0x7FF97AD323E0 Token: 0x6012BD2
+    protected virtual System.Void OnExecute(); // RVA: 0x2492050 Offset: 0x2492050 VA: 0x7FF97AD32050 Token: 0x6012BD3
+    public System.Void Output(); // RVA: 0x24920B0 Offset: 0x24920B0 VA: 0x7FF97AD320B0 Token: 0x6012BD4
+    public System.Void .ctor(); // RVA: 0x24922F0 Offset: 0x24922F0 VA: 0x7FF97AD322F0 Token: 0x6012BD5
+}
+
+public class Lens.Gameplay.Modules.BigWorld.CanvasNodes.WorldMonsterDataGenerator : Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.ActionTask
+{
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<System.Collections.Generic.List<System.Object>> boradMonsterGroupIdist; // 0x68
+    private System.Int32 mainMonsterEntityId; // 0x70
+    protected virtual System.String get_info(); // RVA: 0x24925E0 Offset: 0x24925E0 VA: 0x7FF97AD325E0 Token: 0x6012BD6
+    protected virtual System.Void OnExecute(); // RVA: 0x2492440 Offset: 0x2492440 VA: 0x7FF97AD32440 Token: 0x6012BD7
+    public System.Void .ctor(); // RVA: 0x2492590 Offset: 0x2492590 VA: 0x7FF97AD32590 Token: 0x6012BD8
+}
+
+public class XLua.CSObjectWrap.LensGameplayModulesBigWorldMonsterDataWrap : System.Object
+{
+    public static System.Void __Register(System.IntPtr); // RVA: 0x5836410 Offset: 0x5836410 VA: 0x7FF97E0D6410 Token: 0x60355E8
+    private static System.Int32 __CreateInstance(System.IntPtr); // RVA: 0x58362A0 Offset: 0x58362A0 VA: 0x7FF97E0D62A0 Token: 0x60355E9
+    private static System.Int32 _m_OnReset(System.IntPtr); // RVA: 0x58391C0 Offset: 0x58391C0 VA: 0x7FF97E0D91C0 Token: 0x60355EA
+    private static System.Int32 _m_SetEnemyType(System.IntPtr); // RVA: 0x58397F0 Offset: 0x58397F0 VA: 0x7FF97E0D97F0 Token: 0x60355EB
+    private static System.Int32 _m_SetConfig(System.IntPtr); // RVA: 0x58394B0 Offset: 0x58394B0 VA: 0x7FF97E0D94B0 Token: 0x60355EC
+    private static System.Int32 _m_SetGroup(System.IntPtr); // RVA: 0x58399B0 Offset: 0x58399B0 VA: 0x7FF97E0D99B0 Token: 0x60355ED
+    private static System.Int32 _m_SetWorldProperty(System.IntPtr); // RVA: 0x5839F20 Offset: 0x5839F20 VA: 0x7FF97E0D9F20 Token: 0x60355EE
+    private static System.Int32 _m_SetInWorldMonster(System.IntPtr); // RVA: 0x5839BE0 Offset: 0x5839BE0 VA: 0x7FF97E0D9BE0 Token: 0x60355EF
+    private static System.Int32 _m_SetSpecialParam(System.IntPtr); // RVA: 0x5839D60 Offset: 0x5839D60 VA: 0x7FF97E0D9D60 Token: 0x60355F0
+    private static System.Int32 _m_SetCatchType(System.IntPtr); // RVA: 0x5839330 Offset: 0x5839330 VA: 0x7FF97E0D9330 Token: 0x60355F1
+    private static System.Int32 _m_SetEnemyPackId(System.IntPtr); // RVA: 0x5839670 Offset: 0x5839670 VA: 0x7FF97E0D9670 Token: 0x60355F2
+    private static System.Int32 _m_GetWorldName(System.IntPtr); // RVA: 0x5838F90 Offset: 0x5838F90 VA: 0x7FF97E0D8F90 Token: 0x60355F3
+    private static System.Int32 _m_GetDynamicWorldName(System.IntPtr); // RVA: 0x5838DF0 Offset: 0x5838DF0 VA: 0x7FF97E0D8DF0 Token: 0x60355F4
+    private static System.Int32 _g_get_monsterType(System.IntPtr); // RVA: 0x5838A30 Offset: 0x5838A30 VA: 0x7FF97E0D8A30 Token: 0x60355F5
+    private static System.Int32 _g_get_config(System.IntPtr); // RVA: 0x58384E0 Offset: 0x58384E0 VA: 0x7FF97E0D84E0 Token: 0x60355F6
+    private static System.Int32 _g_get_catchProperty(System.IntPtr); // RVA: 0x5838310 Offset: 0x5838310 VA: 0x7FF97E0D8310 Token: 0x60355F7
+    private static System.Int32 _g_get_worldProperty(System.IntPtr); // RVA: 0x5838C20 Offset: 0x5838C20 VA: 0x7FF97E0D8C20 Token: 0x60355F8
+    private static System.Int32 _g_get_lookAtCameraIndex(System.IntPtr); // RVA: 0x5838880 Offset: 0x5838880 VA: 0x7FF97E0D8880 Token: 0x60355F9
+    private static System.Int32 _g_get_flashParamMediaPackId(System.IntPtr); // RVA: 0x58386D0 Offset: 0x58386D0 VA: 0x7FF97E0D86D0 Token: 0x60355FA
+    private static System.Int32 _g_get_IsWorldMonster(System.IntPtr); // RVA: 0x5837BE0 Offset: 0x5837BE0 VA: 0x7FF97E0D7BE0 Token: 0x60355FB
+    private static System.Int32 _g_get_BelongGroup(System.IntPtr); // RVA: 0x5837030 Offset: 0x5837030 VA: 0x7FF97E0D7030 Token: 0x60355FC
+    private static System.Int32 _g_get_BelongUnit(System.IntPtr); // RVA: 0x58371C0 Offset: 0x58371C0 VA: 0x7FF97E0D71C0 Token: 0x60355FD
+    private static System.Int32 _g_get_EnemyPackId(System.IntPtr); // RVA: 0x58378B0 Offset: 0x58378B0 VA: 0x7FF97E0D78B0 Token: 0x60355FE
+    private static System.Int32 _g_get_SpecialTypeParam(System.IntPtr); // RVA: 0x5838120 Offset: 0x5838120 VA: 0x7FF97E0D8120 Token: 0x60355FF
+    private static System.Int32 _g_get_SpecialParam(System.IntPtr); // RVA: 0x5837F70 Offset: 0x5837F70 VA: 0x7FF97E0D7F70 Token: 0x6035600
+    private static System.Int32 _g_get_ColorfulId(System.IntPtr); // RVA: 0x5837700 Offset: 0x5837700 VA: 0x7FF97E0D7700 Token: 0x6035601
+    private static System.Int32 _g_get_IsFlash(System.IntPtr); // RVA: 0x5837A60 Offset: 0x5837A60 VA: 0x7FF97E0D7A60 Token: 0x6035602
+    private static System.Int32 _g_get_CatchType(System.IntPtr); // RVA: 0x5837510 Offset: 0x5837510 VA: 0x7FF97E0D7510 Token: 0x6035603
+    private static System.Int32 _g_get_CanBeChosen(System.IntPtr); // RVA: 0x5837390 Offset: 0x5837390 VA: 0x7FF97E0D7390 Token: 0x6035604
+    private static System.Int32 _g_get_MultipleHpInfoHandler(System.IntPtr); // RVA: 0x5837DA0 Offset: 0x5837DA0 VA: 0x7FF97E0D7DA0 Token: 0x6035605
+    private static System.Int32 _s_set_lookAtCameraIndex(System.IntPtr); // RVA: 0x583A330 Offset: 0x583A330 VA: 0x7FF97E0DA330 Token: 0x6035606
+    private static System.Int32 _s_set_flashParamMediaPackId(System.IntPtr); // RVA: 0x583A170 Offset: 0x583A170 VA: 0x7FF97E0DA170 Token: 0x6035607
+    public System.Void .ctor(); // RVA: 0x5836FE0 Offset: 0x5836FE0 VA: 0x7FF97E0D6FE0 Token: 0x6035608
+}
+
+
+// ===== image: ThirdPart.dll (25 classes)
+

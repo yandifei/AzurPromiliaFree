@@ -561,6 +561,7 @@ struct EntityInfo {
     std::int32_t aliveState{};
     double x{}, y{}, z{};
     bool variant{};
+    std::int32_t monsterType{};
     Category category{Category::Ordinary};
 };
 
@@ -573,6 +574,8 @@ public:
         camps_[0] = r_.Enum(kCampType, "Monster");
         camps_[1] = r_.Enum(kCampType, "Monster2");
         alive_ = r_.Enum(kAliveState, "Alive");
+        eliteMonster_ = r_.Enum("Lens.Gameplay.Modules.BigWorld.EMonsterType", "Elite");
+        bossMonster_ = r_.Enum("Lens.Gameplay.Modules.BigWorld.EMonsterType", "BOSS");
         index = 0;
         for (const char* name : {"Color", "Flash", "FlashAndColor", "Colorful", "FlashAndColorful"})
             rare_[index++] = r_.Enum(kSpecialType, name);
@@ -600,6 +603,8 @@ public:
     bool HostileCamp(std::int32_t camp) const {
         return std::find(camps_.begin(), camps_.end(), camp) != camps_.end();
     }
+    std::int32_t EliteMonster() const { return eliteMonster_; }
+    std::int32_t BossMonster() const { return bossMonster_; }
 
 private:
     Object* Data(Object* handle) {
@@ -629,6 +634,7 @@ private:
         out.variant = out.flash || out.colorful > 0 ||
             std::any_of(rare_.begin(), rare_.end(),
                 [&](std::int32_t value) { return value == out.special; });
+        out.monsterType = OptionalInt(data, "monsterType");
         out.category = table_.Of(out.petId);
         if (out.category == Category::Ordinary && !table_.Known(out.petId)) {
             // A species the packaged tables do not name yet: only a name match
@@ -731,6 +737,8 @@ private:
     std::array<std::int32_t, 2> camps_{};
     std::array<std::int32_t, 5> rare_{};
     std::int32_t alive_{};
+    std::int32_t eliteMonster_{};
+    std::int32_t bossMonster_{};
 };
 
 // ---------------------------------------------------------------------------
@@ -1627,6 +1635,10 @@ bool Wanted(Access& access, const EntityInfo& info, const Settings& s) {
     // The quick route only passes butterfly/bat spawns, so nothing but ordinary
     // Kibo can be there; it always kills them and exposes no boss switches.
     if (s.routeMode == 1) return info.category == Category::Ordinary;
+    if (info.monsterType != 0) {
+        if (info.monsterType == access.EliteMonster()) return s.elite != 0;
+        if (info.monsterType == access.BossMonster()) return s.boss != 0;
+    }
     return Enabled(s, info.category);
 }
 
@@ -2746,12 +2758,6 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
         ids.push_back(target.id);
         c.struck[target.id] = StruckEntity{target.uuid, target.state, target.petId};
     }
-    if (s.instantKill != 0) {
-        int killed = 0;
-        for (const auto target : ids) if (TryInstantKill(runtime, target)) ++killed;
-        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-            "instant kill " + std::to_string(killed) + "/" + std::to_string(ids.size()));
-    } else {
     std::uint32_t hits = static_cast<std::uint32_t>(s.maxHits);
     {
         const std::uint32_t low = std::min<std::uint32_t>(8, hits);
@@ -2759,7 +2765,6 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
     }
     const auto result = c.aura.Strike(api, ids, hits);
     if (!result.error.empty()) ReportError(c, result.error);
-    }
     SettleStruck(c, runtime, now);
     ++c.killRounds;
     const int maxRounds = c.visitBoss ? 120 : 40;
@@ -2941,7 +2946,7 @@ void ProbeApi(Context& c, Runtime& r) {
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "PROBE end lines=" + std::to_string(lines));
 }
 
-constexpr const char* kDumpFilters[] = {"EAOIDisableType", "EAOIDisableReason", "AOIQualityAgent", "AliveStateNetwork", "AliveData"};
+constexpr const char* kDumpFilters[] = {"EMonsterType"};
 
 void TickFieldDumps(Context& c) {
     if (c.dump == nullptr || c.dump->run == nullptr || c.dump->state == nullptr ||
@@ -3654,6 +3659,7 @@ CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** out) noex
                     context->settings = loaded;
                     context->settings.aoiScale = static_cast<float>(
                         std::clamp(std::lround(context->settings.aoiScale), 1L, 16L));
+                    context->settings.instantKill = 0;
                 }
             } catch (...) {}
         }
@@ -3742,9 +3748,14 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.8.7"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.9.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
+
+
+
+
 
 
 
