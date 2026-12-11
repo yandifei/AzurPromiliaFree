@@ -1266,7 +1266,13 @@ void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene) {
         auto* cfgClass = r.Api().v1.il2cpp_object_get_class(cfg);
         int expandId = 0;
         int spawnerId = 0;
+        int worldMapId = 0;
+        int mapId = 0;
         Vector3 point{};
+        if (auto* field = r.TryField(cfgClass, "worldMapId", "System.Int32"))
+            worldMapId = r.Read<std::int32_t>(cfg, field);
+        if (auto* field = r.TryField(cfgClass, "mapId", "System.Int32"))
+            mapId = r.Read<std::int32_t>(cfg, field);
         if (auto* field = r.TryField(cfgClass, "expandId", "System.Int32"))
             expandId = r.Read<std::int32_t>(cfg, field);
         if (auto* field = r.TryField(cfgClass, "spawnerId", "System.Int32"))
@@ -1274,7 +1280,8 @@ void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene) {
         if (auto* field = r.TryField(cfgClass, "pos", "UnityEngine.Vector3"))
             point = r.Read<Vector3>(cfg, field);
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-            "planA object=" + std::to_string(id) + " expand=" + std::to_string(expandId) +
+            "planA object=" + std::to_string(id) + " worldMap=" + std::to_string(worldMapId) +
+                " map=" + std::to_string(mapId) + " expand=" + std::to_string(expandId) +
                 " spawner=" + std::to_string(spawnerId));
         if (expandId <= 0) { Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA no config id"); return; }
         std::array<std::uint8_t, 0xB0> data{};
@@ -1889,6 +1896,7 @@ void RefreshRuntimePets(Context& c, Runtime& runtime) {
 
 bool StartCurrent(Context& c, const Settings& s, const CabbirdUnityPlayerSnapshotV1& player,
                   Clock::time_point now) {
+    if (s.planATestOnly != 0) return false;
     while (c.cursor < c.route.size()) {
         if (s.aoiScan != 0 && !c.route[c.cursor].boss) {
             c.aoiPending = true;
@@ -2142,7 +2150,7 @@ void TickScan(Context& c, Runtime& runtime, const Settings& s,
         c.snapshotAttempted = true;
         TrySnapshotCreate(c, runtime, view, scene, s);
     }
-    if (s.planACreate != 0 && !c.planAAttempted) {
+    if ((s.planACreate != 0 || s.planATestOnly != 0) && !c.planAAttempted) {
         c.planAAttempted = true;
         TryPlanACreate(c, runtime, view, scene);
         if (s.planATestOnly != 0) {
@@ -3188,9 +3196,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.4.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.4.2"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
