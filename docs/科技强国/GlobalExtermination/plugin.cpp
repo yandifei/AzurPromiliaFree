@@ -110,11 +110,13 @@ struct Settings {
     int aoiBenchmark{0};
     int planACreate{0};
     int planATestOnly{0};
+    int instantKill{0};
     bool operator==(const Settings&) const = default;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings, ordinary, elite, boss, weekly, verify,
     map100, map101, routeMode, clusterRadius, killInterval, maxHits, respawnWait, rescanInterval,
-    bossWait, aoiScale, aoiScan, createEntities, aoiBenchmark, planACreate, planATestOnly)
+    bossWait, aoiScale, aoiScan, createEntities, aoiBenchmark, planACreate, planATestOnly,
+    instantKill)
 
 Json Toggle() { return {{"type", "integer"}, {"minimum", 0}, {"maximum", 1}}; }
 Json Number(double minimum, double maximum) {
@@ -144,7 +146,8 @@ Json Schema() {
         {"createEntities", Toggle()},
         {"aoiBenchmark", Toggle()},
         {"planACreate", Toggle()},
-        {"planATestOnly", Toggle()}};
+        {"planATestOnly", Toggle()},
+        {"instantKill", Toggle()}};
     Json required = Json::array();
     for (const auto& item : properties.items()) required.push_back(item.key());
     return {{"type", "object"},
@@ -163,7 +166,8 @@ bool Valid(const Settings& s) {
         s.rescanInterval >= 5.f && s.rescanInterval <= 120.f && std::isfinite(s.bossWait) &&
         s.bossWait >= 5.f && s.bossWait <= 60.f && std::isfinite(s.aoiScale) &&
         s.aoiScale >= 1.f && s.aoiScale <= 10.f && toggle(s.aoiScan) && toggle(s.createEntities) &&
-        toggle(s.aoiBenchmark) && toggle(s.planACreate) && toggle(s.planATestOnly);
+        toggle(s.aoiBenchmark) && toggle(s.planACreate) && toggle(s.planATestOnly) &&
+        toggle(s.instantKill);
 }
 
 CabbirdStatusV1 Status(std::uint32_t code) noexcept { return {code, 0, {}}; }
@@ -2621,6 +2625,25 @@ bool EntityDead(Runtime& r, std::int32_t id) {
     }
 }
 
+bool TryInstantKill(Runtime& r, std::int32_t id) {
+    try {
+        const Method* get = r.TryMethod(kManager, "GetEntity", kHandle, {"System.Int32"}, true);
+        if (get == nullptr) return false;
+        auto value = id;
+        Object* handle = r.Invoke(get, nullptr, {&value});
+        if (handle == nullptr) return false;
+        const Method* kill = r.TryMethod("Lens.Gameplay.Modules.BigWorld.EntityUtility",
+            "KillAliveEntity", "System.Void",
+            {"Lens.Gameplay.Modules.BigWorld.EntityHandle", "System.Int32"}, true);
+        if (kill == nullptr) return false;
+        int damage = 0;
+        r.Invoke(kill, nullptr, {&handle, &damage});
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
 // Count the entities this spot has struck whose own aliveState left the value
 // it had when the first hit landed. The baseline is read from the entity, so
 // no assumption is made about which enum value means "alive".
@@ -2719,8 +2742,15 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
         ids.push_back(target.id);
         c.struck[target.id] = StruckEntity{target.uuid, target.state, target.petId};
     }
+    if (s.instantKill != 0) {
+        int killed = 0;
+        for (const auto target : ids) if (TryInstantKill(runtime, target)) ++killed;
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "instant kill " + std::to_string(killed) + "/" + std::to_string(ids.size()));
+    } else {
     const auto result = c.aura.Strike(api, ids, static_cast<std::uint32_t>(s.maxHits));
     if (!result.error.empty()) ReportError(c, result.error);
+    }
     SettleStruck(c, runtime, now);
     ++c.killRounds;
     const int maxRounds = c.visitBoss ? 120 : 40;
@@ -2902,7 +2932,7 @@ void ProbeApi(Context& c, Runtime& r) {
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "PROBE end lines=" + std::to_string(lines));
 }
 
-constexpr const char* kDumpFilters[] = {"Spawn", "CreateMonster", "Monster"};
+constexpr const char* kDumpFilters[] = {"EAOIDisableType", "EAOIDisableReason", "AOIQualityAgent", "AliveStateNetwork", "AliveData"};
 
 void TickFieldDumps(Context& c) {
     if (c.dump == nullptr || c.dump->run == nullptr || c.dump->state == nullptr ||
@@ -3494,6 +3524,9 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.plan_a_test", "Plan A test only (no travel)")),
                 &settings.planATestOnly);
+            ui->checkbox(ui->user,
+                StringView(c.text.Text("settings.instant_kill", "Instant death (experimental)")),
+                &settings.instantKill);
         }
         ui->slider_float(ui->user,
             StringView(c.text.Text("settings.kill_interval", "Kill pass interval (s)")),
@@ -3705,9 +3738,12 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.8.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.8.3"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
+
+
 
 
 
