@@ -114,12 +114,13 @@ struct Settings {
     int planATestOnly{0};
     int instantKill{0};
     int humanize{1};
+    int bossInteract{0};
     bool operator==(const Settings&) const = default;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings, ordinary, elite, boss, weekly, verify,
     map100, map101, routeMode, clusterRadius, killInterval, maxHits, respawnWait, rescanInterval,
     bossWait, aoiScale, aoiScan, createEntities, aoiBenchmark, planACreate, planATestOnly,
-    instantKill, humanize)
+    instantKill, humanize, bossInteract)
 
 Json Toggle() { return {{"type", "integer"}, {"minimum", 0}, {"maximum", 1}}; }
 Json Number(double minimum, double maximum) {
@@ -151,7 +152,8 @@ Json Schema() {
         {"planACreate", Toggle()},
         {"planATestOnly", Toggle()},
         {"instantKill", Toggle()},
-        {"humanize", Toggle()}};
+        {"humanize", Toggle()},
+        {"bossInteract", Toggle()}};
     Json required = Json::array();
     for (const auto& item : properties.items()) required.push_back(item.key());
     return {{"type", "object"},
@@ -171,7 +173,7 @@ bool Valid(const Settings& s) {
         s.bossWait >= 5.f && s.bossWait <= 60.f && std::isfinite(s.aoiScale) &&
         s.aoiScale >= 1.f && s.aoiScale <= 16.f && toggle(s.aoiScan) && toggle(s.createEntities) &&
         toggle(s.aoiBenchmark) && toggle(s.planACreate) && toggle(s.planATestOnly) &&
-        toggle(s.instantKill) && toggle(s.humanize);
+        toggle(s.instantKill) && toggle(s.humanize) && toggle(s.bossInteract);
 }
 
 CabbirdStatusV1 Status(std::uint32_t code) noexcept { return {code, 0, {}}; }
@@ -2591,6 +2593,58 @@ std::string NearbySummary(Context& c, Runtime& runtime, const CabbirdUnityPlayer
     }
 }
 
+bool TryBossInteract(Context& c, Runtime& r, int entityId) {
+    try {
+        const Method* getMgr = r.TryMethod(kWorldClass, "get_InteractMgr", "@ref", {}, true);
+        Object* mgr = getMgr ? r.Invoke(getMgr) : nullptr;
+        if (mgr == nullptr) return false;
+        const Method* get = r.TryMethod(kManager, "GetEntity",
+            "Lens.Gameplay.Modules.BigWorld.EntityHandle", {"System.Int32"}, true);
+        if (get == nullptr) return false;
+        int idArg = entityId;
+        Object* handle = r.Invoke(get, nullptr, {&idArg});
+        if (handle == nullptr) return false;
+        int configId = 0;
+        auto* handleClass = r.Api().v1.il2cpp_object_get_class(handle);
+        const Method* getEntity = r.TryMethod(handleClass, "get_entity", "@ref");
+        Object* entity = getEntity ? r.Invoke(getEntity, handle) : nullptr;
+        if (entity != nullptr) {
+            Object* data = r.Ref(entity, "data", "@ref");
+            Object* config = data ? r.Ref(data, "config", "@ref") : nullptr;
+            if (config != nullptr) {
+                if (const Method* getConfigId = r.TryMethod(
+                        r.Api().v1.il2cpp_object_get_class(config), "get_id", "System.Int32")) {
+                    auto* boxed = r.Invoke(getConfigId, config);
+                    configId = boxed ? r.Value<std::int32_t>(boxed) : 0;
+                }
+            }
+        }
+        if (const Method* getSid = r.TryMethod(r.Api().v1.il2cpp_object_get_class(mgr),
+                "GetInteractSidWithConfigId", "System.Int32",
+                {"Lens.Gameplay.Modules.BigWorld.EntityHandle", "System.Int32"})) {
+            auto* boxed = r.Invoke(getSid, mgr, {&handle, &configId});
+            const int sid = boxed ? r.Value<std::int32_t>(boxed) : 0;
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "boss interact entity=" + std::to_string(entityId) + " config=" +
+                    std::to_string(configId) + " sid=" + std::to_string(sid));
+            if (sid > 0) {
+                if (const Method* click = r.TryMethod(r.Api().v1.il2cpp_object_get_class(mgr),
+                        "TryTriggerButtonClick", "System.Boolean", {"System.Int32"})) {
+                    int sidArg = sid;
+                    auto* clicked = r.Invoke(click, mgr, {&sidArg});
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        std::string("boss interact click=") +
+                            (clicked && r.Value<bool>(clicked) ? "true" : "false"));
+                }
+            }
+        }
+    } catch (const std::exception& error) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            std::string("boss interact exception: ") + error.what());
+    } catch (...) {}
+    return false;
+}
+
 void TickSettle(Context& c, Runtime& runtime, const Settings& s,
                 const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
     if (now < c.settleAt) return;
@@ -2618,6 +2672,13 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
     c.lastEntities = static_cast<int>(infos.size());
     c.lastTargets = targets;
     if (targets > 0) {
+        if (s.bossInteract != 0) {
+            for (const auto& info : infos) {
+                if (!Wanted(access, info, s)) continue;
+                TryBossInteract(c, runtime, info.id);
+                break;
+            }
+        }
         c.phase = Phase::Kill;
         c.nextKill = now;
         c.killRounds = 0;
@@ -2991,7 +3052,7 @@ void ProbeApi(Context& c, Runtime& r) {
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "PROBE end lines=" + std::to_string(lines));
 }
 
-constexpr const char* kDumpFilters[] = {"WorldInteractObject", "WorldInteractActionInvoker", "EnterBossFieldAction"};
+constexpr const char* kDumpFilters[] = {"AzurWorld"};
 
 void TickFieldDumps(Context& c) {
     if (c.dump == nullptr || c.dump->run == nullptr || c.dump->state == nullptr ||
@@ -3579,6 +3640,9 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.aoi_scan", "AOI scan without teleport")),
                 &settings.aoiScan);
+            ui->checkbox(ui->user,
+                StringView(c.text.Text("settings.boss_interact", "Boss interact (experimental)")),
+                &settings.bossInteract);
             // Plan A controls removed: client-side entity creation is not viable.
             // Instant-death experiment removed: KillAliveEntity did not produce server deaths.
         }
@@ -3793,9 +3857,14 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.9.7"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.10.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
+
+
+
+
 
 
 

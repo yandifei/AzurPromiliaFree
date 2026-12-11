@@ -1,0 +1,657 @@
+// dump.cs generated from a Game-domain IL2CPP snapshot
+// module: GameAssembly.dll base=0x7FF9788A0000 size=0x12871000
+// method pointers: inside_module=98 outside_module=0
+// counters: images=175 classes=2 fields=21 methods=98 properties=0 contained_faults=0 thread_attached=1
+// walks requested: fields=1 methods=1 properties=0 interfaces=0 method_image_filter=(all images)
+
+// ===== image: mscorlib.dll (2087 classes)
+
+
+// ===== image: Unity.RenderPipelines.Azur.Runtime.dll (1323 classes)
+
+
+// ===== image: System.dll (1242 classes)
+
+
+// ===== image: UnityEngine.UIElementsModule.dll (1110 classes)
+
+
+// ===== image: System.Xml.dll (754 classes)
+
+
+// ===== image: UnityEngine.CoreModule.dll (997 classes)
+
+
+// ===== image: Unity.InputSystem.dll (640 classes)
+
+
+// ===== image: AstarPathfindingProject.dll (777 classes)
+
+
+// ===== image: Vuplex.WebView.dll (171 classes)
+
+
+// ===== image: System.Data.dll (241 classes)
+
+
+// ===== image: Newtonsoft.Json.dll (448 classes)
+
+
+// ===== image: AzurFrameworkRuntime.dll (661 classes)
+
+
+// ===== image: AlibabaCloud.SDK.Csas20230120.dll (696 classes)
+
+
+// ===== image: Proxima.dll (89 classes)
+
+
+// ===== image: System.Core.dll (728 classes)
+
+
+// ===== image: Unity.Mathematics.dll (95 classes)
+
+
+// ===== image: MagicaClothV2.dll (361 classes)
+
+
+// ===== image: MagicaCloth.dll (315 classes)
+
+
+// ===== image: UniTask.dll (510 classes)
+
+
+// ===== image: RootMotion.dll (234 classes)
+
+
+// ===== image: Unity.TextMeshPro.dll (177 classes)
+
+
+// ===== image: AK.Wwise.Unity.API.dll (194 classes)
+
+
+// ===== image: AzurShell.dll (340 classes)
+
+
+// ===== image: YooAsset.dll (404 classes)
+
+
+// ===== image: BestHTTP.dll (247 classes)
+
+
+// ===== image: Cinemachine.dll (244 classes)
+
+
+// ===== image: CriMw.CriWare.Runtime.dll (347 classes)
+
+
+// ===== image: ZString.dll (100 classes)
+
+
+// ===== image: UnityEngine.UI.dll (206 classes)
+
+
+// ===== image: BouncyCastle.Cryptography.dll (127 classes)
+
+
+// ===== image: Unity.RenderPipelines.Azur.Core.Runtime.dll (281 classes)
+
+
+// ===== image: Dreamteck.Splines.dll (152 classes)
+
+
+// ===== image: UnityEngine.TextCoreTextEngineModule.dll (68 classes)
+
+
+// ===== image: Lens.Framework.Animancer.dll (192 classes)
+
+
+// ===== image: Live2D.Cubism.dll (208 classes)
+
+
+// ===== image: AzurEngine.dll (268 classes)
+
+
+// ===== image: RenderHeads.AVProMovieCapture.Runtime.dll (117 classes)
+
+
+// ===== image: spine-csharp.dll (129 classes)
+
+
+// ===== image: Unity.Collections.dll (251 classes)
+
+
+// ===== image: AVProVideo.Runtime.dll (164 classes)
+
+
+// ===== image: UnityEngine.IMGUIModule.dll (54 classes)
+
+
+// ===== image: DOTween.dll (191 classes)
+
+
+// ===== image: proxima-websocket-sharp.dll (101 classes)
+
+
+// ===== image: Pathfinding.Ionic.Zip.Reduced.dll (87 classes)
+
+
+// ===== image: AzurCore.dll (143 classes)
+
+
+// ===== image: Protobuf-net.dll (119 classes)
+
+
+// ===== image: spine-unity.dll (104 classes)
+
+
+// ===== image: RuntimeInspector.Runtime.dll (116 classes)
+
+
+// ===== image: Unity.Splines.dll (107 classes)
+
+
+// ===== image: AzurPrecompile.dll (116 classes)
+
+
+// ===== image: UnityEngine.ParticleSystemModule.dll (94 classes)
+
+
+// ===== image: Drawing.dll (99 classes)
+
+
+// ===== image: Mono.Security.dll (110 classes)
+
+
+// ===== image: BurstAOT.dll (120 classes)
+
+
+// ===== image: UnityEngine.AnimationModule.dll (94 classes)
+
+
+// ===== image: UnityEngine.PhysicsModule.dll (69 classes)
+
+
+// ===== image: Unity.Timeline.dll (118 classes)
+
+
+// ===== image: UnityEngine.Physics2DModule.dll (59 classes)
+
+
+// ===== image: AzurAudio.Runtime.dll (99 classes)
+
+
+// ===== image: COSXML.dll (277 classes)
+
+
+// ===== image: Unity.SharpZipLib.dll (81 classes)
+
+
+// ===== image: com.bennykok.runtime-debug-action.dll (99 classes)
+
+
+// ===== image: UnityEngine.dll (1 classes)
+
+
+// ===== image: Aliyun.Credentials.dll (80 classes)
+
+
+// ===== image: System.Net.Http.dll (87 classes)
+
+
+// ===== image: Clipper2Lib.dll (55 classes)
+
+
+// ===== image: AK.Wwise.Unity.MonoBehaviour.dll (73 classes)
+
+
+// ===== image: Unity.2D.Animation.Runtime.dll (77 classes)
+
+
+// ===== image: UnityEngine.AndroidJNIModule.dll (16 classes)
+
+
+// ===== image: Unity.Burst.dll (64 classes)
+
+
+// ===== image: andywiecko.BurstTriangulator.dll (49 classes)
+
+
+// ===== image: NewAssembly.dll (38 classes)
+
+
+// ===== image: AlibabaCloud.OpenApiClient.dll (17 classes)
+
+
+// ===== image: Unity.ProBuilder.dll (36 classes)
+
+
+// ===== image: Poco.dll (42 classes)
+
+
+// ===== image: UnityEngine.TerrainModule.dll (26 classes)
+
+
+// ===== image: LitJson.dll (37 classes)
+
+
+// ===== image: System.Numerics.dll (20 classes)
+
+
+// ===== image: Sirenix.OdinInspector.Attributes.dll (7 classes)
+
+
+// ===== image: Streaming.Utils.dll (24 classes)
+
+
+// ===== image: System.Drawing.dll (11 classes)
+
+
+// ===== image: Ak.Wwise.Api.WAAPI.dll (80 classes)
+
+
+// ===== image: TaggedAlloc.dll (55 classes)
+
+
+// ===== image: UnityEngine.PropertiesModule.dll (105 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestModule.dll (18 classes)
+
+
+// ===== image: UnityEngine.AudioModule.dll (38 classes)
+
+
+// ===== image: BrgData.dll (54 classes)
+
+
+// ===== image: com.olegknyazev.softmask.dll (38 classes)
+
+
+// ===== image: AssetPerfCheck.Runtime.dll (60 classes)
+
+
+// ===== image: System.Xml.Linq.dll (38 classes)
+
+
+// ===== image: AzurEngine.QualityOverride.dll (26 classes)
+
+
+// ===== image: UnityEngine.AIModule.dll (21 classes)
+
+
+// ===== image: UnityEngine.TextCoreFontEngineModule.dll (24 classes)
+
+
+// ===== image: Dreamteck.Utilities.dll (16 classes)
+
+
+// ===== image: Assembly-CSharp-firstpass.dll (36 classes)
+
+
+// ===== image: XNode.dll (36 classes)
+
+
+// ===== image: Tea.dll (34 classes)
+
+
+// ===== image: UnityEngine.TilemapModule.dll (20 classes)
+
+
+// ===== image: Unity.Animation.Rigging.dll (40 classes)
+
+
+// ===== image: Unity.InputSystem.PS5.dll (28 classes)
+
+
+// ===== image: Azur.BackgroundDownload.dll (24 classes)
+
+
+// ===== image: UnityEngine.InputLegacyModule.dll (21 classes)
+
+
+// ===== image: _AVProVideo.Extensions.VideoPlayer.dll (12 classes)
+
+
+// ===== image: MJUnionSDK.dll (41 classes)
+
+
+// ===== image: UnityEngine.TextRenderingModule.dll (16 classes)
+
+
+// ===== image: UnityEngine.UIModule.dll (12 classes)
+
+
+// ===== image: AK.Wwise.Unity.Timeline.dll (24 classes)
+
+
+// ===== image: UnityEngine.NVIDIAModule.dll (27 classes)
+
+
+// ===== image: UnityEngine.XRModule.dll (31 classes)
+
+
+// ===== image: AlibabaCloud.TeaUtil.dll (14 classes)
+
+
+// ===== image: System.IO.Hashing.dll (23 classes)
+
+
+// ===== image: UnityWebSocket.Runtime.dll (21 classes)
+
+
+// ===== image: Animancer.FSM.dll (24 classes)
+
+
+// ===== image: NativeGallery.Runtime.dll (24 classes)
+
+
+// ===== image: AlibabaCloud.OpenApiUtil.dll (8 classes)
+
+
+// ===== image: UnityEngine.SharedInternalsModule.dll (31 classes)
+
+
+// ===== image: UnityEngine.VideoModule.dll (16 classes)
+
+
+// ===== image: AVProVideo.Extensions.UnityUI.dll (9 classes)
+
+
+// ===== image: UnityEngine.VFXModule.dll (14 classes)
+
+
+// ===== image: UnityEngine.AssetBundleModule.dll (6 classes)
+
+
+// ===== image: AK.Wwise.Unity.API.WwiseTypes.dll (30 classes)
+
+
+// ===== image: DOTweenPro.dll (13 classes)
+
+
+// ===== image: HlLOD.dll (21 classes)
+
+
+// ===== image: AzurEngine.WorldPartition.Abstractions.dll (25 classes)
+
+
+// ===== image: spine-timeline.dll (14 classes)
+
+
+// ===== image: UnityEngine.DirectorModule.dll (2 classes)
+
+
+// ===== image: AntiCheatExpert.dll (23 classes)
+
+
+// ===== image: UnityEngine.ImageConversionModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.SubsystemsModule.dll (14 classes)
+
+
+// ===== image: UnityEngine.ClothModule.dll (4 classes)
+
+
+// ===== image: AlibabaCloud.TeaXML.dll (6 classes)
+
+
+// ===== image: HybridCLR.Runtime.dll (11 classes)
+
+
+// ===== image: UnityEngine.InputModule.dll (7 classes)
+
+
+// ===== image: UnityEngine.UnityAnalyticsModule.dll (11 classes)
+
+
+// ===== image: UnityEngine.GridModule.dll (5 classes)
+
+
+// ===== image: AlibabaCloud.GatewaySpi.dll (7 classes)
+
+
+// ===== image: UnityEngine.JSONSerializeModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.VehiclesModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.SpriteMaskModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestTextureModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.VRModule.dll (4 classes)
+
+
+// ===== image: NReco.Csv.dll (9 classes)
+
+
+// ===== image: UnityEngine.ScreenCaptureModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.SpriteShapeModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.TerrainPhysicsModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.WindModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.StreamingModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestAssetBundleModule.dll (2 classes)
+
+
+// ===== image: AzurEngine.Events.dll (18 classes)
+
+
+// ===== image: PackageTools.dll (12 classes)
+
+
+// ===== image: System.Runtime.CompilerServices.Unsafe.dll (6 classes)
+
+
+// ===== image: UniTask.YooAsset.dll (7 classes)
+
+
+// ===== image: Unity.Formats.Fbx.Runtime.dll (9 classes)
+
+
+// ===== image: Unity.MemoryProfiler.dll (12 classes)
+
+
+// ===== image: System.Configuration.dll (15 classes)
+
+
+// ===== image: Unity.RenderPipeline.Azur.ShaderLibrary.dll (16 classes)
+
+
+// ===== image: AlibabaCloud.EndpointUtil.dll (2 classes)
+
+
+// ===== image: AssetsLoader.dll (8 classes)
+
+
+// ===== image: CriMw.CriWare.Vp9.Runtime.dll (7 classes)
+
+
+// ===== image: PerfdogExtension.dll (7 classes)
+
+
+// ===== image: System.Runtime.Serialization.dll (5 classes)
+
+
+// ===== image: Unity.Profiling.Core.dll (10 classes)
+
+
+// ===== image: AnimationCurveManipulationRuntime.dll (7 classes)
+
+
+// ===== image: OverdrawForURP.dll (7 classes)
+
+
+// ===== image: Unity.InternalAPIEngineBridge.001.dll (3 classes)
+
+
+// ===== image: AVProVideo.Extensions.Timeline.dll (3 classes)
+
+
+// ===== image: AVProVideo.Extensions.VisualEffectGraph.dll (3 classes)
+
+
+// ===== image: Unity.Collections.LowLevel.ILSupport.dll (2 classes)
+
+
+// ===== image: Unity.Burst.Unsafe.dll (3 classes)
+
+
+// ===== image: __Generated (5 classes)
+
+
+// ===== image: AzurLoader.dll (133 classes)
+
+
+// ===== image: AzurProto.dll (2134 classes)
+
+
+// ===== image: AzurFramework.dll (146 classes)
+
+
+// ===== image: Assembly-CSharp.dll (27793 classes)
+
+public class Azur.Gameplay.World.WorldInteract.WorldInteractManager : Azur.Gameplay.Core.Play.BasePlay
+{
+    private System.Collections.Generic.Dictionary<System.Int32,Azur.Gameplay.World.WorldInteract.WorldInteractObject> m_AllWorldInteracts; // 0x40
+    private System.Collections.Generic.HashSet<System.Int32> m_ToActiveList; // 0x48
+    private System.Collections.Generic.HashSet<System.Int32> m_ToDeactiveList; // 0x50
+    private System.Collections.Generic.List<Azur.Gameplay.World.WorldInteract.WorldInteractObject> m_PendingReleaseInteracts; // 0x58
+    private System.Collections.Generic.List<System.Int32> m_StateChangeBuffer; // 0x60
+    private System.Boolean m_IsClearing; // 0x68
+    private System.Int32 m_InteractionDispatchDepth; // 0x6C
+    private System.Collections.Generic.HashSet<System.Int32> m_ActiveWorldInteracts; // 0x70
+    private readonly Azur.Gameplay.World.WorldInteract.WorldInteractUIController m_UIController; // 0x78
+    private readonly Azur.Gameplay.World.WorldInteract.WorldInteractEntityController m_EntityController; // 0x80
+    private readonly Azur.Gameplay.World.WorldInteract.WorldInteractVirtualPointController m_VirtualPointController; // 0x88
+    private readonly Azur.Gameplay.World.WorldInteract.WorldInteractOutlineController m_OutlineController; // 0x90
+    private readonly Azur.Gameplay.World.WorldInteract.WorldInteractTrackerController m_TrackerController; // 0x98
+    private System.Collections.Generic.HashSet<System.Int32> forceWhiteList; // 0xA0
+    private Azur.Gameplay.World.WorldInteract.PlayerInteractStatus m_lastPlayerStatus; // 0xA8
+    private System.Action<Azur.Gameplay.World.WorldInteract.WorldInteractPresentationSnapshot> PresentationAdded; // 0xB0
+    private System.Action<Azur.Gameplay.World.WorldInteract.WorldInteractPresentationSnapshot> PresentationChanged; // 0xB8
+    private System.Action<System.Int32> PresentationRemoved; // 0xC0
+    public System.Collections.Generic.HashSet<Lens.Gameplay.Modules.BigWorld.EFsmStateType> simpleCollectActionValidState; // 0xC8
+    public System.Collections.Generic.HashSet<Lens.Gameplay.Modules.BigWorld.EFsmStateType> collectActionValidState; // 0xD0
+    private Lens.Gameplay.Modules.BigWorld.AzurPlayCommonDegradeItem m_degradeItem; // 0xD8
+    public System.Collections.Generic.HashSet<System.Int32> get_ForceWhiteList(); // RVA: 0x42DB2C0 Offset: 0x42DB2C0 VA: 0x7FF97CB7B2C0 Token: 0x602833A
+    internal System.Void add_PresentationAdded(System.Action<Azur.Gameplay.World.WorldInteract.WorldInteractPresentationSnapshot>); // RVA: 0x42DAFF0 Offset: 0x42DAFF0 VA: 0x7FF97CB7AFF0 Token: 0x602833B
+    internal System.Void remove_PresentationAdded(System.Action<Azur.Gameplay.World.WorldInteract.WorldInteractPresentationSnapshot>); // RVA: 0x42DB310 Offset: 0x42DB310 VA: 0x7FF97CB7B310 Token: 0x602833C
+    internal System.Void add_PresentationChanged(System.Action<Azur.Gameplay.World.WorldInteract.WorldInteractPresentationSnapshot>); // RVA: 0x42DB0E0 Offset: 0x42DB0E0 VA: 0x7FF97CB7B0E0 Token: 0x602833D
+    internal System.Void remove_PresentationChanged(System.Action<Azur.Gameplay.World.WorldInteract.WorldInteractPresentationSnapshot>); // RVA: 0x42DB400 Offset: 0x42DB400 VA: 0x7FF97CB7B400 Token: 0x602833E
+    internal System.Void add_PresentationRemoved(System.Action<System.Int32>); // RVA: 0x42DB1D0 Offset: 0x42DB1D0 VA: 0x7FF97CB7B1D0 Token: 0x602833F
+    internal System.Void remove_PresentationRemoved(System.Action<System.Int32>); // RVA: 0x42DB4F0 Offset: 0x42DB4F0 VA: 0x7FF97CB7B4F0 Token: 0x6028340
+    public static Azur.Gameplay.World.WorldInteract.IInteractModel CollectInteractModel(Lens.Gameplay.Modules.BigWorld.WorldEntity); // RVA: 0x42D7530 Offset: 0x42D7530 VA: 0x7FF97CB77530 Token: 0x6028341
+    public System.Void TryTrackInteraction(System.Int32); // RVA: 0x42DAA00 Offset: 0x42DAA00 VA: 0x7FF97CB7AA00 Token: 0x6028342
+    public System.Boolean TryTriggerButtonClick(System.Int32); // RVA: 0x42DAA90 Offset: 0x42DAA90 VA: 0x7FF97CB7AA90 Token: 0x6028343
+    public System.Boolean TryNotifyButtonSelected(System.Int32); // RVA: 0x42DA6B0 Offset: 0x42DA6B0 VA: 0x7FF97CB7A6B0 Token: 0x6028344
+    protected virtual System.Void OnCreate(); // RVA: 0x42D8520 Offset: 0x42D8520 VA: 0x7FF97CB78520 Token: 0x6028345
+    protected virtual System.Void OnDispose(); // RVA: 0x42D8A20 Offset: 0x42D8A20 VA: 0x7FF97CB78A20 Token: 0x6028346
+    private System.Void InitCollectActionValidState(); // RVA: 0x42D7FC0 Offset: 0x42D7FC0 VA: 0x7FF97CB77FC0 Token: 0x6028347
+    private System.Void OnServerDayChange(System.Int32, System.Object); // RVA: 0x42D8CB0 Offset: 0x42D8CB0 VA: 0x7FF97CB78CB0 Token: 0x6028348
+    protected virtual System.Void OnUpdate(System.Single); // RVA: 0x42D8DB0 Offset: 0x42D8DB0 VA: 0x7FF97CB78DB0 Token: 0x6028349
+    public System.Void OnEnterScene(); // RVA: 0x42D8BA0 Offset: 0x42D8BA0 VA: 0x7FF97CB78BA0 Token: 0x602834A
+    public System.Void SetWorldInteractUI(Azur.Gameplay.World.WorldInteract.WorldInteractData, System.Boolean); // RVA: 0x42DA450 Offset: 0x42DA450 VA: 0x7FF97CB7A450 Token: 0x602834B
+    public System.Void OnLeaveScene(); // RVA: 0x42D8BF0 Offset: 0x42D8BF0 VA: 0x7FF97CB78BF0 Token: 0x602834C
+    private System.Void ClearAllInteracts(); // RVA: 0x42D71C0 Offset: 0x42D71C0 VA: 0x7FF97CB771C0 Token: 0x602834D
+    internal System.Void BeginInteractionDispatch(); // RVA: 0x42D7170 Offset: 0x42D7170 VA: 0x7FF97CB77170 Token: 0x602834E
+    internal System.Void EndInteractionDispatch(); // RVA: 0x42D75B0 Offset: 0x42D75B0 VA: 0x7FF97CB775B0 Token: 0x602834F
+    private static System.Void ReleaseWorldInteract(Azur.Gameplay.World.WorldInteract.WorldInteractObject); // RVA: 0x42D96B0 Offset: 0x42D96B0 VA: 0x7FF97CB796B0 Token: 0x6028350
+    private System.Void FlushPendingReleases(); // RVA: 0x42D7680 Offset: 0x42D7680 VA: 0x7FF97CB77680 Token: 0x6028351
+    public Azur.Gameplay.World.WorldInteract.WorldInteractObject AddVirtualPointWorldInteract(UnityEngine.Vector3, System.Int32, System.String, Lens.Gameplay.Modules.BigWorld.CommonArgs); // RVA: 0x42D6DA0 Offset: 0x42D6DA0 VA: 0x7FF97CB76DA0 Token: 0x6028352
+    public Azur.Gameplay.World.WorldInteract.WorldInteractObject AddVirtualPointWorldInteract(Azur.Gameplay.World.WorldInteract.WorldInteractVirtualPoint, System.Int32, System.String, System.Boolean); // RVA: 0x42D6CE0 Offset: 0x42D6CE0 VA: 0x7FF97CB76CE0 Token: 0x6028353
+    public System.Void RemoveVirtualPointWorldInteract(System.Int32); // RVA: 0x42D9CB0 Offset: 0x42D9CB0 VA: 0x7FF97CB79CB0 Token: 0x6028354
+    public System.Void ModifyVirtualPointPosition(System.Int32, UnityEngine.Vector3); // RVA: 0x42D8370 Offset: 0x42D8370 VA: 0x7FF97CB78370 Token: 0x6028355
+    public Azur.Gameplay.World.WorldInteract.WorldInteractObject AddInteractByConfigId(Lens.Gameplay.Modules.BigWorld.EntityHandle, System.Int32, System.String, System.Boolean); // RVA: 0x42D6930 Offset: 0x42D6930 VA: 0x7FF97CB76930 Token: 0x6028356
+    public Azur.Gameplay.World.WorldInteract.WorldInteractObject AddMonoInteractByConfigId(UnityEngine.GameObject, System.Int32, Lens.Gameplay.Modules.BigWorld.EntityHandle, System.String, System.Boolean); // RVA: 0x42D69F0 Offset: 0x42D69F0 VA: 0x7FF97CB769F0 Token: 0x6028357
+    public System.Void RemoveInteractBySId(Lens.Gameplay.Modules.BigWorld.EntityHandle, System.Int32); // RVA: 0x42D9920 Offset: 0x42D9920 VA: 0x7FF97CB79920 Token: 0x6028358
+    public System.Void RemoveInteractByConfigId(Lens.Gameplay.Modules.BigWorld.EntityHandle, System.Int32); // RVA: 0x42D9800 Offset: 0x42D9800 VA: 0x7FF97CB79800 Token: 0x6028359
+    public System.Int32 GetInteractSidWithConfigId(Lens.Gameplay.Modules.BigWorld.EntityHandle, System.Int32); // RVA: 0x42D7C30 Offset: 0x42D7C30 VA: 0x7FF97CB77C30 Token: 0x602835A
+    public System.Void TryRemoveWorldInteractComponent(Lens.Gameplay.Modules.BigWorld.EntityHandle); // RVA: 0x42DA7B0 Offset: 0x42DA7B0 VA: 0x7FF97CB7A7B0 Token: 0x602835B
+    public System.Void TryAddWorldInteractComponent(Lens.Gameplay.Modules.BigWorld.EntityHandle); // RVA: 0x42DA630 Offset: 0x42DA630 VA: 0x7FF97CB7A630 Token: 0x602835C
+    public System.Void TryAddModelTipsAction(Lens.Gameplay.Modules.BigWorld.EntityHandle); // RVA: 0x42DA5B0 Offset: 0x42DA5B0 VA: 0x7FF97CB7A5B0 Token: 0x602835D
+    public System.Void TrySetWorldInteractComponentActive(Lens.Gameplay.Modules.BigWorld.EntityHandle, System.Boolean); // RVA: 0x42DA8B0 Offset: 0x42DA8B0 VA: 0x7FF97CB7A8B0 Token: 0x602835E
+    public System.Void TrySetWorldInteractComponentVisible(Lens.Gameplay.Modules.BigWorld.EntityHandle, System.Boolean, System.Boolean); // RVA: 0x42DA950 Offset: 0x42DA950 VA: 0x7FF97CB7A950 Token: 0x602835F
+    public Azur.Gameplay.World.WorldInteract.WorldInteractObject AddMonoInteractByConfigId(UnityEngine.GameObject, System.Int32, Lens.Framework.IClass, System.String, System.Boolean); // RVA: 0x42D6AC0 Offset: 0x42D6AC0 VA: 0x7FF97CB76AC0 Token: 0x6028360
+    public System.Void RemoveInteractBySId(Lens.Framework.IClass, System.Int32); // RVA: 0x42D9890 Offset: 0x42D9890 VA: 0x7FF97CB79890 Token: 0x6028361
+    public System.Void RemoveMonoInteractBySId(UnityEngine.GameObject, System.Int32); // RVA: 0x42D9A90 Offset: 0x42D9A90 VA: 0x7FF97CB79A90 Token: 0x6028362
+    public System.Void RemoveInteractByConfigId(Lens.Framework.IClass, System.Int32); // RVA: 0x42D9770 Offset: 0x42D9770 VA: 0x7FF97CB79770 Token: 0x6028363
+    public System.Void RemoveMonoInteractByConfigId(UnityEngine.GameObject, System.Int32); // RVA: 0x42D99B0 Offset: 0x42D99B0 VA: 0x7FF97CB799B0 Token: 0x6028364
+    public System.Void RemoveMonoInteractComponent(UnityEngine.GameObject); // RVA: 0x42D9B70 Offset: 0x42D9B70 VA: 0x7FF97CB79B70 Token: 0x6028365
+    public System.Int32 GetInteractSidWithConfigId(Lens.Framework.IClass, System.Int32); // RVA: 0x42D7CC0 Offset: 0x42D7CC0 VA: 0x7FF97CB77CC0 Token: 0x6028366
+    public System.Void TryRemoveWorldInteractComponent(Lens.Framework.IClass); // RVA: 0x42DA830 Offset: 0x42DA830 VA: 0x7FF97CB7A830 Token: 0x6028367
+    public System.Void GetAllActiveWorldInteracts(System.Collections.Generic.List<Azur.Gameplay.World.WorldInteract.WorldInteractObject>&); // RVA: 0x42D7820 Offset: 0x42D7820 VA: 0x7FF97CB77820 Token: 0x6028368
+    private System.Void FillAllActiveWorldInteracts(System.Collections.Generic.List<Azur.Gameplay.World.WorldInteract.WorldInteractObject>); // RVA: 0x42D7620 Offset: 0x42D7620 VA: 0x7FF97CB77620 Token: 0x6028369
+    public System.Void GetAllWorldInteracts(System.Collections.Generic.List<Azur.Gameplay.World.WorldInteract.WorldInteractObject>&); // RVA: 0x42D7A20 Offset: 0x42D7A20 VA: 0x7FF97CB77A20 Token: 0x602836A
+    public Azur.Gameplay.World.WorldInteract.WorldInteractObject GetWorldInteract(System.Int32); // RVA: 0x42D7F10 Offset: 0x42D7F10 VA: 0x7FF97CB77F10 Token: 0x602836B
+    public System.Boolean IsInteractActive(System.Int32); // RVA: 0x42D82B0 Offset: 0x42D82B0 VA: 0x7FF97CB782B0 Token: 0x602836C
+    public System.Int32 GetShownInteractiveCount(); // RVA: 0x42D7DF0 Offset: 0x42D7DF0 VA: 0x7FF97CB77DF0 Token: 0x602836D
+    public System.Void AddWorldInteract(Azur.Gameplay.World.WorldInteract.WorldInteractObject); // RVA: 0x42D6F10 Offset: 0x42D6F10 VA: 0x7FF97CB76F10 Token: 0x602836E
+    public System.Void RemoveWorldInteract(System.Int32); // RVA: 0x42D9DC0 Offset: 0x42D9DC0 VA: 0x7FF97CB79DC0 Token: 0x602836F
+    public System.Void SetWorldInteractActive(System.Int32, System.Boolean); // RVA: 0x42DA0A0 Offset: 0x42DA0A0 VA: 0x7FF97CB7A0A0 Token: 0x6028370
+    public System.Void SetWorldInteractEnabled(System.Int32, System.Boolean); // RVA: 0x42DA1B0 Offset: 0x42DA1B0 VA: 0x7FF97CB7A1B0 Token: 0x6028371
+    internal System.Void NotifyPresentationChanged(Azur.Gameplay.World.WorldInteract.WorldInteractObject); // RVA: 0x42D8430 Offset: 0x42D8430 VA: 0x7FF97CB78430 Token: 0x6028372
+    public System.Void SetWorldInteractVisible(System.Int32, System.Boolean); // RVA: 0x42DA530 Offset: 0x42DA530 VA: 0x7FF97CB7A530 Token: 0x6028373
+    public System.Void SetAllWorldInteractUIVisible(System.Boolean, System.String); // RVA: 0x42DA000 Offset: 0x42DA000 VA: 0x7FF97CB7A000 Token: 0x6028374
+    public System.Void AddWhiteListConfigId(System.Int32); // RVA: 0x42D6E80 Offset: 0x42D6E80 VA: 0x7FF97CB76E80 Token: 0x6028375
+    public System.Void RemoveWhiteListConfigId(System.Int32); // RVA: 0x42D9D30 Offset: 0x42D9D30 VA: 0x7FF97CB79D30 Token: 0x6028376
+    private System.Void RegisterWorldBattleDegradeItems(); // RVA: 0x42D9630 Offset: 0x42D9630 VA: 0x7FF97CB79630 Token: 0x6028377
+    private System.Void UnregisterWorldBattleDegradeItems(); // RVA: 0x42DAC70 Offset: 0x42DAC70 VA: 0x7FF97CB7AC70 Token: 0x6028378
+    public System.Void .ctor(); // RVA: 0x42DACD0 Offset: 0x42DACD0 VA: 0x7FF97CB7ACD0 Token: 0x6028379
+}
+
+public class XLua.CSObjectWrap.AzurGameplayWorldWorldInteractWorldInteractManagerWrap : System.Object
+{
+    public static System.Void __Register(System.IntPtr); // RVA: 0x53B99C0 Offset: 0x53B99C0 VA: 0x7FF97DC599C0 Token: 0x60337C0
+    private static System.Int32 __CreateInstance(System.IntPtr); // RVA: 0x53B9850 Offset: 0x53B9850 VA: 0x7FF97DC59850 Token: 0x60337C1
+    private static System.Int32 _m_OnEnterScene(System.IntPtr); // RVA: 0x53BC930 Offset: 0x53BC930 VA: 0x7FF97DC5C930 Token: 0x60337C2
+    private static System.Int32 _m_SetWorldInteractUI(System.IntPtr); // RVA: 0x53BE0C0 Offset: 0x53BE0C0 VA: 0x7FF97DC5E0C0 Token: 0x60337C3
+    private static System.Int32 _m_OnLeaveScene(System.IntPtr); // RVA: 0x53BCA80 Offset: 0x53BCA80 VA: 0x7FF97DC5CA80 Token: 0x60337C4
+    private static System.Int32 _m_RemoveInteractBySId(System.IntPtr); // RVA: 0x53BCF80 Offset: 0x53BCF80 VA: 0x7FF97DC5CF80 Token: 0x60337C5
+    private static System.Int32 _m_RemoveMonoInteractBySId(System.IntPtr); // RVA: 0x53BD540 Offset: 0x53BD540 VA: 0x7FF97DC5D540 Token: 0x60337C6
+    private static System.Int32 _m_RemoveInteractByConfigId(System.IntPtr); // RVA: 0x53BCBD0 Offset: 0x53BCBD0 VA: 0x7FF97DC5CBD0 Token: 0x60337C7
+    private static System.Int32 _m_RemoveMonoInteractByConfigId(System.IntPtr); // RVA: 0x53BD330 Offset: 0x53BD330 VA: 0x7FF97DC5D330 Token: 0x60337C8
+    private static System.Int32 _m_RemoveMonoInteractComponent(System.IntPtr); // RVA: 0x53BD750 Offset: 0x53BD750 VA: 0x7FF97DC5D750 Token: 0x60337C9
+    private static System.Int32 _m_GetInteractSidWithConfigId(System.IntPtr); // RVA: 0x53BBF00 Offset: 0x53BBF00 VA: 0x7FF97DC5BF00 Token: 0x60337CA
+    private static System.Int32 _m_TryRemoveWorldInteractComponent(System.IntPtr); // RVA: 0x53BE8A0 Offset: 0x53BE8A0 VA: 0x7FF97DC5E8A0 Token: 0x60337CB
+    private static System.Int32 _m_GetAllActiveWorldInteracts(System.IntPtr); // RVA: 0x53BBA80 Offset: 0x53BBA80 VA: 0x7FF97DC5BA80 Token: 0x60337CC
+    private static System.Int32 _m_GetAllWorldInteracts(System.IntPtr); // RVA: 0x53BBCC0 Offset: 0x53BBCC0 VA: 0x7FF97DC5BCC0 Token: 0x60337CD
+    private static System.Int32 _m_GetWorldInteract(System.IntPtr); // RVA: 0x53BC440 Offset: 0x53BC440 VA: 0x7FF97DC5C440 Token: 0x60337CE
+    private static System.Int32 _m_IsInteractActive(System.IntPtr); // RVA: 0x53BC5E0 Offset: 0x53BC5E0 VA: 0x7FF97DC5C5E0 Token: 0x60337CF
+    private static System.Int32 _m_GetShownInteractiveCount(System.IntPtr); // RVA: 0x53BC2C0 Offset: 0x53BC2C0 VA: 0x7FF97DC5C2C0 Token: 0x60337D0
+    private static System.Int32 _m_AddWorldInteract(System.IntPtr); // RVA: 0x53BB890 Offset: 0x53BB890 VA: 0x7FF97DC5B890 Token: 0x60337D1
+    private static System.Int32 _m_RemoveWorldInteract(System.IntPtr); // RVA: 0x53BDC20 Offset: 0x53BDC20 VA: 0x7FF97DC5DC20 Token: 0x60337D2
+    private static System.Int32 _m_SetWorldInteractActive(System.IntPtr); // RVA: 0x53BDF30 Offset: 0x53BDF30 VA: 0x7FF97DC5DF30 Token: 0x60337D3
+    private static System.Int32 _m_SetWorldInteractVisible(System.IntPtr); // RVA: 0x53BE2F0 Offset: 0x53BE2F0 VA: 0x7FF97DC5E2F0 Token: 0x60337D4
+    private static System.Int32 _m_SetAllWorldInteractUIVisible(System.IntPtr); // RVA: 0x53BDD90 Offset: 0x53BDD90 VA: 0x7FF97DC5DD90 Token: 0x60337D5
+    private static System.Int32 _m_AddWhiteListConfigId(System.IntPtr); // RVA: 0x53BB720 Offset: 0x53BB720 VA: 0x7FF97DC5B720 Token: 0x60337D6
+    private static System.Int32 _m_RemoveWhiteListConfigId(System.IntPtr); // RVA: 0x53BDAB0 Offset: 0x53BDAB0 VA: 0x7FF97DC5DAB0 Token: 0x60337D7
+    private static System.Int32 _m_AddInteractByConfigId(System.IntPtr); // RVA: 0x53BA800 Offset: 0x53BA800 VA: 0x7FF97DC5A800 Token: 0x60337D8
+    private static System.Int32 _m_TryAddWorldInteractComponent(System.IntPtr); // RVA: 0x53BE690 Offset: 0x53BE690 VA: 0x7FF97DC5E690 Token: 0x60337D9
+    private static System.Int32 _m_TryAddModelTipsAction(System.IntPtr); // RVA: 0x53BE480 Offset: 0x53BE480 VA: 0x7FF97DC5E480 Token: 0x60337DA
+    private static System.Int32 _m_TrySetWorldInteractComponentActive(System.IntPtr); // RVA: 0x53BEBF0 Offset: 0x53BEBF0 VA: 0x7FF97DC5EBF0 Token: 0x60337DB
+    private static System.Int32 _m_TrySetWorldInteractComponentVisible(System.IntPtr); // RVA: 0x53BEE20 Offset: 0x53BEE20 VA: 0x7FF97DC5EE20 Token: 0x60337DC
+    private static System.Int32 _m_AddVirtualPointWorldInteract(System.IntPtr); // RVA: 0x53BADB0 Offset: 0x53BADB0 VA: 0x7FF97DC5ADB0 Token: 0x60337DD
+    private static System.Int32 _m_RemoveVirtualPointWorldInteract(System.IntPtr); // RVA: 0x53BD940 Offset: 0x53BD940 VA: 0x7FF97DC5D940 Token: 0x60337DE
+    private static System.Int32 _m_ModifyVirtualPointPosition(System.IntPtr); // RVA: 0x53BC770 Offset: 0x53BC770 VA: 0x7FF97DC5C770 Token: 0x60337DF
+    private static System.Int32 _g_get_ForceWhiteList(System.IntPtr); // RVA: 0x53BA650 Offset: 0x53BA650 VA: 0x7FF97DC5A650 Token: 0x60337E0
+    public System.Void .ctor(); // RVA: 0x53BA600 Offset: 0x53BA600 VA: 0x7FF97DC5A600 Token: 0x60337E1
+}
+
+
+// ===== image: ThirdPart.dll (25 classes)
+
