@@ -60,6 +60,8 @@
     "hint.no_targets": "所选地图没有可清扫的目标",
     "settings.aoi_scan": "AOI 中心扫描 不传送",
     "settings.create_entities": "按地图快照创建实体 采样",
-    "settings.aoi_scale": "AOI 加载倍率 整数"
+    "settings.aoi_scale": "AOI 加载倍率 整数",
+    "settings.aoi_benchmark": "AOI 极限测试 自动1到5",
+    "settings.plan_a": "方案A 快照直接创建奇波"
   }
 }
