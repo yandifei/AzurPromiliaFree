@@ -58,6 +58,8 @@
     "hint.no_switch": "没有启用任何击杀目标",
     "hint.no_weekly": "所选地图没有每周boss",
     "hint.no_targets": "所选地图没有可清扫的目标",
-    "settings.aoi_scale": "AOI 加载倍率"
+    "settings.aoi_scale": "AOI 加载倍率",
+    "settings.aoi_scan": "AOI 中心扫描 不传送",
+    "settings.create_entities": "按地图快照创建实体 采样"
   }
 }
