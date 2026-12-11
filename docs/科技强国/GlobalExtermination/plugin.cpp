@@ -785,7 +785,7 @@ struct Context {
     const CabbirdUnityDumpServiceV1* dump{};
     std::filesystem::path directory;
     std::filesystem::path probeDirectory;
-    int dumpIndex{};
+    int dumpIndex{-1};
     bool dumpPending{};
     CabbirdGenerationHandleV1 window{}, cleanup{}, hold{};
     CabbirdUnityMethodHookInfoV1 deathHook{sizeof(CabbirdUnityMethodHookInfoV1)};
@@ -1919,7 +1919,7 @@ bool StartCurrent(Context& c, const Settings& s, const CabbirdUnityPlayerSnapsho
 
 void RouteExhausted(Context& c, Runtime& runtime, const Settings& s,
                     const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
-    if (s.routeMode == 0 && !c.verifying && s.verify != 0) {
+    if (s.routeMode == 0 && !c.verifying && s.verify != 0 && s.aoiScan == 0) {
         WorldView view;
         std::string detail;
         if (OpenWorld(runtime, view, detail)) {
@@ -2045,6 +2045,63 @@ std::string EmptyRouteHint(Context& c, const Settings& s) {
     return c.text.Text("hint.no_targets", "The selected maps have no enabled target");
 }
 
+// AOI sweep source: cluster every fixed/random enemy object position into
+// scan points. This covers wild/random spawns the static table does not list,
+// so verify has far less left to do.
+std::vector<Visit> BuildSnapshotSweepRoute(Context& c, Runtime& r, const WorldView& view,
+                                           int scene, double spacing) {
+    std::vector<Visit> route;
+    try {
+        auto* mapClass = r.Api().v1.il2cpp_object_get_class(view.map);
+        const Method* getIds = r.TryMethod(mapClass, "GetObjectsIdByType", "@ref",
+            {"System.Int32", "Lens.Gameplay.Modules.Azur.EWorldObjectType"}, false);
+        if (getIds == nullptr) return route;
+        Object* manager = view.worldManager ? view.worldManager : view.storeManager;
+        if (manager == nullptr) return route;
+        const Method* getPos = r.TryMethod(r.Api().v1.il2cpp_object_get_class(manager),
+            "GetWorldMapCreatePos", "System.Boolean", {"System.Int32", "UnityEngine.Vector3&"});
+        if (getPos == nullptr) return route;
+        for (const char* typeName : {"FixedEnemies", "RandomEnemies"}) {
+            int type{};
+            try {
+                type = r.Enum("Lens.Gameplay.Modules.Azur.EWorldObjectType", typeName);
+            } catch (...) {
+                continue;
+            }
+            auto sceneArg = scene;
+            auto typeArg = type;
+            Object* list = r.Invoke(getIds, view.map, {&sceneArg, &typeArg});
+            if (list == nullptr) continue;
+            for (auto* item : r.Items(list)) {
+                auto id = r.Value<std::int32_t>(item);
+                Vector3 point{};
+                auto* boxed = r.Invoke(getPos, manager, {&id, &point});
+                if (boxed == nullptr || !r.Value<bool>(boxed)) continue;
+                bool duplicate = false;
+                for (const auto& visit : route) {
+                    const double dx = visit.x - point.x, dz = visit.z - point.z;
+                    if (dx * dx + dz * dz < spacing * spacing) { duplicate = true; break; }
+                }
+                if (duplicate) continue;
+                Visit visit;
+                visit.scene = scene;
+                visit.x = point.x;
+                visit.y = point.y;
+                visit.z = point.z;
+                visit.groups = 1;
+                visit.stage = Stage::Cluster;
+                route.push_back(visit);
+                if (route.size() >= 60) break;
+            }
+            if (route.size() >= 60) break;
+        }
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "route snapshot sweep scene " + std::to_string(scene) + " visits=" +
+                std::to_string(route.size()));
+    } catch (...) {}
+    return route;
+}
+
 void StartScene(Context& c, Runtime& runtime, const Settings& s,
                 const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now, int scene) {
     c.routeScene = scene;
@@ -2055,10 +2112,23 @@ void StartScene(Context& c, Runtime& runtime, const Settings& s,
         groupCount = static_cast<int>(c.route.size());
         c.lastSource = 0;
     } else {
+        if (s.aoiScan != 0) {
+            WorldView view;
+            std::string detail;
+            if (OpenWorld(runtime, view, detail)) {
+                auto sweep = BuildSnapshotSweepRoute(c, runtime, view, scene, 100.0);
+                if (!sweep.empty()) {
+                    c.route = std::move(sweep);
+                    c.groupsDone = 0;
+                    c.cursor = 0;
+                    c.lastSource = 0;
+                    if (StartCurrent(c, s, player, now)) return;
+                }
+            }
+        }
         auto groups = CollectGroups(c, scene, s);
         groupCount = static_cast<int>(groups.size());
-        c.route = ClusterRoute(groups, scene, s.aoiScan != 0
-        ? std::max(s.clusterRadius, 280.f) : s.clusterRadius, player);
+        c.route = ClusterRoute(groups, scene, s.clusterRadius, player);
     }
     c.groupsDone = 0;
     c.cursor = 0;
@@ -3209,9 +3279,11 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.4.4"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.4.5"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
+
 
 
 
