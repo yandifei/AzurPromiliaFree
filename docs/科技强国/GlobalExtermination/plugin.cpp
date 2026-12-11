@@ -874,6 +874,7 @@ struct Context {
     std::mutex lock;
     Settings settings;
     std::atomic_bool running{};
+    std::atomic_bool stopCleanupRequested{};
 
     std::vector<SpawnPoint> points;
     BossTable bossTable;
@@ -4099,6 +4100,21 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             }
         }
 
+        if (c.stopCleanupRequested.exchange(false, std::memory_order_acq_rel)) {
+            Runtime cleanup(*api, &c.cache);
+            c.presenceTargetValid.store(false, std::memory_order_release);
+            c.presenceActive = false;
+            c.aoiTargetValid = false;
+            c.aoiPending = false;
+            RestoreAoiScale(c, cleanup);
+            const auto player = ReadPlayer(c.player);
+            if (PlayerValid(player)) {
+                MoveAoi(c, cleanup, player.position[0], player.position[1],
+                    player.position[2]);
+            }
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "loop stopped: presence cleared, AOI restored");
+        }
         if (!c.running.load(std::memory_order_acquire)) return Ok();
         if (!c.auraError.empty()) {
             ReportError(c, c.auraError);
@@ -4249,6 +4265,7 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 c.struck.clear();
                 c.killedIds.clear();
                 c.killedUuids.clear();
+                c.stopCleanupRequested.store(true, std::memory_order_release);
             }
             if (!running) {
                 for (auto& done : c.done) done = false;
@@ -4610,11 +4627,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.17.3"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.17.4"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
-
 
 
 
