@@ -1118,13 +1118,16 @@ void __fastcall PresenceSendDetour(std::int32_t protocol, void* data, void* call
                                 sizeof(count));
                         c->diagCount.store(count);
                         if (count > 0 && count <= 64) {
-                            std::uintptr_t items{}, item{};
+                            std::uintptr_t items{};
+                            c->diagMatch.store(0);
                             std::memcpy(&items, reinterpret_cast<const void*>(list + 16),
                                 sizeof(items));
-                            if (items != 0)
-                                std::memcpy(&item, reinterpret_cast<const void*>(items + 32),
+                            for (std::int32_t index = 0; items != 0 && index < count; ++index) {
+                                std::uintptr_t item{};
+                                std::memcpy(&item, reinterpret_cast<const void*>(
+                                    items + 32 + static_cast<std::size_t>(index) * sizeof(void*)),
                                     sizeof(item));
-                            if (item != 0) {
+                                if (item == 0) continue;
                                 std::uint8_t has{};
                                 std::uint64_t uuid{};
                                 std::memcpy(&has, reinterpret_cast<const void*>(
@@ -1133,7 +1136,8 @@ void __fastcall PresenceSendDetour(std::int32_t protocol, void* data, void* call
                                     item + c->phItemUuid + 8), sizeof(uuid));
                                 c->diagUuid.store(uuid);
                                 c->diagOwner.store(c->presenceUuid.load());
-                                c->diagMatch.store(has == 1 && uuid == c->presenceUuid.load() ? 1 : 0);
+                                if (has == 1 && uuid == c->presenceUuid.load())
+                                    c->diagMatch.store(1);
                                 if (has == 1 && uuid == c->presenceUuid.load()) {
                                     std::uintptr_t info{}, position{};
                                     std::memcpy(&info, reinterpret_cast<const void*>(
@@ -4606,10 +4610,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.17.2"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.17.3"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
 
 
 
