@@ -177,3 +177,68 @@ EntityUtility.KillAliveEntity(handle, 0)
 2. 用 AOI 类型 disable 降低加载开销；
 3. 用「瞬时死亡」实验判断服务器对直接死亡的接受度；
 4. 若服务器不认直接死亡，保留 `Strike` + 死亡 hook 的现有方案。
+
+---
+
+## 8. 死亡 hook、服务器参与与“直接死亡”为什么不行
+
+### 8.1 死亡 hook 没有失效
+
+`EntityManager.OnEntityDead` 仍然正常工作：
+
+- 正常 `Strike` 击杀后，hook 收到事件；
+- 击杀数、蝴蝶/蝙蝠/其它分类都来自它；
+- 实测 `still-alive=0`，说明服务器死亡也到了客户端。
+
+失效的是 **直接调用死亡函数**，不是 hook。hook 只是“听死亡通知”，自己不会制造死亡。
+
+### 8.2 一次正常攻击到死亡，服务器参与在哪
+
+用后端能懂的话：
+
+```text
+客户端 = 前端/游戏服客户端
+服务器 = 后端/权威数据源
+```
+
+一次 `Strike` 的链路：
+
+```text
+1. 客户端构造 DamageElement（带 GM 校验标记）
+2. 客户端 FormulaUtility 算伤害
+3. 客户端 Entity.Execute 扣血
+4. 客户端触发死亡：
+   - EntityManager.OnEntityDead（本地事件，hook 在这里）
+   - AliveStateNetwork.Dead / MainControlDead / RemoteEntityDead（客户端 -> 服务器同步）
+5. 服务器收到死亡/血量变化，更新权威状态
+6. 掉落、任务计数、图鉴等以服务器状态为准
+```
+
+服务器参与的部分：
+
+- **实体生成 / presence**：服务器决定；
+- **死亡同步**：客户端发 `AliveStateNetwork.Dead` 之类的事件；
+- **掉落/任务/统计**：服务器权威，客户端死亡事件只是触发；
+- **校验**：服务器可以校验距离、伤害、频率；GM 标记只是客户端跳过技能合法性检查，不等于服务器完全不看。
+
+### 8.3 直接调用 KillAliveEntity 为什么没用
+
+`EntityUtility.KillAliveEntity` 只改本地 AliveData/触发本地死亡，不会自动走 `AliveStateNetwork.Dead` 的服务器同步。
+
+结果：
+
+- 客户端可能短暂显示死亡；
+- 服务器仍认为怪物活着；
+- 没有服务器死亡事件、没有掉落/任务计数；
+- 下一次同步/重载会复活或回滚；
+- 我们的实测就是 `instant kill 16/16` 反复执行，但 `spot kills` 为 0、怪物不消失。
+
+所以“去掉 GM 攻击、直接死亡函数”不能替代正常伤害链路；服务器不认，也无法计数/掉落。
+
+### 8.4 会不会“被抓”
+
+- 正常 `Strike` 会发伤害/死亡事件，服务器能看到 DPS、位置、频率；
+- 直接 `KillAliveEntity` 不发这些事件，服务器看不到死亡，但也不会给掉落/计数；
+- 想“既让服务器认、又没有攻击过程”在当前客户端架构里没有入口。
+
+结论：保留 `Strike` + `OnEntityDead` hook 是唯一可靠且可解释的击杀/计数路径。
