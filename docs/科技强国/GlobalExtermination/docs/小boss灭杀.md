@@ -318,3 +318,89 @@ if (targets > 0) {
 4. 再等待服务器扣次数/进入挑战。
 
 不再依赖 `GetAllMonsters` 里是否存在小boss。
+
+---
+
+## 10. 代码路径复核：为什么交互永远跑不到
+
+### 10.1 当前路线
+
+只勾小boss时：
+
+```text
+StartScene
+  -> BuildFixedBossRoute：只取 kind=b，按 category Enabled 过滤
+  -> visits=10（scene 100）
+StartCurrent
+  -> s.aoiScan && !visit.boss -> aoiPending=true（Elite 的 boss=false）
+TickTravel
+  -> MoveAoi(visit.x, visit.z)
+  -> phase = Settle
+TickSettle
+  -> Access.Monsters()
+  -> 计算 targets
+  -> if (targets > 0) { if (s.bossInteract) TryBossInteract(...); phase=Kill; }
+```
+
+### 10.2 实际数据
+
+b 点加载到的是：
+
+```text
+500932/t14/c0
+500133/t14/c0
+500134/t14/c0
+500023/t14/c0
+...
+```
+
+全部 `c0` 普通，`targets=0`，所以：
+
+- `TryBossInteract` 永远不执行；
+- 只有普通过滤逻辑偶尔杀 c0；
+- 9 个击杀都是开放世界普通怪；
+- `5/5` 不变。
+
+### 10.3 关键发现
+
+挑战boss **不在 `GetAllMonsters` 里**，所以不能等 `targets>0` 再交互。
+
+正确的点触发需要对 `WorldInteractManager` 做枚举，而不是对怪物列表做过滤。
+
+### 10.4 已 dump 的可用数据
+
+```text
+WorldInteractManager:
+  private Dictionary<int, WorldInteractObject> m_AllWorldInteracts; // 0x40
+  GetInteractSidWithConfigId(EntityHandle, int) -> int
+  TryTriggerButtonClick(int sid) -> bool
+
+WorldInteractObject:
+  GetData() -> WorldInteractData
+  GetAction() -> WorldInteractActionBase
+  get_CanTrigger() -> bool
+  TriggerInteract(PlayerInteractStatus)
+
+WorldInteractData:
+  sId
+  Config
+  hostPosition  // Vector3，可直接和 b 点坐标比较
+  hostForward
+  allowBattleInteract
+  ...
+
+PlayerInteractStatus:
+  None / Default / AirMount / Swimming / Jumping / Collecting / Fishing / ...
+```
+
+### 10.5 下一步实现方案
+
+1. 从 `AzurWorld.get_InteractMgr()` 拿 manager；
+2. 读 `m_AllWorldInteracts`；
+3. 把字典值转成可遍历列表（需要再确认 Dictionary 枚举的 native 调用方式）；
+4. 用 `WorldInteractData.hostPosition` 找距离 b 点最近的对象；
+5. 判断 `GetAction()` 类名是否包含 `EnterBoss` / `Boss`；
+6. 调 `TriggerInteract(PlayerInteractStatus.Default)`，或 manager 的 `TryTriggerButtonClick(sid)`；
+7. 观察 5/5 是否变化。
+
+在 3 解决之前，不改击杀逻辑，避免再次“杀同名普通怪”。
