@@ -1318,6 +1318,66 @@ void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene) {
             "planA object=" + std::to_string(id) + " worldMap=" + std::to_string(worldMapId) +
                 " map=" + std::to_string(mapId) + " expand=" + std::to_string(expandId) +
                 " spawner=" + std::to_string(spawnerId));
+        // First try the AOI brief-item route: no configID is needed because the
+        // item's m_UserData already carries WorldInstanceCreationData.
+        if (auto* worldClass = r.Class(kWorldClass)) {
+            const Method* getAoi = r.TryMethod(worldClass, "get_AOI", "@ref", {}, true);
+            Object* aoi = getAoi ? r.Invoke(getAoi) : nullptr;
+            if (aoi != nullptr) {
+                auto* aoiClass = r.Api().v1.il2cpp_object_get_class(aoi);
+                const Method* brief = r.TryMethod(aoiClass, "CreateBriefItem", "System.Int32",
+                    {"Lens.Gameplay.Modules.Azur.AOIBaseInfo",
+                     "Lens.Gameplay.Modules.Azur.AOIWorldMapCreateData"});
+                if (brief != nullptr) {
+                    int logic = 0;
+                    int source = 0;
+                    try { logic = r.Enum("Lens.Gameplay.Modules.Azur.EAOILogicType", "Enemy"); } catch (...) {}
+                    try { source = r.Enum("Lens.Gameplay.Modules.Azur.EAOIItemCreateSource", "WorldMap"); } catch (...) {}
+                    std::array<std::uint8_t, 0x30> info{};
+                    std::memcpy(info.data() + 4, &point, sizeof(point));
+                    std::memcpy(info.data() + 16, &logic, sizeof(logic));
+                    std::memcpy(info.data() + 20, &source, sizeof(source));
+                    const float range = 50.f;
+                    std::memcpy(info.data() + 28, &range, sizeof(range));
+                    info[32] = 1;
+                    info[33] = 1;
+                    std::array<std::uint8_t, 0x10> createData{};
+                    std::memcpy(createData.data(), &id, sizeof(id));
+                    createData[4] = 1;
+                    auto* boxed = r.Invoke(brief, aoi, {info.data(), createData.data()});
+                    const int itemId = boxed ? r.Value<std::int32_t>(boxed) : 0;
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        "planA brief item=" + std::to_string(itemId));
+                    if (itemId > 0) {
+                        if (const Method* getItem = r.TryMethod(aoiClass, "GetAOIItem", "@ref",
+                                {"System.Int32"})) {
+                            auto probe = itemId;
+                            Object* item = r.Invoke(getItem, aoi, {&probe});
+                            if (item != nullptr) {
+                                Object* userData = r.Read<Object*>(item, "m_UserData",
+                                    "Azur.Gameplay.Units.World.WorldInstanceCreationData");
+                                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                                    std::string("planA userData=") + (userData ? "yes" : "no"));
+                                if (userData != nullptr) {
+                                    if (const Method* createWorld = r.TryMethod(kManager,
+                                            "CreateWorldEntity", "System.Int32",
+                                            {"Azur.Gameplay.Units.World.WorldInstanceCreationData",
+                                             "YooAsset.LoadPriority"}, true)) {
+                                        int priority = 0;
+                                        auto* created = r.Invoke(createWorld, nullptr,
+                                            {&userData, &priority});
+                                        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                                            "planA CreateWorldEntity result=" +
+                                                std::to_string(created
+                                                    ? r.Value<std::int32_t>(created) : 0));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         if (expandId <= 0) { Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA no config id"); return; }
         std::array<std::uint8_t, 0xB0> data{};
         std::memcpy(data.data() + 0, &expandId, sizeof(expandId));
@@ -3079,9 +3139,7 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 StringView(c.text.Text("settings.weekly", "Kill weekly bosses")), &settings.weekly);
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.verify", "Verify with the live entity list")), &settings.verify);
-            ui->slider_float(ui->user,
-                StringView(c.text.Text("settings.cluster_radius", "Cluster radius (m)")),
-                &settings.clusterRadius, 40.f, 200.f);
+            // cluster radius hidden in AOI mode; kept in config for non-AOI routes
             ui->slider_float(ui->user,
                 StringView(c.text.Text("settings.boss_wait", "Boss trigger wait (s)")),
                 &settings.bossWait, 5.f, 60.f);
@@ -3094,9 +3152,6 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.aoi_scan", "AOI scan without teleport")),
                 &settings.aoiScan);
-            ui->checkbox(ui->user,
-                StringView(c.text.Text("settings.aoi_benchmark", "AOI limit benchmark 1 to 5")),
-                &settings.aoiBenchmark);
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.plan_a", "Plan A: create monsters from map snapshot")),
                 &settings.planACreate);
@@ -3314,9 +3369,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.4.7"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.4.8"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
