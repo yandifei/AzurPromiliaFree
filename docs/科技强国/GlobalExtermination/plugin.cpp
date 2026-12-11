@@ -1441,7 +1441,7 @@ void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene, Cl
         std::memcpy(data.data() + 40, &level, sizeof(level));
         std::memcpy(data.data() + 48, &spawnerId, sizeof(spawnerId));
         data[113] = 1;  // isWorldMonster
-        const Method* create = r.TryMethod(kManager, "CreateMonsterEntity", "System.Int32",
+        const Method* create = r.TryMethod(kManager, "PreCreateMonsterEntity", "System.Int32",
             {"Lens.Gameplay.Modules.BigWorld.EntityManager.CreateMonsterData",
              "System.Action<Lens.Gameplay.Modules.BigWorld.EntityHandle>",
              "Lens.Gameplay.Modules.BigWorld.ExternalManager.ELoadMode",
@@ -1462,7 +1462,7 @@ void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene, Cl
         const int created = result ? r.Value<std::int32_t>(result) : 0;
         const int after = count();
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-            "planA create result=" + std::to_string(created) + " monsters " +
+            "planA precreate result=" + std::to_string(created) + " monsters " +
                 std::to_string(before) + " -> " + std::to_string(after));
         if (created > 0) {
             if (const Method* activate = r.TryMethod(kManager, "ActivatePreMonsterEntity",
@@ -3597,9 +3597,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.6.6"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.6.7"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
