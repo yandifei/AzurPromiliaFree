@@ -1318,6 +1318,28 @@ void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene, Cl
             spawnerId = r.Read<std::int32_t>(cfg, field);
         if (auto* field = r.TryField(cfgClass, "pos", "UnityEngine.Vector3"))
             point = r.Read<Vector3>(cfg, field);
+        if (expandId <= 0) {
+            if (const Method* remote = r.TryMethod(mapClass, "GetRemoteDynamicData", "@ref",
+                    {"System.Int32", "System.Int32"})) {
+                auto sceneArg2 = scene;
+                auto idArg = id;
+                Object* remoteCfg = r.Invoke(remote, view.map, {&sceneArg2, &idArg});
+                if (remoteCfg != nullptr) {
+                    auto* remoteClass = r.Api().v1.il2cpp_object_get_class(remoteCfg);
+                    if (auto* field = r.TryField(remoteClass, "expandId", "System.Int32")) {
+                        const int remoteExpand = r.Read<std::int32_t>(remoteCfg, field);
+                        if (remoteExpand > 0) expandId = remoteExpand;
+                    }
+                    if (auto* field = r.TryField(remoteClass, "spawnerId", "System.Int32")) {
+                        const int remoteSpawner = r.Read<std::int32_t>(remoteCfg, field);
+                        if (remoteSpawner > 0) spawnerId = remoteSpawner;
+                    }
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        "planA remote expand=" + std::to_string(expandId) +
+                            " spawner=" + std::to_string(spawnerId));
+                }
+            }
+        }
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "planA object=" + std::to_string(id) + " worldMap=" + std::to_string(worldMapId) +
                 " map=" + std::to_string(mapId) + " expand=" + std::to_string(expandId) +
@@ -2805,7 +2827,7 @@ void ProbeApi(Context& c, Runtime& r) {
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "PROBE end lines=" + std::to_string(lines));
 }
 
-constexpr const char* kDumpFilters[] = {"WorldInstanceCreationData"};
+constexpr const char* kDumpFilters[] = {"ServerPresenceData"};
 
 void TickFieldDumps(Context& c) {
     if (c.dump == nullptr || c.dump->run == nullptr || c.dump->state == nullptr ||
@@ -2818,7 +2840,9 @@ void TickFieldDumps(Context& c) {
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "dump " + std::string(kDumpFilters[c.dumpIndex]) + " done state=" +
                 std::to_string(result.state) + " bytes=" + std::to_string(result.bytes_written) +
-                " classes=" + std::to_string(result.class_count));
+                " classes=" + std::to_string(result.class_count) + " faults=" +
+                std::to_string(result.contained_faults) + " fields=" +
+                std::to_string(result.field_count));
         c.dumpPending = false;
         ++c.dumpIndex;
         return;
@@ -2832,8 +2856,8 @@ void TickFieldDumps(Context& c) {
     std::wstring output = path.wstring();
     CabbirdDumpRequestV1 request{sizeof(request)};
     request.flags = CABBIRD_DUMP_V1_FIELDS;
-    request.image_filter = "Assembly-CSharp";
-    request.image_filter_size = 16;
+    request.image_filter = nullptr;
+    request.image_filter_size = 0;
     request.class_filter = name.c_str();
     request.class_filter_size = static_cast<std::uint32_t>(name.size());
     request.output_path = output.c_str();
@@ -3346,7 +3370,7 @@ CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** out) noex
         const auto directory = PluginDirectory(*context, directoryStatus);
         if (directory.empty()) return directoryStatus;
         context->directory = directory;
-        context->probeDirectory = directory.parent_path() / ".probe";
+        context->probeDirectory = "C:\\\\";
         context->bossTable = LoadBossTable(directory / kBossAsset, protectedPets);
         context->points = LoadSpawnPoints(directory / kPointsAsset, context->bossTable);
         if (context->points.empty())
@@ -3415,9 +3439,20 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.5.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.5.7"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
+
+
+
+
+
+
+
+
+
+
 
 
 
