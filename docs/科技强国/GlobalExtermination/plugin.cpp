@@ -1479,31 +1479,6 @@ void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene, Cl
                 r.Invoke(pump, nullptr);
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA preload pump");
             }
-            if (const Method* getComponent = r.TryMethod(kManager, "GetPreloadComponent",
-                    "@ref", {"System.Int32"}, true)) {
-                int componentArg = created;
-                Object* component = r.Invoke(getComponent, nullptr, {&componentArg});
-                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                    std::string("planA preload component=") + (component ? "yes" : "no"));
-                if (component != nullptr) {
-                    const Method* task = r.TryMethod(kManager, "CreateMonsterEntityTask",
-                        "Cysharp.Threading.Tasks.UniTask",
-                        {"Lens.Gameplay.Modules.BigWorld.PreloadMonsterComponent",
-                         "System.Int32",
-                         "Lens.Gameplay.Modules.BigWorld.EntityManager.CreateMonsterData",
-                         "System.Action<Lens.Gameplay.Modules.BigWorld.EntityHandle>",
-                         "System.Action<Lens.Gameplay.Modules.BigWorld.MonsterData>"}, true);
-                    if (task != nullptr) {
-                        void* nullTaskArg = nullptr;
-                        int taskArg = created;
-                        r.Invoke(task, nullptr,
-                            {&component, &taskArg, data.data(), &nullTaskArg, &nullTaskArg});
-                        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA task started");
-                    } else {
-                        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA task method missing");
-                    }
-                }
-            }
             c.planACreatedId = created;
             c.planAEntityPending = true;
             c.planAEntityRetries = 0;
@@ -3630,9 +3605,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.7.4"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.7.5"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
