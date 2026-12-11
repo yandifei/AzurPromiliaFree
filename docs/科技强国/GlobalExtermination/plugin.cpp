@@ -785,7 +785,7 @@ struct Context {
     const CabbirdUnityDumpServiceV1* dump{};
     std::filesystem::path directory;
     std::filesystem::path probeDirectory;
-    int dumpIndex{-1};
+    int dumpIndex{};
     bool dumpPending{};
     CabbirdGenerationHandleV1 window{}, cleanup{}, hold{};
     CabbirdUnityMethodHookInfoV1 deathHook{sizeof(CabbirdUnityMethodHookInfoV1)};
@@ -1020,7 +1020,7 @@ void TickAoiBenchmark(Context& c, Runtime& r, const Settings& s, Clock::time_poi
             " range_important=" + std::to_string(AoiCreateRange(r, "ImportantMonster")) +
             " range_other=" + std::to_string(AoiCreateRange(r, "OtherMonster")) +
             " range_fly=" + std::to_string(AoiCreateRange(r, "FlyMonster")));
-    if (fps >= 30.0 && entities >= c.benchBestEntities) {
+    if (fps >= 20.0 && entities >= c.benchBestEntities) {
         c.benchBestEntities = entities;
         c.benchBest = c.benchIndex;
     }
@@ -1724,7 +1724,8 @@ std::vector<Visit> BuildSnapshotVerifyRoute(Context& c, Runtime& r, const WorldV
                 Object* data = getServer ? r.Invoke(getServer, view.map, {&id}) : nullptr;
                 bool active = true;
                 bool complete = false;
-                if (data != nullptr) {
+                if (data == nullptr) continue;
+                {
                     auto* dataClass = r.Api().v1.il2cpp_object_get_class(data);
                     if (auto* field = r.TryField(dataClass, "active", "System.Boolean"))
                         active = r.Read<bool>(data, field);
@@ -1764,6 +1765,7 @@ std::vector<Visit> BuildSnapshotVerifyRoute(Context& c, Runtime& r, const WorldV
                 visit.stage = Stage::Verify;
                 route.push_back(visit);
                 ++added;
+                if (added >= 80) break;
             }
             Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                 std::string("verify snapshot ") + typeName + " objects=" +
@@ -2055,7 +2057,8 @@ void StartScene(Context& c, Runtime& runtime, const Settings& s,
     } else {
         auto groups = CollectGroups(c, scene, s);
         groupCount = static_cast<int>(groups.size());
-        c.route = ClusterRoute(groups, scene, s.clusterRadius, player);
+        c.route = ClusterRoute(groups, scene, s.aoiScan != 0
+        ? std::max(s.clusterRadius, 280.f) : s.clusterRadius, player);
     }
     c.groupsDone = 0;
     c.cursor = 0;
@@ -2649,8 +2652,7 @@ void ProbeApi(Context& c, Runtime& r) {
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "PROBE end lines=" + std::to_string(lines));
 }
 
-constexpr const char* kDumpFilters[] = {"EAOILogicType", "EAOIItemCreateSource", "ESvrObjPresenceState",
-    "AOIItemBase", "EAOICheckType"};
+constexpr const char* kDumpFilters[] = {"WorldInstanceCreationData"};
 
 void TickFieldDumps(Context& c) {
     if (c.dump == nullptr || c.dump->run == nullptr || c.dump->state == nullptr ||
@@ -3207,9 +3209,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.4.3"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.4.4"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
