@@ -1249,6 +1249,8 @@ void __fastcall PresenceChannelDetour(void* self, void* message,
                                         item + c->phItemUuid), 1);
                                     std::memcpy(&uuid, reinterpret_cast<const void*>(
                                         item + c->phItemUuid + 8), sizeof(uuid));
+                                    if (count == 1 && has == 1 && uuid != 0)
+                                        c->presenceUuid.store(uuid);
                                     c->diagUuid.store(uuid);
                                     c->diagOwner.store(c->presenceUuid.load());
                                     if (has == 1 && uuid == c->presenceUuid.load()) {
@@ -4795,7 +4797,7 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.18.6"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.18.7"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
 
