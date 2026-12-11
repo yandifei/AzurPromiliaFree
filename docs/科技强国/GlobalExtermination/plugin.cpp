@@ -819,6 +819,7 @@ struct Context {
     int planAConfig{};
     Vector3 planAPos{};
     bool planAEntityPending{};
+    bool planAEnemyAttempted{};
     int planAEntityRetries{};
     Clock::time_point planAEntityAt{};
     Clock::time_point hookRetryAt{};
@@ -2901,7 +2902,7 @@ void ProbeApi(Context& c, Runtime& r) {
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "PROBE end lines=" + std::to_string(lines));
 }
 
-constexpr const char* kDumpFilters[] = {"FightObjType", "EnemyUnit"};
+constexpr const char* kDumpFilters[] = {"WorldAOIMgr"};
 
 void TickFieldDumps(Context& c) {
     if (c.dump == nullptr || c.dump->run == nullptr || c.dump->state == nullptr ||
@@ -3054,6 +3055,74 @@ void ProbeWorldTable(Context& c, Runtime& r) {
     } catch (...) {}
 }
 
+void TryCreateEnemy(Context& c, Runtime& r, Clock::time_point now) {
+    if (c.planAEnemyAttempted) return;
+    c.planAEnemyAttempted = true;
+    try {
+        auto* worldClass = r.Class(kWorldClass);
+        const Method* getAoi = r.TryMethod(worldClass, "get_AOI", "@ref", {}, true);
+        Object* aoi = getAoi ? r.Invoke(getAoi) : nullptr;
+        if (aoi == nullptr) return;
+        auto* aoiClass = r.Api().v1.il2cpp_object_get_class(aoi);
+        const Method* create = r.TryMethod(aoiClass, "CreateEnemy", "System.Int32",
+            {"Lens.Gameplay.Modules.Azur.EnemyUnitKey",
+             "UnityEngine.Vector3",
+             "System.Int32",
+             "System.Action<System.Int32,System.Int32>",
+             "System.Action<System.Int32,System.Int32>",
+             "System.Action&",
+             "YooAsset.LoadPriority",
+             "System.Func<System.ValueTuple<System.Boolean,YooAsset.LoadPriority>>",
+             "System.Single",
+             "System.Boolean",
+             "Lens.Gameplay.Modules.Azur.EAOIItemCreateSource",
+             "System.Int32",
+             "System.Boolean",
+             "Azur.Gameplay.World.Service.Map.ESvrObjPresenceState",
+             "System.Boolean"}, false);
+        if (create == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA CreateEnemy method missing");
+            return;
+        }
+        int objType = r.Enum("Protocal.Cs.FightObjType", "FOMonster");
+        int source = 0;
+        int presence = 0;
+        try { source = r.Enum("Lens.Gameplay.Modules.Azur.EAOIItemCreateSource", "WorldMap"); } catch (...) {}
+        try { presence = r.Enum("Azur.Gameplay.World.Service.Map.ESvrObjPresenceState", "Appear"); } catch (...) {}
+        std::array<std::uint8_t, 16> key{};
+        int objId = c.planAObjectId;
+        int objIndex = 0;
+        std::memcpy(key.data() + 0, &objType, sizeof(objType));
+        std::memcpy(key.data() + 4, &objId, sizeof(objId));
+        std::memcpy(key.data() + 8, &objIndex, sizeof(objIndex));
+        Vector3 pos = c.planAPos;
+        int config = c.planAConfig;
+        void* nullArg = nullptr;
+        int priority = 0;
+        float zero = 0.f;
+        int zeroInt = 0;
+        bool falseArg = false;
+        bool trueArg = true;
+        auto* boxed = r.Invoke(create, aoi,
+            {key.data(), &pos, &config, &nullArg, &nullArg, &nullArg, &priority, &nullArg,
+             &zero, &falseArg, &source, &zeroInt, &falseArg, &presence, &trueArg});
+        const int created = boxed ? r.Value<std::int32_t>(boxed) : 0;
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "planA CreateEnemy result=" + std::to_string(created));
+        if (created > 0) {
+            c.planACreatedId = created;
+            c.planAEntityPending = true;
+            c.planAEntityRetries = 0;
+            c.planAEntityAt = now + std::chrono::milliseconds(500);
+        }
+    } catch (const std::exception& error) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            std::string("planA CreateEnemy exception: ") + error.what());
+    } catch (...) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA CreateEnemy exception");
+    }
+}
+
 void TickPlanAEntity(Context& c, Runtime& r, const Settings& s, Clock::time_point now) {
     if (!c.planAEntityPending || now < c.planAEntityAt) return;
     try {
@@ -3066,6 +3135,10 @@ void TickPlanAEntity(Context& c, Runtime& r, const Settings& s, Clock::time_poin
         if (entity == nullptr && c.planAEntityRetries < 20) {
             ++c.planAEntityRetries;
             c.planAEntityAt = now + std::chrono::milliseconds(250);
+            return;
+        }
+        if (entity == nullptr && !c.planAEnemyAttempted) {
+            TryCreateEnemy(c, r, now);
             return;
         }
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
@@ -3611,9 +3684,12 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.7.6"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.7.8"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
+
+
 
 
 
