@@ -814,6 +814,10 @@ struct Context {
     bool planAItemPending{};
     int planARetries{};
     Clock::time_point planAItemAt{};
+    int planACreatedId{};
+    bool planAEntityPending{};
+    int planAEntityRetries{};
+    Clock::time_point planAEntityAt{};
     Clock::time_point hookRetryAt{};
     bool forcedProbeDone{};
     bool tableProbed{};
@@ -1418,6 +1422,9 @@ void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene, Cl
                         c.planAItemPending = true;
                         c.planAItemAt = now + std::chrono::milliseconds(300);
                         c.planARetries = 0;
+                c.planAEntityPending = false;
+                c.planACreatedId = 0;
+                c.planAEntityRetries = 0;
                         return;
                     }
                 }
@@ -1464,22 +1471,11 @@ void TryPlanACreate(Context& c, Runtime& r, const WorldView& view, int scene, Cl
                 r.Invoke(activate, nullptr, {&activateArg});
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA activate=" + std::to_string(created));
             }
-            const Method* getEntity = r.TryMethod(kManager, "GetEntity", "@ref",
-                {"System.Int32"}, true);
-            if (getEntity == nullptr)
-                getEntity = r.TryMethod(kManager, "GetEntity", "@ref",
-                    {"System.Int32"});
-            int createdArg = created;
-            Object* entity = getEntity ? r.Invoke(getEntity, nullptr, {&createdArg}) : nullptr;
-            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                std::string("planA entity=") + (entity ? "yes" : "no"));
-            std::vector<std::int32_t> ids{created};
-            const auto strike = c.aura.Strike(r.Api(), ids, 32);
-            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                "planA strike error=" + (strike.error.empty() ? "none" : strike.error));
-            SettleStruck(c, r, now);
-            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                "planA kills=" + std::to_string(c.kills.load(std::memory_order_relaxed)));
+            c.planACreatedId = created;
+            c.planAEntityPending = true;
+            c.planAEntityRetries = 0;
+            c.planAEntityAt = now + std::chrono::milliseconds(500);
+            return;
         }
     } catch (const std::exception& error) {
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, std::string("planA exception: ") + error.what());
@@ -2392,7 +2388,7 @@ void TickScan(Context& c, Runtime& runtime, const Settings& s,
         c.planAAttempted = true;
         TryPlanACreate(c, runtime, view, scene, now);
     }
-    if (s.planATestOnly != 0 && c.planAItemPending) return;
+    if (s.planATestOnly != 0 && (c.planAItemPending || c.planAEntityPending)) return;
     if (s.planATestOnly != 0) {
         c.running.store(false, std::memory_order_release);
         c.phase = Phase::Idle;
@@ -3044,6 +3040,47 @@ void ProbeWorldTable(Context& c, Runtime& r) {
     } catch (...) {}
 }
 
+void TickPlanAEntity(Context& c, Runtime& r, const Settings& s, Clock::time_point now) {
+    if (!c.planAEntityPending || now < c.planAEntityAt) return;
+    try {
+        const Method* getEntity = r.TryMethod(kManager, "GetEntity", "@ref",
+            {"System.Int32"}, true);
+        if (getEntity == nullptr)
+            getEntity = r.TryMethod(kManager, "GetEntity", "@ref", {"System.Int32"});
+        int createdArg = c.planACreatedId;
+        Object* entity = getEntity ? r.Invoke(getEntity, nullptr, {&createdArg}) : nullptr;
+        if (entity == nullptr && c.planAEntityRetries < 20) {
+            ++c.planAEntityRetries;
+            c.planAEntityAt = now + std::chrono::milliseconds(250);
+            return;
+        }
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            std::string("planA entity=") + (entity ? "yes" : "no"));
+        if (entity != nullptr) {
+            std::vector<std::int32_t> ids{c.planACreatedId};
+            const auto strike = c.aura.Strike(r.Api(), ids, 32);
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "planA strike error=" + (strike.error.empty() ? "none" : strike.error));
+            SettleStruck(c, r, now);
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "planA kills=" + std::to_string(c.kills.load(std::memory_order_relaxed)));
+        }
+        c.planAEntityPending = false;
+        if (s.planATestOnly != 0) {
+            c.running.store(false, std::memory_order_release);
+            c.phase = Phase::Idle;
+            c.current = "planA test done";
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "planA test finished, loop stopped");
+        }
+    } catch (const std::exception& error) {
+        c.planAEntityPending = false;
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            std::string("planA entity exception: ") + error.what());
+    } catch (...) {
+        c.planAEntityPending = false;
+    }
+}
+
 CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noexcept {
     auto& c = *static_cast<Context*>(raw);
     try {
@@ -3088,6 +3125,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         Runtime runtime(*api, &c.cache);
         const auto now = Clock::now();
         TickPlanAItem(c, runtime, settings, now);
+        TickPlanAEntity(c, runtime, settings, now);
         if (c.running.load(std::memory_order_acquire) && !c.aoiScaleApplied && settings.aoiScale != 1.f)
             ApplyAoiScale(c, runtime, settings.aoiScale);
         if (c.running.load(std::memory_order_acquire)) TickAoiBenchmark(c, runtime, settings, now);
@@ -3213,6 +3251,9 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 c.planAItemPending = false;
                 c.planAItemId = 0;
                 c.planARetries = 0;
+                c.planAEntityPending = false;
+                c.planACreatedId = 0;
+                c.planAEntityRetries = 0;
                 c.snapshotAttempted = false;
                 c.verifying = false;
                 c.route.clear();
@@ -3556,9 +3597,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.6.5"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.6.6"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
