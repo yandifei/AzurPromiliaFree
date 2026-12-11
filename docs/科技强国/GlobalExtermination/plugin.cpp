@@ -970,20 +970,32 @@ void SetAoiScale(Runtime& r, float scale) {
     } catch (...) {}
 }
 
-int AoiCreateRange(Runtime& r, const char* typeName) {
+int AoiCreateRange(Context& c, Runtime& r, const char* typeName) {
     try {
         auto* worldClass = r.Class(kWorldClass);
         const Method* getAoi = r.TryMethod(worldClass, "get_AOI", "@ref", {}, true);
         Object* aoi = getAoi ? r.Invoke(getAoi) : nullptr;
-        if (aoi == nullptr) return -1;
+        if (aoi == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, std::string("range ") + typeName + " aoi=null");
+            return -1;
+        }
         auto* aoiClass = r.Api().v1.il2cpp_object_get_class(aoi);
         const Method* method = r.TryMethod(aoiClass, "GetCreateRange", "System.Int32",
             {"Lens.Gameplay.Modules.Azur.EAOICheckType"});
-        if (method == nullptr) return -1;
+        if (method == nullptr)
+            method = r.TryMethod(aoiClass, "GetCreateRange", "System.Int32",
+                {"Lens.Gameplay.Modules.Azur.EAOICheckType"}, true);
+        if (method == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                std::string("range ") + typeName + " method=missing");
+            return -1;
+        }
         int type = r.Enum("Lens.Gameplay.Modules.Azur.EAOICheckType", typeName);
         auto* boxed = r.Invoke(method, aoi, {&type});
         return boxed ? r.Value<std::int32_t>(boxed) : -1;
-    } catch (...) {
+    } catch (const std::exception& error) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            std::string("range ") + typeName + " error=" + error.what());
         return -1;
     }
 }
@@ -1017,9 +1029,9 @@ void TickAoiBenchmark(Context& c, Runtime& r, const Settings& s, Clock::time_poi
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
         "aoi bench scale=" + std::to_string(c.benchIndex) + " fps=" +
             std::to_string(fps) + " entities=" + std::to_string(entities) +
-            " range_important=" + std::to_string(AoiCreateRange(r, "ImportantMonster")) +
-            " range_other=" + std::to_string(AoiCreateRange(r, "OtherMonster")) +
-            " range_fly=" + std::to_string(AoiCreateRange(r, "FlyMonster")));
+            " range_important=" + std::to_string(AoiCreateRange(c, r, "ImportantMonster")) +
+            " range_other=" + std::to_string(AoiCreateRange(c, r, "OtherMonster")) +
+            " range_fly=" + std::to_string(AoiCreateRange(c, r, "FlyMonster")));
     if (fps >= 20.0 && entities >= c.benchBestEntities) {
         c.benchBestEntities = entities;
         c.benchBest = c.benchIndex;
@@ -1200,6 +1212,29 @@ void TrySnapshotCreate(Context& c, Runtime& r, const WorldView& view, int scene,
         if (itemId <= 0) return;
         const Method* process = r.TryMethod(aoiClass, "ProcessBriefItemCreateQueue", "System.Void");
         if (process != nullptr) r.Invoke(process, aoi);
+        if (const Method* getItem = r.TryMethod(aoiClass, "GetAOIItem", "@ref",
+                {"System.Int32"})) {
+            auto probe = itemId;
+            Object* itemObject = r.Invoke(getItem, aoi, {&probe});
+            if (itemObject != nullptr) {
+                Object* userData = r.Read<Object*>(itemObject, "m_UserData",
+                    "Azur.Gameplay.Units.World.WorldInstanceCreationData");
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    std::string("planA userData=") + (userData ? "yes" : "no"));
+                if (userData != nullptr) {
+                    if (const Method* createWorld = r.TryMethod(kManager, "CreateWorldEntity",
+                            "System.Int32",
+                            {"Azur.Gameplay.Units.World.WorldInstanceCreationData",
+                             "YooAsset.LoadPriority"}, true)) {
+                        int priority = 0;
+                        auto* boxed = r.Invoke(createWorld, nullptr, {&userData, &priority});
+                        const int worldEntity = boxed ? r.Value<std::int32_t>(boxed) : 0;
+                        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                            "planA CreateWorldEntity result=" + std::to_string(worldEntity));
+                    }
+                }
+            }
+        }
         const Method* create = r.TryMethod(aoiClass, "CreateEnemeyEntity", "System.Void",
             {"System.Int32"});
         if (create == nullptr) {
@@ -2015,7 +2050,7 @@ void FinishScene(Context& c, const Settings& s, Clock::time_point now) {
     c.phase = Phase::Wait;
     if (c.passKilled) {
         const double jitter = static_cast<double>(std::random_device{}() % 10000) / 1000.0;
-        c.waitUntil = c.passStarted + std::chrono::milliseconds(
+        c.waitUntil = now + std::chrono::milliseconds(
             static_cast<int>((static_cast<double>(s.respawnWait) + jitter) * 1000.0));
     } else {
         c.waitUntil = now + std::chrono::milliseconds(
@@ -2091,9 +2126,9 @@ std::vector<Visit> BuildSnapshotSweepRoute(Context& c, Runtime& r, const WorldVi
                 visit.groups = 1;
                 visit.stage = Stage::Cluster;
                 route.push_back(visit);
-                if (route.size() >= 60) break;
+                if (route.size() >= 45) break;
             }
-            if (route.size() >= 60) break;
+            if (route.size() >= 45) break;
         }
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "route snapshot sweep scene " + std::to_string(scene) + " visits=" +
@@ -2116,7 +2151,7 @@ void StartScene(Context& c, Runtime& runtime, const Settings& s,
             WorldView view;
             std::string detail;
             if (OpenWorld(runtime, view, detail)) {
-                auto sweep = BuildSnapshotSweepRoute(c, runtime, view, scene, 100.0);
+                auto sweep = BuildSnapshotSweepRoute(c, runtime, view, scene, 120.0);
                 if (!sweep.empty()) {
                     c.route = std::move(sweep);
                     c.groupsDone = 0;
@@ -2683,6 +2718,9 @@ void ProbeApi(Context& c, Runtime& r) {
             "Lens.Gameplay.Modules.BigWorld.WeeklyBossEntity",
             "Lens.Gameplay.Modules.BigWorld.BossEntity",
             "Azur.Gameplay.World.BossManager",
+            "Azur.Gameplay.Units.World.WorldInstanceCreationData",
+            "Azur.Gameplay.Table.WorldMapTable",
+            "Azur.Gameplay.Table.WorldMapObjCfgData",
         };
         for (const char* name : known) {
             try {
@@ -2710,7 +2748,7 @@ void ProbeApi(Context& c, Runtime& r) {
                     const char* namespaze = api.il2cpp_class_get_namespace(cls);
                     const std::string full = std::string(namespaze ? namespaze : "") + "." +
                         (className ? className : "");
-                    if (!HasAny(full, {"Dead", "Death", "Kill", "Alive", "Monster", "Entity", "Damage", "AOI", "Boss"}))
+                    if (!HasAny(full, {"Dead", "Death", "Kill", "Alive", "Monster", "Entity", "Damage", "AOI", "Boss", "WorldMap"}))
                         continue;
                     dumpMethods(cls, "scan " + full, true);
                 }
@@ -3057,9 +3095,6 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 StringView(c.text.Text("settings.aoi_scan", "AOI scan without teleport")),
                 &settings.aoiScan);
             ui->checkbox(ui->user,
-                StringView(c.text.Text("settings.create_entities", "Create entities from the map snapshot")),
-                &settings.createEntities);
-            ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.aoi_benchmark", "AOI limit benchmark 1 to 5")),
                 &settings.aoiBenchmark);
             ui->checkbox(ui->user,
@@ -3210,7 +3245,7 @@ CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** out) noex
         const auto directory = PluginDirectory(*context, directoryStatus);
         if (directory.empty()) return directoryStatus;
         context->directory = directory;
-        context->probeDirectory = std::filesystem::temp_directory_path() / "global-extermination-probe";
+        context->probeDirectory = directory.parent_path() / ".probe";
         context->bossTable = LoadBossTable(directory / kBossAsset, protectedPets);
         context->points = LoadSpawnPoints(directory / kPointsAsset, context->bossTable);
         if (context->points.empty())
@@ -3279,9 +3314,12 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.4.5"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.4.7"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
+
+
 
 
 
