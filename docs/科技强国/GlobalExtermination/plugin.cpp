@@ -3354,10 +3354,12 @@ std::string NearbySummary(Context& c, Runtime& runtime, const CabbirdUnityPlayer
 void TickSettle(Context& c, Runtime& runtime, const Settings& s,
                 const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
 
-    if (now >= c.presenceLogAt && c.stateUpdatePackets.load() > 0) {
+    if (now >= c.presenceLogAt) {
         c.presenceLogAt = now + std::chrono::seconds(1);
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-            "presence diag count=" + std::to_string(c.diagCount.load()) +
+            "presence diag calls=" + std::to_string(c.netSendCalls.load()) +
+                " stateUpdates=" + std::to_string(c.stateUpdatePackets.load()) +
+                " count=" + std::to_string(c.diagCount.load()) +
                 " owner=" + std::to_string(c.diagOwner.load()) +
                 " uuid=" + std::to_string(c.diagUuid.load()) +
                 " match=" + std::to_string(c.diagMatch.load()) +
@@ -4627,7 +4629,7 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.17.4"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.17.5"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
 
