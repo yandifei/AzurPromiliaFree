@@ -1689,6 +1689,7 @@ void FinishScene(Context& c, const Settings& s, Clock::time_point now);
 std::string SceneName(Context& c, int scene);
 void SettleStruck(Context& c, Runtime& runtime, Clock::time_point now);
 bool EntityDead(Runtime& r, std::int32_t id);
+int AliveStateOf(Runtime& r, std::int32_t id);
 
 void RefreshRuntimePets(Context& c, Runtime& runtime) {
     WorldView view;
@@ -1781,8 +1782,16 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
                 std::to_string(c.kills.load(std::memory_order_relaxed)));
     }
     if (!c.struck.empty()) {
+        int stillAlive = 0;
+        int gone = 0;
+        for (const auto& [id, struck] : c.struck) {
+            const int state = AliveStateOf(runtime, id);
+            if (state < 0) ++gone;
+            else if (state == struck.state) ++stillAlive;
+        }
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-            "spot end alive-left=" + std::to_string(c.struck.size()));
+            "spot end still-alive=" + std::to_string(stillAlive) + " gone=" +
+                std::to_string(gone));
     }
     c.struck.clear();
     c.killedIds.clear();
@@ -2977,9 +2986,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.3.8"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.3.9"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
