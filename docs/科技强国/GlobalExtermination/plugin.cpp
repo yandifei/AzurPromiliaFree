@@ -1642,10 +1642,8 @@ bool Wanted(Access& access, const EntityInfo& info, const Settings& s) {
     // The quick route only passes butterfly/bat spawns, so nothing but ordinary
     // Kibo can be there; it always kills them and exposes no boss switches.
     if (s.routeMode == 1) return info.category == Category::Ordinary;
-    if (info.monsterType != 0) {
-        if (info.monsterType == access.EliteMonster()) return s.elite != 0;
-        if (info.monsterType == access.BossMonster()) return s.boss != 0;
-    }
+    if (info.monsterType == access.BossMonster()) return s.boss != 0;
+    if (info.monsterType == access.EliteMonster()) return s.elite != 0;
     return Enabled(s, info.category);
 }
 
@@ -3755,9 +3753,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.9.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.9.2"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
