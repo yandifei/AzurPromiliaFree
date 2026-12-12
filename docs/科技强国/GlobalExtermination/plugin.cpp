@@ -2666,8 +2666,8 @@ void TryBossPointInteract(Context& c, Runtime& r, double x, double z) {
         auto* listClass = r.Api().il2cpp_class_from_type(v.il2cpp_field_get_type(field));
         if (listClass == nullptr) return;
         Object* list = r.New(listClass);
-        const Method* fill = r.TryMethod(mgrClass, "FillAllActiveWorldInteracts", "System.Void",
-            {"System.Collections.Generic.List<Azur.Gameplay.World.WorldInteract.WorldInteractObject>"});
+        const Method* fill = r.TryMethod(mgrClass, "GetAllWorldInteracts", "System.Void",
+            {"System.Collections.Generic.List<Azur.Gameplay.World.WorldInteract.WorldInteractObject>&"});
         if (fill == nullptr) {
             Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "boss point interact: fill missing");
             return;
@@ -3943,9 +3943,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.10.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.10.2"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
