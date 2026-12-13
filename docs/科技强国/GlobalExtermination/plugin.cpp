@@ -2567,6 +2567,7 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
             Object* cfg = getDynamic ? r.Invoke(getDynamic, view.map, {&idArg}) : nullptr;
             auto* cfgClass = cfg ? r.Api().v1.il2cpp_object_get_class(cfg) : nullptr;
             Vector3 point{};
+            int enemyConfig = 0;
             if (cfgClass != nullptr)
                 if (auto* field = r.TryField(cfgClass, "pos", "UnityEngine.Vector3"))
                     point = r.Read<Vector3>(cfg, field);
@@ -2584,6 +2585,13 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
                                 "UnityEngine.Vector3");
                             auto* boxed = getPos ? r.Invoke(getPos, row) : nullptr;
                             if (boxed != nullptr) point = r.Value<Vector3>(boxed, "UnityEngine.Vector3");
+                            if (const Method* getExpand = r.TryMethod(
+                                    r.Api().v1.il2cpp_object_get_class(row), "get_expandId",
+                                    "System.Int32")) {
+                                auto* expand = r.Invoke(getExpand, row);
+                                if (expand != nullptr)
+                                    enemyConfig = r.Value<std::int32_t>(expand);
+                            }
                         }
                     }
                 } catch (...) {}
@@ -2616,22 +2624,29 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
                     "System.UInt32", {"System.Int32", "System.UInt32"})) {
                 std::uint32_t objectId = static_cast<std::uint32_t>(id);
                 std::uint32_t petIdArg = static_cast<std::uint32_t>(bossId);
+                std::uint32_t configArg = static_cast<std::uint32_t>(enemyConfig);
                 auto* byObject = r.Invoke(count, view.map, {&sceneArg, &objectId});
                 auto* byPet = r.Invoke(count, view.map, {&sceneArg, &petIdArg});
+                auto* byConfig = r.Invoke(count, view.map, {&sceneArg, &configArg});
                 const std::uint32_t objectCount =
                     byObject ? r.Value<std::uint32_t>(byObject) : 0;
                 const std::uint32_t petCount = byPet ? r.Value<std::uint32_t>(byPet) : 0;
-                if (sample < 5) {
+                const std::uint32_t configCount =
+                    byConfig ? r.Value<std::uint32_t>(byConfig) : 0;
+                static int countSample{};
+                if (countSample < 8) {
+                    ++countSample;
                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                         "boss count sample object=" + std::to_string(id) +
                             " byObject=" + std::to_string(objectCount) +
                             " pet=" + std::to_string(bossId) +
-                            " byPet=" + std::to_string(petCount));
+                            " byPet=" + std::to_string(petCount) +
+                            " config=" + std::to_string(enemyConfig) +
+                            " byConfig=" + std::to_string(configCount));
                 }
-                if (objectCount == 0 && petCount == 0) {
-                    ++skippedNoCount;
-                    continue;
-                }
+                // The server key is not confirmed yet. Do not drop every stop
+                // when all three candidate keys read 0; log and let the route
+                // proceed so the count mapping can be observed in one run.
             }
             Visit visit;
             visit.scene = scene;
@@ -4445,10 +4460,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.15.6"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.15.7"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
 
 
 
