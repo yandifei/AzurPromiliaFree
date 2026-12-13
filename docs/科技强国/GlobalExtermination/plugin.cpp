@@ -790,6 +790,7 @@ struct StruckEntity {
     std::uint64_t uuid{};
     std::int32_t state{};
     std::int32_t petId{};
+    bool boss{};
 };
 
 struct Context {
@@ -895,6 +896,7 @@ struct Context {
     bool visitBoss{};
     Stage visitStage{Stage::Lone};
     std::uint64_t visitKillsStart{};
+    std::uint64_t visitBossKillsStart{};
     std::map<std::int32_t, StruckEntity> struck;
     std::set<std::int32_t> killedIds;
     std::set<std::uint64_t> killedUuids;
@@ -915,6 +917,7 @@ struct Context {
     std::atomic<std::uint64_t> butterflyKills{};
     std::atomic<std::uint64_t> batKills{};
     std::atomic<std::uint64_t> otherKills{};
+    std::atomic<std::uint64_t> bossKills{};
     std::string current;
 
     std::string auraError;
@@ -952,6 +955,7 @@ void __fastcall DeathDetour(std::int32_t id, bool server, const Method* method) 
                 } else {
                     c->otherKills.fetch_add(1, std::memory_order_relaxed);
                 }
+                if (found->second.boss) c->bossKills.fetch_add(1, std::memory_order_relaxed);
                 if (!c->passKilled) {
                     c->passStarted = Clock::now();
                     c->passKilled = true;
@@ -2323,6 +2327,8 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
     ReleaseHold(c);
     SettleStruck(c, runtime, now);
     const auto visitKills = c.kills.load(std::memory_order_relaxed) - c.visitKillsStart;
+    const auto visitBossKills =
+        c.bossKills.load(std::memory_order_relaxed) - c.visitBossKillsStart;
     if (visitKills > 0) {
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "spot kills +" + std::to_string(visitKills) + " butterfly=" +
@@ -2330,6 +2336,11 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
                 std::to_string(c.batKills.load(std::memory_order_relaxed)) + " other=" +
                 std::to_string(c.otherKills.load(std::memory_order_relaxed)) + " total=" +
                 std::to_string(c.kills.load(std::memory_order_relaxed)));
+    }
+    if (visitBossKills > 0) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "spot boss kills +" + std::to_string(visitBossKills) + " total=" +
+                std::to_string(c.bossKills.load(std::memory_order_relaxed)));
     }
     if (!c.struck.empty()) {
         int stillAlive = 0;
@@ -3056,6 +3067,7 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
                 c.visitBoss = false;
                 c.visitStage = visit.stage;
                 c.visitKillsStart = c.kills.load(std::memory_order_relaxed);
+                c.visitBossKillsStart = c.bossKills.load(std::memory_order_relaxed);
                 c.struck.clear();
                 c.killedIds.clear();
                 c.killedUuids.clear();
@@ -3112,6 +3124,7 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
             c.visitBoss = visit.boss;
             c.visitStage = visit.stage;
             c.visitKillsStart = c.kills.load(std::memory_order_relaxed);
+                c.visitBossKillsStart = c.bossKills.load(std::memory_order_relaxed);
             c.struck.clear();
             c.killedIds.clear();
             c.killedUuids.clear();
@@ -3379,7 +3392,8 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
     ids.reserve(targets.size());
     for (const auto& target : targets) {
         ids.push_back(target.id);
-        c.struck[target.id] = StruckEntity{target.uuid, target.state, target.petId};
+        c.struck[target.id] = StruckEntity{target.uuid, target.state, target.petId,
+            c.bossTable.Of(target.petId) != Category::Ordinary};
     }
     std::uint32_t hits = static_cast<std::uint32_t>(s.maxHits);
     {
@@ -4076,6 +4090,8 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         }
         ui->text(ui->user, StringView(Format(c, "status.kills", "Kills: {0}",
             {std::to_string(c.kills.load(std::memory_order_relaxed))})));
+        ui->text(ui->user, StringView(Format(c, "status.boss_kills", "Chief kills: {0}",
+            {std::to_string(c.bossKills.load(std::memory_order_relaxed))})));
         {
             const auto source = c.lastSource == 1
                 ? c.text.Text("source.runtime", "runtime list")
@@ -4380,14 +4396,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.15.2"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.15.3"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
-
-
-
-
 
 
 
