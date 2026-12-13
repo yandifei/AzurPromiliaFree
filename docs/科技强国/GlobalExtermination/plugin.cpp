@@ -2057,7 +2057,9 @@ bool Wanted(Access& access, const EntityInfo& info, const Settings& s) {
 // point is a valid encounter target.
 bool BossPointWanted(const Context& c, const EntityInfo& info) {
     if (!c.visitBoss || c.route.empty()) return false;
-    if (info.petId <= 0 || info.category == Category::Protected) return false;
+    // Some entities have an unresolved petId (0) while their data is still
+    // loading; at a boss stop they are still the encounter target.
+    if (info.category == Category::Protected) return false;
     const double dx = info.x - c.route[c.cursor].x;
     const double dy = info.y - c.route[c.cursor].y;
     const double dz = info.z - c.route[c.cursor].z;
@@ -3628,7 +3630,7 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
                 nearest = &info;
             }
         }
-        if (nearest != nullptr && nearestDistance > 3.5 * 3.5 &&
+        if (nearest != nullptr && nearestDistance > 1.5 * 1.5 &&
             nearestDistance < c.bossRadius * c.bossRadius) {
             Visit exact;
             exact.scene = c.routeScene;
@@ -4889,9 +4891,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.15"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.17"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
