@@ -971,7 +971,7 @@ void __fastcall DeathDetour(std::int32_t id, bool server, const Method* method) 
                 }
                 if (c->visitBoss && found->second.boss) {
                     c->advanceNow.store(true);
-                    c->advanceAt = Clock::now() + std::chrono::seconds(8);
+                    c->advanceAt = Clock::now();
                 }
             }
         } catch (...) {}
@@ -4852,9 +4852,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.8"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.9"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
