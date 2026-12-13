@@ -2729,8 +2729,15 @@ void SendPresenceMove(Context& c, Runtime& r, double x, double y, double z,
         set("set_velocity", "Protocal.Cs.Position", vel);
         set("set_timestamp", "System.UInt64", &timestamp);
         std::uint32_t ground = 1, status = 1;
-        std::uint32_t angle = 0, pitch = 0;
-        std::int32_t dirX = 0, dirY = 0, dirZ = 0, axisX = 0, axisY = 0;
+        const double length = std::sqrt(vx * vx + vz * vz);
+        const double yaw = std::atan2(vx, vz);
+        std::uint32_t angle = static_cast<std::uint32_t>(
+            std::fmod((yaw * 180.0 / 3.141592653589793 + 360.0), 360.0) * 100.0);
+        std::uint32_t pitch = 0;
+        std::int32_t dirX = length > 0.01 ? static_cast<std::int32_t>(vx / length * 1000.0) : 0;
+        std::int32_t dirY = 0;
+        std::int32_t dirZ = length > 0.01 ? static_cast<std::int32_t>(vz / length * 1000.0) : 0;
+        std::int32_t axisX = 0, axisY = 0;
         set("set_isGround", "System.UInt32", &ground);
         set("set_moveStatus", "System.UInt32", &status);
         set("set_angle", "System.UInt32", &angle);
@@ -4149,7 +4156,7 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.14.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.14.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
 
