@@ -823,6 +823,9 @@ struct Context {
     std::atomic<std::uint64_t> presencePackets{}, presenceRewrites{};
     std::atomic<std::uint64_t> netSendCalls{}, stateUpdatePackets{};
     std::atomic<std::int32_t> lastProtocol{-1};
+    std::atomic<std::int32_t> diagCount{-1}, diagMatch{-1}, diagPos{-1};
+    std::atomic<std::uint64_t> diagUuid{}, diagOwner{};
+    Clock::time_point presenceLogAt{};
     bool hookAttempted{};
     std::set<std::int32_t> deathCounted;
     bool aoiScaleApplied{};
@@ -1113,6 +1116,7 @@ void __fastcall PresenceSendDetour(std::int32_t protocol, void* data, void* call
                         if (list != 0)
                             std::memcpy(&count, reinterpret_cast<const void*>(list + 24),
                                 sizeof(count));
+                        c->diagCount.store(count);
                         if (count > 0 && count <= 64) {
                             std::uintptr_t items{}, item{};
                             std::memcpy(&items, reinterpret_cast<const void*>(list + 16),
@@ -1127,6 +1131,9 @@ void __fastcall PresenceSendDetour(std::int32_t protocol, void* data, void* call
                                     item + c->phItemUuid), 1);
                                 std::memcpy(&uuid, reinterpret_cast<const void*>(
                                     item + c->phItemUuid + 8), sizeof(uuid));
+                                c->diagUuid.store(uuid);
+                                c->diagOwner.store(c->presenceUuid.load());
+                                c->diagMatch.store(has == 1 && uuid == c->presenceUuid.load() ? 1 : 0);
                                 if (has == 1 && uuid == c->presenceUuid.load()) {
                                     std::uintptr_t info{}, position{};
                                     std::memcpy(&info, reinterpret_cast<const void*>(
@@ -1134,6 +1141,8 @@ void __fastcall PresenceSendDetour(std::int32_t protocol, void* data, void* call
                                     if (info != 0)
                                         std::memcpy(&position, reinterpret_cast<const void*>(
                                             info + c->phPos), sizeof(position));
+                                    if (position != 0)
+                                        c->diagPos.store(1);
                                     if (position != 0)
                                         for (int axis = 0; axis < 3; ++axis) {
                                             std::uint8_t present{};
@@ -3340,6 +3349,15 @@ std::string NearbySummary(Context& c, Runtime& runtime, const CabbirdUnityPlayer
 void TickSettle(Context& c, Runtime& runtime, const Settings& s,
                 const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
 
+    if (now >= c.presenceLogAt && c.stateUpdatePackets.load() > 0) {
+        c.presenceLogAt = now + std::chrono::seconds(1);
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "presence diag count=" + std::to_string(c.diagCount.load()) +
+                " owner=" + std::to_string(c.diagOwner.load()) +
+                " uuid=" + std::to_string(c.diagUuid.load()) +
+                " match=" + std::to_string(c.diagMatch.load()) +
+                " pos=" + std::to_string(c.diagPos.load()));
+    }
     if (now < c.settleAt) return;
     HoldPresence(c, runtime, now);
     if (c.advanceNow.exchange(false)) {
@@ -3760,7 +3778,7 @@ void ProbeApi(Context& c, Runtime& r) {
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "PROBE end lines=" + std::to_string(lines));
 }
 
-constexpr const char* kDumpFilters[] = {"AntiCheat", "Verify", "Speed", "MoveNetwork"};
+constexpr const char* kDumpFilters[] = {"StateUpdate", "MoveItem", "MoveInfo", "Position"};
 
 void TickFieldDumps(Context& c) {
     if (c.dump == nullptr || c.dump->run == nullptr || c.dump->state == nullptr ||
@@ -4588,10 +4606,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.17.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.17.2"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
 
 
 
