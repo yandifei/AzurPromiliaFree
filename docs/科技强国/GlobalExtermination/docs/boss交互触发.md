@@ -278,3 +278,62 @@ BossKibo 会区分：
 - RouteCapture manifest：同作者，捕捉/击杀路线。
 - DLL 字符串（已提取到 `docs/IL2CPP导出` 之外的调研笔记）。
 - IL2CPP dump：`WorldInteractManager`、`WorldInteractObject`、`WorldInteractData`、`PetCatchManager` 等。
+
+---
+
+## 8. 找到 BossKibo 源码后的修正（0.13.0）
+
+Cabbird 仓库里其实有源码：
+
+```text
+plugins/BossKibo/plugin.cpp
+  #include "../RouteCapture/capture.cpp"
+plugins/BossKibo/boss_live.hpp
+```
+
+### 8.1 BossKibo 并不调用 TriggerInteract
+
+`boss_live.hpp` 的实际做法：
+
+```text
+MapService.GetObjectsIdByType(city, FixedEnemies)
+  -> 每个对象 TDWorldmapTable.GetData(id, city) 取 Position / spawnerId
+  -> MapService.IsObjectComplete(id) == false
+  -> MapService.IsDynamicObjectActive(city, id) == true
+  -> 这些才是当前真实在刷新的首领点
+```
+
+BossKibo 只是传送到这些点，然后扫描并击杀/捕捉；没有显式的 Boss 交互函数。
+
+### 8.2 我们之前的错误
+
+我们用静态 `kibo_points.tsv` 的 b 点，不判断服务器当前是否刷新，所以：
+
+- 到了空点，附近只有普通怪；
+- 没有首领实体；
+- 5/5 不会变。
+
+### 8.3 0.13.0 抄过来的逻辑
+
+```text
+BuildLiveBossRoute:
+  GetObjectsIdByType(FixedEnemies)
+  -> IsObjectComplete / IsDynamicObjectActive 过滤
+  -> GetDynamicData.pos 作为真实刷新点
+  -> 按最近 b 点映射 Category
+  -> 只保留 Enabled 的首领
+  -> 按距离排序
+```
+
+静态 b 点只作为分类参考；空点不再传送。
+
+### 8.4 传送
+
+用户要求 AOI 移动：
+
+- `aoiScan` 开启时，首领路线也只移动 AOI，不传送玩家；
+- `aoiScan` 关闭时才使用传送。
+
+### 8.5 每日首领
+
+BossKibo 还会读 `AffixBoss` + `GetObjectsIdByTypeFromRebornPos` 补当日首领；0.13.0 先做 FixedEnemies，后续再补。
