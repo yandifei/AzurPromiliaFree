@@ -823,6 +823,7 @@ struct Context {
     std::atomic<std::uint64_t> presencePackets{}, presenceRewrites{};
     std::atomic<std::uint64_t> netSendCalls{}, stateUpdatePackets{};
     std::atomic<std::int32_t> lastProtocol{-1};
+    std::atomic<std::uintptr_t> lastClass{};
     std::atomic<std::int32_t> diagCount{-1}, diagMatch{-1}, diagPos{-1};
     std::atomic<std::uint64_t> diagUuid{}, diagOwner{};
     Clock::time_point presenceLogAt{};
@@ -1103,6 +1104,7 @@ void __fastcall PresenceSendDetour(std::int32_t protocol, void* data, void* call
             const auto base = reinterpret_cast<std::uintptr_t>(data);
             std::uintptr_t cls{};
             std::memcpy(&cls, reinterpret_cast<const void*>(base), sizeof(cls));
+            c->lastClass.store(cls, std::memory_order_relaxed);
             if (cls == c->presenceStateClass) {
                 c->stateUpdatePackets.fetch_add(1, std::memory_order_relaxed);
                 if (c->presenceTargetValid.load(std::memory_order_acquire)) {
@@ -1176,18 +1178,109 @@ void __fastcall PresenceSendDetour(std::int32_t protocol, void* data, void* call
     if (leased) static_cast<void>(c->hooks->end_callback(c->hooks->user, lease));
 }
 
+// The actual wire send goes through MainChannel.Send(INetMsg); the object is a
+// NetMsgData whose protoData is the StateUpdate.
+void __fastcall PresenceChannelDetour(void* self, void* message,
+                                      const Method* method) noexcept {
+    auto* c = g_context.load(std::memory_order_acquire);
+    if (c == nullptr) return;
+    c->netSendCalls.fetch_add(1, std::memory_order_relaxed);
+    using Fn = void(__fastcall*)(void*, void*, const Method*);
+    const auto original = reinterpret_cast<Fn>(c->presenceHook.original);
+    CabbirdGenerationHandleV1 lease{};
+    const bool leased = c->hooks != nullptr &&
+        Succeeded(c->hooks->begin_callback(c->hooks->user, c->presenceHook.handle, &lease));
+    if (leased && c->presenceHookActive.load(std::memory_order_acquire) &&
+        message != nullptr) {
+        try {
+            const auto base = reinterpret_cast<std::uintptr_t>(message);
+            std::uintptr_t data{};
+            std::memcpy(&data, reinterpret_cast<const void*>(base + c->phProtoData),
+                sizeof(data));
+            if (data != 0) {
+                std::uintptr_t cls{};
+                std::memcpy(&cls, reinterpret_cast<const void*>(data), sizeof(cls));
+                c->lastClass.store(cls);
+                if (cls == c->presenceStateClass) {
+                    c->stateUpdatePackets.fetch_add(1);
+                    if (c->presenceTargetValid.load(std::memory_order_acquire)) {
+                        std::uintptr_t move{};
+                        std::memcpy(&move, reinterpret_cast<const void*>(data + c->phStateMove),
+                            sizeof(move));
+                        if (move != 0) {
+                            std::uintptr_t list{};
+                            std::int32_t count{};
+                            std::memcpy(&list, reinterpret_cast<const void*>(move + c->phMoves),
+                                sizeof(list));
+                            if (list != 0)
+                                std::memcpy(&count, reinterpret_cast<const void*>(list + 24),
+                                    sizeof(count));
+                            c->diagCount.store(count);
+                            if (count > 0 && count <= 64) {
+                                std::uintptr_t items{};
+                                std::memcpy(&items, reinterpret_cast<const void*>(list + 16),
+                                    sizeof(items));
+                                c->diagMatch.store(0);
+                                for (std::int32_t index = 0; items != 0 && index < count; ++index) {
+                                    std::uintptr_t item{};
+                                    std::memcpy(&item, reinterpret_cast<const void*>(
+                                        items + 32 + static_cast<std::size_t>(index) * sizeof(void*)),
+                                        sizeof(item));
+                                    if (item == 0) continue;
+                                    std::uint8_t has{};
+                                    std::uint64_t uuid{};
+                                    std::memcpy(&has, reinterpret_cast<const void*>(
+                                        item + c->phItemUuid), 1);
+                                    std::memcpy(&uuid, reinterpret_cast<const void*>(
+                                        item + c->phItemUuid + 8), sizeof(uuid));
+                                    c->diagUuid.store(uuid);
+                                    c->diagOwner.store(c->presenceUuid.load());
+                                    if (has == 1 && uuid == c->presenceUuid.load()) {
+                                        c->diagMatch.store(1);
+                                        std::uintptr_t info{}, position{};
+                                        std::memcpy(&info, reinterpret_cast<const void*>(
+                                            item + c->phItemInfo), sizeof(info));
+                                        if (info != 0)
+                                            std::memcpy(&position, reinterpret_cast<const void*>(
+                                                info + c->phPos), sizeof(position));
+                                        if (position != 0) {
+                                            c->diagPos.store(1);
+                                            for (int axis = 0; axis < 3; ++axis) {
+                                                std::uint8_t present{};
+                                                std::memcpy(&present, reinterpret_cast<const void*>(
+                                                    position + c->phAxes[axis]), 1);
+                                                if (present == 1) {
+                                                    std::int32_t value =
+                                                        c->presenceTarget[axis].load();
+                                                    std::memcpy(reinterpret_cast<void*>(
+                                                        position + c->phAxes[axis] + 4),
+                                                        &value, sizeof(value));
+                                                    c->presenceRewrites.fetch_add(1);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (...) {}
+    }
+    try {
+        if (original != nullptr) original(self, message, method);
+    } catch (...) {}
+    if (leased) static_cast<void>(c->hooks->end_callback(c->hooks->user, lease));
+}
+
 bool InstallPresenceHook(Context& c, Runtime& r) {
     if (c.hooks == nullptr || c.presenceHook.handle.id != 0)
         return c.presenceHookActive.load();
     try {
-        auto* cls = r.Class("Azur.Gameplay.Core.Net.NetManager");
+        auto* cls = r.Class("Azur.Gameplay.Core.Net.MainChannel");
         if (cls == nullptr) return false;
-        CabbirdStringViewV1 args[]{
-            StringView("Protocal.ProtoID.CSProtoIDType"),
-            StringView("ProtoBuf.IExtensible"),
-            StringView("Azur.Gameplay.Core.Net.OnNetMsgCallback"),
-            StringView("System.Boolean"),
-            StringView("Lens.Framework.Managers.NetChannel")};
+        CabbirdStringViewV1 args[]{StringView("Azur.Gameplay.Core.Net.INetMsg")};
         const auto offset = [&](const char* type, const char* field, const char* fieldType,
                                 std::uint32_t* out) {
             auto* cls = r.Class(type);
@@ -1222,10 +1315,10 @@ bool InstallPresenceHook(Context& c, Runtime& r) {
             c.phAxes[0] = 0; c.phAxes[1] = 8; c.phAxes[2] = 16;
         }
         CabbirdUnityMethodHookRequestV1 request{sizeof(request)};
-        request.method = {sizeof(request.method), CABBIRD_UNITY_METHOD_V1_STATIC,
-            StringView("GameAssembly.dll"), StringView("Azur.Gameplay.Core.Net.NetManager"),
-            StringView("SendMessage"), StringView("System.Void"), args, 5};
-        request.detour = reinterpret_cast<void*>(&PresenceSendDetour);
+        request.method = {sizeof(request.method), CABBIRD_UNITY_METHOD_V1_INSTANCE,
+            StringView("GameAssembly.dll"), StringView("Azur.Gameplay.Core.Net.MainChannel"),
+            StringView("Send"), StringView("System.Void"), args, 1};
+        request.detour = reinterpret_cast<void*>(&PresenceChannelDetour);
         request.passthrough = &c.presenceHook.original;
         request.label = StringView("global-extermination-presence");
         c.presenceHook = CabbirdUnityMethodHookInfoV1{sizeof(CabbirdUnityMethodHookInfoV1)};
@@ -3356,6 +3449,14 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
 
     if (now >= c.presenceLogAt) {
         c.presenceLogAt = now + std::chrono::seconds(1);
+        std::string className = "none";
+        if (const auto raw = c.lastClass.load(); raw != 0) {
+            try {
+                if (const char* name = runtime.Api().il2cpp_class_get_name(
+                        reinterpret_cast<Class*>(raw)))
+                    className = name;
+            } catch (...) {}
+        }
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "presence diag calls=" + std::to_string(c.netSendCalls.load()) +
                 " stateUpdates=" + std::to_string(c.stateUpdatePackets.load()) +
@@ -3363,7 +3464,8 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
                 " owner=" + std::to_string(c.diagOwner.load()) +
                 " uuid=" + std::to_string(c.diagUuid.load()) +
                 " match=" + std::to_string(c.diagMatch.load()) +
-                " pos=" + std::to_string(c.diagPos.load()));
+                " pos=" + std::to_string(c.diagPos.load()) +
+                " class=" + className);
     }
     if (now < c.settleAt) return;
     HoldPresence(c, runtime, now);
@@ -3785,7 +3887,7 @@ void ProbeApi(Context& c, Runtime& r) {
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "PROBE end lines=" + std::to_string(lines));
 }
 
-constexpr const char* kDumpFilters[] = {"StateUpdate", "MoveItem", "MoveInfo", "Position"};
+constexpr const char* kDumpFilters[] = {"NetMsgData", "INetMsg"};
 
 void TickFieldDumps(Context& c) {
     if (c.dump == nullptr || c.dump->run == nullptr || c.dump->state == nullptr ||
@@ -4629,9 +4731,10 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.17.5"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.17.9"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
