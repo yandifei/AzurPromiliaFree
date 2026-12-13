@@ -484,3 +484,38 @@ C:\probe_NetManager.txt
 - `net probe calls=0`：detour 一次都没执行；
 - 只能说明 `SendMsg` 不是实际发送路径，不能说明游戏不发包；
 - 需要 NetManager 方法列表来选正确 hook 目标。
+
+---
+
+## 13. NetManager dump 结论与 SendMessage hook
+
+`probe_NetManager.txt` 确认：
+
+```text
+private static void SendMsg(NetMsgData, NetChannel)
+public  static void SendMessage(CSProtoIDType, IExtensible, OnNetMsgCallback, Boolean, NetChannel)
+```
+
+`SendMsg` 是 private，当前版本游戏没有调用它，所以 hook 后 `calls=0`。
+
+0.16.7 改 hook：
+
+```text
+Azur.Gameplay.Core.Net.NetManager.SendMessage(
+  Protocal.ProtoID.CSProtoIDType,
+  ProtoBuf.IExtensible,
+  Azur.Gameplay.Core.Net.OnNetMsgCallback,
+  System.Boolean,
+  Lens.Framework.Managers.NetChannel
+)
+```
+
+detour 直接从 `IExtensible data` 判断是否为 `StateUpdate`，再改 `MoveInfo.pos`。
+
+日志：
+
+```text
+net probe calls=... stateUpdates=... rewrites=...
+```
+
+如果 `calls` 增长，说明抓到真实发送路径。
