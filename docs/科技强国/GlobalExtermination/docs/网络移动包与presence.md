@@ -388,3 +388,37 @@ calls=0 表示 detour 一次都没进入
 - 目前仍没有真实发包频率数据；
 - 必须先确认 hook 装上，再测 30 秒空闲；
 - 没有 hook 时 `calls=0` 是假阴性。
+
+---
+
+## 10. 运行时网络探针按钮（0.16.4）
+
+不要求重启游戏（前提是插件被宿主热重载）：
+
+```text
+设置页底部「Network probe (120s)」
+```
+
+点击后：
+
+```text
+probeRequested = true
+Tick:
+  netProbeUntil = now + 120s
+  InstallDeathHook
+  InstallPresenceHook
+  Log "network probe requested: death=1 presence=1"
+```
+
+然后每秒：
+
+```text
+net probe calls=... stateUpdates=... rewrites=...
+```
+
+用途：
+
+- 不需要点开始循环；
+- 可以在当前游戏进程里重新装 hook；
+- 如果 hook 之前 unavailable，点一次会重新尝试；
+- 如果 `death=0 presence=0`，hook 仍然装不上，抓包无效。

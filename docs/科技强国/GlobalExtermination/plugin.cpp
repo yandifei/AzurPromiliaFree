@@ -827,6 +827,7 @@ struct Context {
     std::atomic<std::uint64_t> netSendCalls{}, stateUpdatePackets{};
     Clock::time_point netLogAt{};
     Clock::time_point netProbeUntil{};
+    std::atomic_bool probeRequested{};
     bool hookAttempted{};
     std::set<std::int32_t> deathCounted;
     bool aoiScaleApplied{};
@@ -4009,6 +4010,16 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         }
         {
             const auto probeNow = Clock::now();
+            if (c.probeRequested.exchange(false)) {
+                c.netProbeUntil = probeNow + std::chrono::seconds(120);
+                c.netLogAt = probeNow;
+                Runtime probeRuntime(*api, &c.cache);
+                const bool death = InstallDeathHook(c, probeRuntime);
+                const bool presence = InstallPresenceHook(c, probeRuntime);
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    std::string("network probe requested: death=") +
+                        (death ? "1" : "0") + " presence=" + (presence ? "1" : "0"));
+            }
             if (probeNow < c.netProbeUntil && probeNow >= c.netLogAt) {
                 c.netLogAt = probeNow + std::chrono::seconds(1);
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
@@ -4327,6 +4338,9 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         ui->slider_float(ui->user,
             StringView(c.text.Text("settings.rescan_interval", "Rescan interval (s)")),
             &settings.rescanInterval, 5.f, 120.f);
+        if (ui->button(ui->user,
+                StringView(c.text.Text("button.netprobe", "Network probe (120s)")), 0, 0) != 0)
+            c.probeRequested.store(true, std::memory_order_release);
         if (before == settings) return;
         {
             std::scoped_lock guard(c.lock);
@@ -4532,11 +4546,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.16.3"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.16.4"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
-
 
 
 
