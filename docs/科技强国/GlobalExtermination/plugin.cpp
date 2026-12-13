@@ -2103,7 +2103,7 @@ bool StartCurrent(Context& c, const Settings& s, const CabbirdUnityPlayerSnapsho
     if (s.planATestOnly != 0) return false;
     c.interactTried = false;
     while (c.cursor < c.route.size()) {
-        if (s.aoiScan != 0 && !c.route[c.cursor].boss) {
+        if (s.aoiScan != 0) {
             c.aoiPending = true;
             c.phase = Phase::Travel;
             return true;
@@ -2659,6 +2659,9 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
     if (!c.interactTried && s.ordinary == 0 && !c.route.empty() &&
         c.route[c.cursor].stage == Stage::Route) {
         c.interactTried = true;
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "boss settle at " + std::to_string(c.route[c.cursor].x) + "," +
+                std::to_string(c.route[c.cursor].z));
         TryBossInteractAt(c, runtime, c.route[c.cursor].x, c.route[c.cursor].z);
     }
     if (c.aoiTargetValid && now >= c.aoiRefreshAt) {
@@ -3860,7 +3863,7 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.12.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.12.2"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
 
