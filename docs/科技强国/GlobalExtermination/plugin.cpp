@@ -4123,6 +4123,14 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             if (!running) {
                 c.waitUntil = Clock::time_point{};
                 c.phase = Phase::Idle;
+                c.kills.store(0, std::memory_order_relaxed);
+                c.butterflyKills.store(0, std::memory_order_relaxed);
+                c.batKills.store(0, std::memory_order_relaxed);
+                c.otherKills.store(0, std::memory_order_relaxed);
+                c.bossKills.store(0, std::memory_order_relaxed);
+                c.struck.clear();
+                c.killedIds.clear();
+                c.killedUuids.clear();
             }
             if (!running) {
                 for (auto& done : c.done) done = false;
@@ -4487,7 +4495,7 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.15.8"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.15.9"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
 
