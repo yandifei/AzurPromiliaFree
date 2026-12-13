@@ -4039,12 +4039,17 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         if (c.running.load(std::memory_order_acquire) && !c.aoiScaleApplied && settings.aoiScale != 1.f)
             ApplyAoiScale(c, runtime, settings.aoiScale);
         if (c.running.load(std::memory_order_acquire)) TickAoiBenchmark(c, runtime, settings, now);
-        if (c.hooks != nullptr && !c.deathHookActive.load(std::memory_order_acquire) &&
+        if (c.hooks != nullptr &&
+            (!c.deathHookActive.load(std::memory_order_acquire) ||
+             !c.presenceHookActive.load(std::memory_order_acquire)) &&
             now >= c.hookRetryAt) {
             c.hookRetryAt = now + std::chrono::seconds(5);
             Runtime hookRuntime(*api, &c.cache);
             if (InstallDeathHook(c, hookRuntime))
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "death event hook active (retry)");
+            if (!c.presenceHookActive.load(std::memory_order_acquire) &&
+                InstallPresenceHook(c, hookRuntime))
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "presence hook active (retry)");
         }
         // A map transfer unloads the controlling hero for a while, so the
         // switch and the respawn wait do not need a readable player.
@@ -4527,10 +4532,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.16.2"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.16.3"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
 
 
 

@@ -349,3 +349,42 @@ stateUpdates 每秒 +M
 战斗：stateUpdates/秒 = ?
 timestamp 间隔 = ?
 ```
+
+---
+
+## 9. 2026-12-14 30 秒空闲实测
+
+日志：
+
+```text
+20:31:33 death event hook unavailable, using aliveState fallback
+20:31:33 presence hook unavailable
+20:32:30 net probe calls=0 stateUpdates=0 rewrites=0
+...
+20:33:30 net probe calls=0 stateUpdates=0 rewrites=0
+```
+
+关键：**hook 根本没装上**。
+
+```text
+calls=0 表示 detour 一次都没进入
+不是“游戏没发包”
+```
+
+所以这次数据不能用来判断发包频率。
+
+### 0.16.3 修复
+
+- 启动时安装失败后，每 5 秒重试 death hook 和 presence hook；
+- 日志：
+  ```text
+  death event hook active (retry)
+  presence hook active (retry)
+  ```
+- 只有看到 `presence hook active`，`net probe calls` 才有意义。
+
+### 结论
+
+- 目前仍没有真实发包频率数据；
+- 必须先确认 hook 装上，再测 30 秒空闲；
+- 没有 hook 时 `calls=0` 是假阴性。
