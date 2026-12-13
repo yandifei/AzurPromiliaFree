@@ -2048,7 +2048,7 @@ bool BossPointWanted(const Context& c, const EntityInfo& info) {
     const double dx = info.x - c.route[c.cursor].x;
     const double dy = info.y - c.route[c.cursor].y;
     const double dz = info.z - c.route[c.cursor].z;
-    return dx * dx + dy * dy + dz * dz <= 40.0 * 40.0;
+    return dx * dx + dy * dy + dz * dz <= 60.0 * 60.0;
 }
 
 // ---------------------------------------------------------------------------
@@ -3614,7 +3614,7 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
             }
         }
         if (nearest != nullptr && nearestDistance > 3.5 * 3.5 &&
-            nearestDistance < 40.0 * 40.0) {
+            nearestDistance < 60.0 * 60.0) {
             Visit exact;
             exact.scene = c.routeScene;
             exact.x = nearest->x;
@@ -3806,7 +3806,7 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
             const double bz = c.route[c.cursor].z - info.z;
             squared = bx * bx + by * by + bz * bz;
         }
-        if (c.visitBoss && squared > 40.0 * 40.0) continue;
+        if (c.visitBoss && squared > 60.0 * 60.0) continue;
         targets.push_back(Target{squared, info.id, info.uuid, info.aliveState, info.petId});
     }
     c.lastEntities = static_cast<int>(infos.size());
@@ -4874,7 +4874,7 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.12"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.13"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
 
