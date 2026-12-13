@@ -566,3 +566,67 @@ net probe calls=N stateUpdates=M rewrites=R protocol=P
 ### 热重载
 
 已确认 Cabbird 能在游戏运行中重新加载插件 DLL，不需要重启游戏；之前要求重启两次是错误流程，后续优先热重载。
+
+---
+
+## 15. 2026-12-14 20:55 真实抓包数据
+
+0.16.8 运行中热重载成功，点击 30 秒探针后：
+
+```text
+20:55:18 network probe requested: death=1 presence=1
+20:55:18 net probe calls=105 stateUpdates=1 rewrites=0 protocol=504
+20:55:20 calls=111 stateUpdates=3 protocol=11102
+20:55:30 calls=163 stateUpdates=13 protocol=9120
+20:55:47 calls=257 stateUpdates=30 protocol=504
+```
+
+### 频率
+
+- 30 秒内 `calls` 约 +150，平均约 **5 包/秒**（包含所有协议）；
+- `stateUpdates` 30 秒 +30，平均约 **1 次/秒**；
+- 说明游戏确实周期性上报 `StateUpdate`，约 1Hz。
+
+### 协议 ID 观察
+
+探针里出现多个协议：
+
+```text
+504
+9120
+9193
+10705
+10785
+10900
+11102
+11234
+11237
+```
+
+`stateUpdates` 只在 `data` 类是 `StateUpdate` 时增加，所以这 1Hz 的包是位置包。
+
+### 关键结论
+
+```text
+单人空闲/移动时，StateUpdate 约 1 秒 1 次
+```
+
+所以：
+
+- 单次改包只能维持约 1 秒；
+- 下一次 StateUpdate 会把服务器位置拉回真实位置；
+- 要维持 presence，必须在每 1 秒的位置包上持续改写；
+- 当前 `HoldPresence` 每 100ms 尝试一次，实际只有游戏发包时才会 rewrite，预计约 1 次/秒。
+
+### 为什么 rewrites=0
+
+这次探针没有开始首领路线，`presenceTargetValid=false`，所以 hook 只计数不写坐标。
+
+开始首领路线后应看到：
+
+```text
+stateUpdates 增长
+rewrites 同步增长
+```
+
+如果 `stateUpdates` 增长但 `rewrites=0`，说明存在 UUID/字段偏移问题，而不是没有发包。
