@@ -819,6 +819,9 @@ struct Context {
     std::atomic<std::int32_t> presenceTarget[3]{};
     std::atomic<std::uint64_t> presenceUuid{};
     std::uintptr_t presenceStateClass{};
+    std::uint32_t phMsgId{}, phProtoData{}, phStateMove{}, phMoves{}, phMapId{};
+    std::uint32_t phItemUuid{}, phItemInfo{}, phPos{}, phAxes[3]{};
+    std::atomic<std::uint64_t> presencePackets{}, presenceRewrites{};
     bool hookAttempted{};
     std::set<std::int32_t> deathCounted;
     bool aoiScaleApplied{};
@@ -1007,22 +1010,21 @@ void __fastcall PresenceDetour(void* message, std::int32_t channel, const Method
             };
             const auto base = reinterpret_cast<std::uintptr_t>(message);
             std::uint16_t opcode{};
-            read(base + 2, &opcode, sizeof(opcode));
-            const int expected = 0;  // checked by state class below
-            (void)expected;
+            read(base + c->phMsgId, &opcode, sizeof(opcode));
             if (opcode != 0) {
                 std::uintptr_t data{};
-                read(base + 8, &data, sizeof(data));
+                read(base + c->phProtoData, &data, sizeof(data));
                 if (data != 0) {
                     std::uintptr_t cls{};
                     read(data, &cls, sizeof(cls));
                     if (cls == c->presenceStateClass) {
+                        c->presencePackets.fetch_add(1);
                         std::uintptr_t move{};
-                        read(data + 8, &move, sizeof(move));
+                        read(data + c->phStateMove, &move, sizeof(move));
                         if (move != 0) {
                             std::uintptr_t list{};
                             std::int32_t count{};
-                            read(move + 8, &list, sizeof(list));
+                            read(move + c->phMoves, &list, sizeof(list));
                             if (list != 0) read(list + 24, &count, sizeof(count));
                             if (count > 0 && count <= 64) {
                                 std::uintptr_t items{};
@@ -1033,21 +1035,23 @@ void __fastcall PresenceDetour(void* message, std::int32_t channel, const Method
                                     if (item != 0) {
                                         std::uint8_t has{};
                                         std::uint64_t uuid{};
-                                        read(item + 16, &has, 1);
-                                        read(item + 24, &uuid, sizeof(uuid));
+                                        read(item + c->phItemUuid, &has, 1);
+                                        read(item + c->phItemUuid + 8, &uuid, sizeof(uuid));
                                         if (has == 1 && uuid == c->presenceUuid.load()) {
                                             std::uintptr_t info{}, position{};
-                                            read(item + 8, &info, sizeof(info));
-                                            if (info != 0) read(info + 8, &position, sizeof(position));
+                                            read(item + c->phItemInfo, &info, sizeof(info));
+                                            if (info != 0)
+                                                read(info + c->phPos, &position, sizeof(position));
                                             if (position != 0) {
                                                 for (int axis = 0; axis < 3; ++axis) {
                                                     std::uint8_t present{};
-                                                    read(position + axis * 8, &present, 1);
+                                                    read(position + c->phAxes[axis], &present, 1);
                                                     if (present == 1) {
                                                         std::int32_t value =
                                                             c->presenceTarget[axis].load();
-                                                        write(position + axis * 8 + 4, &value,
+                                                        write(position + c->phAxes[axis] + 4, &value,
                                                             sizeof(value));
+                                                        c->presenceRewrites.fetch_add(1);
                                                     }
                                                 }
                                             }
@@ -1075,6 +1079,33 @@ bool InstallPresenceHook(Context& c, Runtime& r) {
         if (cls == nullptr) return false;
         CabbirdStringViewV1 args[]{StringView("NetMsgData"),
             StringView("Lens.Framework.Managers.NetChannel")};
+        const auto offset = [&](const char* type, const char* field, const char* fieldType,
+                                std::uint32_t* out) {
+            auto* cls = r.Class(type);
+            auto* f = cls ? r.TryField(cls, field, fieldType) : nullptr;
+            if (f == nullptr) return false;
+            *out = r.Api().il2cpp_field_get_offset(f);
+            return true;
+        };
+        if (!offset("NetMsgData", "<msgId>k__BackingField", "System.UInt16", &c.phMsgId) ||
+            !offset("NetMsgData", "protoData", "ProtoBuf.IExtensible", &c.phProtoData) ||
+            !offset("Protocal.Cs.StateUpdate", "<moveMsg>k__BackingField",
+                "Protocal.Cs.MoveMsg", &c.phStateMove) ||
+            !offset("Protocal.Cs.MoveMsg", "<moves>k__BackingField",
+                "System.Collections.Generic.List<Protocal.Cs.MoveItem>", &c.phMoves) ||
+            !offset("Protocal.Cs.MoveItem", "<info>k__BackingField",
+                "Protocal.Cs.MoveInfo", &c.phItemInfo) ||
+            !offset("Protocal.Cs.MoveItem", "__pbn__uuid",
+                "System.Nullable<System.UInt64>", &c.phItemUuid) ||
+            !offset("Protocal.Cs.MoveInfo", "<pos>k__BackingField",
+                "Protocal.Cs.Position", &c.phPos) ||
+            !offset("Protocal.Cs.Position", "__pbn__x",
+                "System.Nullable<System.Int32>", &c.phAxes[0]) ||
+            !offset("Protocal.Cs.Position", "__pbn__y",
+                "System.Nullable<System.Int32>", &c.phAxes[1]) ||
+            !offset("Protocal.Cs.Position", "__pbn__z",
+                "System.Nullable<System.Int32>", &c.phAxes[2]))
+            return false;
         CabbirdUnityMethodHookRequestV1 request{sizeof(request)};
         request.method = {sizeof(request.method), CABBIRD_UNITY_METHOD_V1_STATIC,
             StringView("GameAssembly.dll"), StringView("Azur.Gameplay.Core.Net.NetManager"),
@@ -2967,7 +2998,7 @@ bool TickPresence(Context& c, Runtime& r, Clock::time_point now) {
     const double dx = c.presenceToX - c.presenceX;
     const double dz = c.presenceToZ - c.presenceZ;
     const double distance = std::sqrt(dx * dx + dz * dz);
-    constexpr double kSpeed = 20.0;
+    constexpr double kSpeed = 8.0;
     const double step = std::min(distance, kSpeed * 0.1);
     double nx = c.presenceToX, nz = c.presenceToZ;
     if (distance > 0.4) {
@@ -2992,6 +3023,9 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
         if (!TickPresence(c, runtime, now)) return;
         c.presenceDone = true;
         c.presenceTargetValid.store(false);
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "presence done packets=" + std::to_string(c.presencePackets.load()) +
+                " rewrites=" + std::to_string(c.presenceRewrites.load()));
         c.aoiPending = true;
         c.phase = Phase::Travel;
         return;
@@ -4318,14 +4352,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.14.5"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.14.6"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
-
-
-
-
 
 
 
