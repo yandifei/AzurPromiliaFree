@@ -821,6 +821,13 @@ struct Context {
     Vector3 aoiTarget{};
     bool aoiTargetValid{};
     Clock::time_point aoiRefreshAt{};
+    bool presenceActive{};
+    bool presenceDone{};
+    double presenceFromX{}, presenceFromZ{};
+    double presenceToX{}, presenceToZ{};
+    double presenceX{}, presenceZ{};
+    std::uint64_t presenceTimestamp{};
+    Clock::time_point presenceNext{};
     bool benchActive{};
     bool benchDone{};
     int benchIndex{};
@@ -2102,6 +2109,7 @@ bool StartCurrent(Context& c, const Settings& s, const CabbirdUnityPlayerSnapsho
                   Clock::time_point now) {
     if (s.planATestOnly != 0) return false;
     c.interactTried = false;
+    c.presenceDone = false;
     while (c.cursor < c.route.size()) {
         if (s.aoiScan != 0) {
             c.aoiPending = true;
@@ -2678,12 +2686,166 @@ void TickScan(Context& c, Runtime& runtime, const Settings& s,
     StartScene(c, runtime, s, player, now, scene);
 }
 
+Object* ControllingMoveNetwork(Runtime& r) {
+    const Method* control = r.TryMethod(kManager, "get_ControllingEntity", kHandle, {}, true);
+    Object* handle = control ? r.Invoke(control) : nullptr;
+    if (handle == nullptr) return nullptr;
+    auto* handleClass = r.Api().v1.il2cpp_object_get_class(handle);
+    const Method* entityMethod = r.TryMethod(handleClass, "get_entity", "@ref", {});
+    Object* entity = entityMethod ? r.Invoke(entityMethod, handle) : nullptr;
+    if (entity == nullptr) return nullptr;
+    const Method* networkMethod = r.TryMethod(r.Api().v1.il2cpp_object_get_class(entity),
+        "get_moveNetwork", "@ref", {});
+    return networkMethod ? r.Invoke(networkMethod, entity) : nullptr;
+}
+
+void SendPresenceMove(Context& c, Runtime& r, double x, double y, double z,
+                      double vx, double vz, std::uint64_t timestamp) {
+    try {
+        Object* network = ControllingMoveNetwork(r);
+        if (network == nullptr) return;
+        Object* state = r.New("Protocal.Cs.StateUpdate");
+        Object* move = r.New("Protocal.Cs.MoveMsg");
+        Object* item = r.New("Protocal.Cs.MoveItem");
+        Object* info = r.New("Protocal.Cs.MoveInfo");
+        if (!state || !move || !item || !info) return;
+        if (const Method* fill = r.TryMethod("Lens.Gameplay.Modules.BigWorld.Service.MoveNetwork",
+                "FillMoveInfo", "System.Void", {"Protocal.Cs.MoveInfo"}))
+            r.Invoke(fill, network, {&info});
+        const Method* toServer = r.TryMethod("ProtoHelper", "ToServerPos",
+            "Protocal.Cs.Position", {"UnityEngine.Vector3"}, true);
+        if (toServer == nullptr) return;
+        Vector3 p{static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)};
+        Object* pos = r.Invoke(toServer, nullptr, {&p});
+        Vector3 v{static_cast<float>(vx), 0.f, static_cast<float>(vz)};
+        Object* vel = r.Invoke(toServer, nullptr, {&v});
+        if (!pos || !vel) return;
+        auto set = [&](const char* name, const char* type, void* value) {
+            if (const Method* method = r.TryMethod(r.Api().v1.il2cpp_object_get_class(info),
+                    name, "System.Void", {type}))
+                r.Invoke(method, info, {value});
+        };
+        set("set_pos", "Protocal.Cs.Position", pos);
+        set("set_velocity", "Protocal.Cs.Position", vel);
+        set("set_timestamp", "System.UInt64", &timestamp);
+        std::uint32_t ground = 1, status = 1;
+        std::uint32_t angle = 0, pitch = 0;
+        std::int32_t dirX = 0, dirY = 0, dirZ = 0, axisX = 0, axisY = 0;
+        set("set_isGround", "System.UInt32", &ground);
+        set("set_moveStatus", "System.UInt32", &status);
+        set("set_angle", "System.UInt32", &angle);
+        set("set_pitch", "System.UInt32", &pitch);
+        set("set_dirX", "System.Int32", &dirX);
+        set("set_dirY", "System.Int32", &dirY);
+        set("set_dirZ", "System.Int32", &dirZ);
+        set("set_axisX", "System.Int32", &axisX);
+        set("set_axisY", "System.Int32", &axisY);
+        if (const Method* setInfo = r.TryMethod(r.Api().v1.il2cpp_object_get_class(item),
+                "set_info", "System.Void", {"Protocal.Cs.MoveInfo"}))
+            r.Invoke(setInfo, item, {&info});
+        std::uint64_t uuid = 0;
+        if (const Method* getUuid = r.TryMethod(r.Api().v1.il2cpp_object_get_class(network),
+                "get_UUID", "System.UInt64"))
+            if (auto* boxed = r.Invoke(getUuid, network)) uuid = r.Value<std::uint64_t>(boxed);
+        if (const Method* setUuid = r.TryMethod(r.Api().v1.il2cpp_object_get_class(item),
+                "set_uuid", "System.Void", {"System.UInt64"}))
+            r.Invoke(setUuid, item, {&uuid});
+        if (const Method* getMoves = r.TryMethod(r.Api().v1.il2cpp_object_get_class(move),
+                "get_moves", "@ref", {})) {
+            Object* moves = r.Invoke(getMoves, move);
+            if (const Method* add = r.TryMethod(r.Api().v1.il2cpp_object_get_class(moves),
+                    "Add", "System.Void", {"Protocal.Cs.MoveItem"}))
+                r.Invoke(add, moves, {&item});
+        }
+        std::uint32_t mapId = static_cast<std::uint32_t>(c.routeScene);
+        if (const Method* setMap = r.TryMethod(r.Api().v1.il2cpp_object_get_class(move),
+                "set_mapId", "System.Void", {"System.UInt32"}))
+            r.Invoke(setMap, move, {&mapId});
+        if (const Method* setMove = r.TryMethod(r.Api().v1.il2cpp_object_get_class(state),
+                "set_moveMsg", "System.Void", {"Protocal.Cs.MoveMsg"}))
+            r.Invoke(setMove, state, {&move});
+        const Method* send = r.TryMethod("Azur.Gameplay.Core.Net.NetManager", "SendMessage",
+            "System.Void", {"Protocal.ProtoID.CSProtoIDType", "ProtoBuf.IExtensible",
+                "Azur.Gameplay.Core.Net.OnNetMsgCallback", "System.Boolean",
+                "Lens.Framework.Managers.NetChannel"}, true);
+        if (send == nullptr) return;
+        int code = r.Enum("Protocal.ProtoID.CSProtoIDType", "CSProtoStateUpdate");
+        int channel = r.Enum("Lens.Framework.Managers.NetChannel", "Main");
+        bool mask = false;
+        Object* callback = nullptr;
+        r.Invoke(send, nullptr, {&code, state, callback, &mask, &channel});
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "presence send " + std::to_string(x) + "," + std::to_string(z));
+    } catch (const std::exception& error) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            std::string("presence send failed: ") + error.what());
+    } catch (...) {}
+}
+
+void StartPresence(Context& c, const CabbirdUnityPlayerSnapshotV1& player,
+                   const Visit& visit, Clock::time_point now) {
+    const double angle = static_cast<double>(std::rand() % 6283) / 1000.0;
+    const double radius = 3.0 + static_cast<double>(std::rand() % 400) / 100.0;
+    c.presenceFromX = c.presenceX != 0.0 || c.presenceZ != 0.0
+        ? c.presenceX : player.position[0];
+    c.presenceFromZ = c.presenceX != 0.0 || c.presenceZ != 0.0
+        ? c.presenceZ : player.position[2];
+    c.presenceX = c.presenceFromX;
+    c.presenceZ = c.presenceFromZ;
+    c.presenceToX = visit.x + std::cos(angle) * radius;
+    c.presenceToZ = visit.z + std::sin(angle) * radius;
+    c.presenceTimestamp = static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count());
+    c.presenceNext = now;
+    c.presenceActive = true;
+    c.presenceDone = false;
+}
+
+bool TickPresence(Context& c, Runtime& r, Clock::time_point now) {
+    if (!c.presenceActive) return true;
+    if (now < c.presenceNext) return false;
+    c.presenceNext = now + std::chrono::milliseconds(100);
+    const double dx = c.presenceToX - c.presenceX;
+    const double dz = c.presenceToZ - c.presenceZ;
+    const double distance = std::sqrt(dx * dx + dz * dz);
+    constexpr double kSpeed = 20.0;
+    const double step = std::min(distance, kSpeed * 0.1);
+    double nx = c.presenceToX, nz = c.presenceToZ;
+    if (distance > 0.4) {
+        nx = c.presenceX + dx / distance * step;
+        nz = c.presenceZ + dz / distance * step;
+    }
+    SendPresenceMove(c, r, nx, c.route.empty() ? 0.0 : c.route[c.cursor].y, nz,
+        (nx - c.presenceX) / 0.1, (nz - c.presenceZ) / 0.1, c.presenceTimestamp + 100);
+    c.presenceX = nx;
+    c.presenceZ = nz;
+    c.presenceTimestamp += 100;
+    if (distance <= 0.4) {
+        c.presenceActive = false;
+        return true;
+    }
+    return false;
+}
+
 void TickTravel(Context& c, Runtime& runtime, const Settings& s,
                 const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
+    if (c.presenceActive) {
+        if (!TickPresence(c, runtime, now)) return;
+        c.presenceDone = true;
+        c.aoiPending = true;
+        c.phase = Phase::Travel;
+        return;
+    }
     if (c.aoiPending) {
         c.aoiPending = false;
         if (c.cursor < c.route.size()) {
             const auto& visit = c.route[c.cursor];
+            if (visit.boss && !c.presenceDone) {
+                StartPresence(c, player, visit, now);
+                return;
+            }
+            c.presenceDone = false;
             if (MoveAoi(c, runtime, visit.x, visit.y, visit.z)) {
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                     "AOI scan moved to " + std::to_string(visit.x) + "," +
@@ -3987,13 +4149,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.13.9"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.14.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
-
-
-
 
 
 
