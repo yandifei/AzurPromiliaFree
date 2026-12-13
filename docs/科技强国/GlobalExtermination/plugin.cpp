@@ -2122,7 +2122,8 @@ bool StartCurrent(Context& c, const Settings& s, const CabbirdUnityPlayerSnapsho
 
 void RouteExhausted(Context& c, Runtime& runtime, const Settings& s,
                     const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
-    if (s.routeMode == 0 && !c.verifying && s.verify != 0 && s.aoiScan == 0) {
+    if (s.routeMode == 0 && !c.verifying && s.verify != 0 && s.aoiScan == 0 &&
+        s.ordinary != 0) {
         WorldView view;
         std::string detail;
         if (OpenWorld(runtime, view, detail)) {
@@ -2352,7 +2353,10 @@ void TryBossInteractAt(Context& c, Runtime& r, double x, double z) {
         const auto& v = r.Api().v1;
         auto* mgrClass = v.il2cpp_object_get_class(mgr);
         auto* field = v.il2cpp_class_get_field_from_name(mgrClass, "m_PendingReleaseInteracts");
-        if (field == nullptr) return;
+        if (field == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "boss interact: list field missing");
+            return;
+        }
         auto* listClass = r.Api().il2cpp_class_from_type(v.il2cpp_field_get_type(field));
         Object* list = r.New(listClass);
         const Method* all = r.TryMethod(mgrClass, "GetAllWorldInteracts", "System.Void",
@@ -2362,9 +2366,12 @@ void TryBossInteractAt(Context& c, Runtime& r, double x, double z) {
             return;
         }
         r.Invoke(all, mgr, {&list});
+        const auto interactItems = r.Items(list);
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "boss interact count=" + std::to_string(interactItems.size()));
         Object* best = nullptr;
         double bestDistance = 1e9;
-        for (auto* item : r.Items(list)) {
+        for (auto* item : interactItems) {
             const Method* getData = r.TryMethod(v.il2cpp_object_get_class(item), "GetData", "@ref", {});
             Object* data = getData ? r.Invoke(getData, item) : nullptr;
             if (data == nullptr) continue;
@@ -2373,6 +2380,9 @@ void TryBossInteractAt(Context& c, Runtime& r, double x, double z) {
             const double distance = std::sqrt(dx * dx + dz * dz);
             if (distance < bestDistance) { bestDistance = distance; best = item; }
         }
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "boss interact nearest=" + std::to_string(bestDistance) +
+                (best == nullptr ? " (none)" : ""));
         if (best == nullptr || bestDistance > 20.0) return;
         auto* objectClass = v.il2cpp_object_get_class(best);
         const Method* getAction = r.TryMethod(objectClass, "GetAction", "@ref", {});
@@ -3863,10 +3873,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.12.2"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.12.3"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
 
 
 
