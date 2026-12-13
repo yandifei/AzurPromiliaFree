@@ -422,3 +422,33 @@ net probe calls=... stateUpdates=... rewrites=...
 - 可以在当前游戏进程里重新装 hook；
 - 如果 hook 之前 unavailable，点一次会重新尝试；
 - 如果 `death=0 presence=0`，hook 仍然装不上，抓包无效。
+
+---
+
+## 11. 20:40 实测：hook 装上但 detour 从未进入
+
+日志：
+
+```text
+network probe requested: death=1 presence=1
+net probe calls=0 stateUpdates=0 rewrites=0
+（持续 1 分钟）
+```
+
+说明：
+
+- hook 安装成功；
+- 但 `NetManager.SendMsg(NetMsgData, NetChannel)` 这个函数**没有被调用**；
+- `calls=0` 不是游戏没发包，而是 hook 挂在了错误的发送路径上。
+
+可能原因：
+
+1. 当前游戏版本实际使用 `NetManager.Send` / `SendMessage` / 实例方法；
+2. `SendMsg` 是旧入口，已被绕过；
+3. hook 的签名匹配到了另一个重载。
+
+### 下一步
+
+dump `Azur.Gameplay.Core.Net.NetManager` 的全部方法，确认真正被调用的发送函数，再改 hook 目标。
+
+`cabbird.unity.dump` 只能导类型/方法/字段，不能抓包；必须选对方法后 hook 才能计数。
