@@ -3624,13 +3624,13 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.ordinary", "Kill ordinary Kibo")), &settings.ordinary);
             ui->checkbox(ui->user,
-                StringView(c.text.Text("settings.elite", "Kill small bosses")), &settings.elite);
+                StringView(c.text.Text("settings.elite", "Kill small chiefs")), &settings.elite);
             ui->checkbox(ui->user,
-                StringView(c.text.Text("settings.boss", "Kill bosses")), &settings.boss);
+                StringView(c.text.Text("settings.boss", "Kill chiefs")), &settings.boss);
             ui->checkbox(ui->user,
-                StringView(c.text.Text("settings.weekly", "Kill weekly bosses")), &settings.weekly);
+                StringView(c.text.Text("settings.weekly", "Kill weekly chiefs")), &settings.weekly);
             ui->text(ui->user, StringView(c.text.Text(
-                "settings.unimplemented", "small boss / boss / weekly boss: not implemented yet")));
+                "settings.unimplemented", "Chief: interact at the spawn, then kill")));
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.verify", "Verify with the live entity list")), &settings.verify);
             // cluster radius hidden in AOI mode; kept in config for non-AOI routes
@@ -3860,7 +3860,7 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.12.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.12.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
 
