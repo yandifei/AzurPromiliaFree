@@ -105,7 +105,6 @@ struct Settings {
     int maxHits{32};
     float respawnWait{610.f};
     float rescanInterval{10.f};
-    float bossWait{30.f};
     float aoiScale{6.f};
     int aoiScan{0};
     int createEntities{0};
@@ -118,7 +117,7 @@ struct Settings {
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings, ordinary, elite, boss, weekly, verify,
     map100, map101, routeMode, clusterRadius, killInterval, maxHits, respawnWait, rescanInterval,
-    bossWait, aoiScale, aoiScan, createEntities, aoiBenchmark, planACreate, planATestOnly,
+    aoiScale, aoiScan, createEntities, aoiBenchmark, planACreate, planATestOnly,
     instantKill, humanize)
 
 Json Toggle() { return {{"type", "integer"}, {"minimum", 0}, {"maximum", 1}}; }
@@ -143,7 +142,6 @@ Json Schema() {
         {"maxHits", Integer(1, 64)},
         {"respawnWait", Number(60, 900)},
         {"rescanInterval", Number(5, 120)},
-        {"bossWait", Number(5, 60)},
         {"aoiScale", Number(1, 16)},
         {"aoiScan", Toggle()},
         {"createEntities", Toggle()},
@@ -167,8 +165,7 @@ bool Valid(const Settings& s) {
         std::isfinite(s.killInterval) && s.killInterval >= 0.2f && s.killInterval <= 2.f &&
         s.maxHits >= 1 && s.maxHits <= 64 && std::isfinite(s.respawnWait) &&
         s.respawnWait >= 60.f && s.respawnWait <= 900.f && std::isfinite(s.rescanInterval) &&
-        s.rescanInterval >= 5.f && s.rescanInterval <= 120.f && std::isfinite(s.bossWait) &&
-        s.bossWait >= 5.f && s.bossWait <= 60.f && std::isfinite(s.aoiScale) &&
+        s.rescanInterval >= 5.f && s.rescanInterval <= 120.f && std::isfinite(s.aoiScale) &&
         s.aoiScale >= 1.f && s.aoiScale <= 16.f && toggle(s.aoiScan) && toggle(s.createEntities) &&
         toggle(s.aoiBenchmark) && toggle(s.planACreate) && toggle(s.planATestOnly) &&
         toggle(s.instantKill) && toggle(s.humanize);
@@ -826,9 +823,6 @@ struct Context {
     std::atomic<std::uint64_t> presencePackets{}, presenceRewrites{};
     std::atomic<std::uint64_t> netSendCalls{}, stateUpdatePackets{};
     std::atomic<std::int32_t> lastProtocol{-1};
-    Clock::time_point netLogAt{};
-    Clock::time_point netProbeUntil{};
-    std::atomic_bool probeRequested{};
     bool hookAttempted{};
     std::set<std::int32_t> deathCounted;
     bool aoiScaleApplied{};
@@ -3212,7 +3206,6 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
     if (c.presenceActive) {
         if (!TickPresence(c, runtime, now)) return;
         c.presenceDone = true;
-        c.presenceTargetValid.store(false);
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "presence done packets=" + std::to_string(c.presencePackets.load()) +
                 " rewrites=" + std::to_string(c.presenceRewrites.load()));
@@ -3307,7 +3300,7 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
             // A boss needs its encounter to start: stand in the trigger, let the
             // game play its CG, then strike the entity once it is in battle.
             c.settleDeadline = now + std::chrono::milliseconds(
-                static_cast<int>(s.bossWait * 1000.f));
+                static_cast<int>(5000));
         } else {
             c.settleDeadline = now + std::chrono::milliseconds(4000);
         }
@@ -3346,13 +3339,7 @@ std::string NearbySummary(Context& c, Runtime& runtime, const CabbirdUnityPlayer
 
 void TickSettle(Context& c, Runtime& runtime, const Settings& s,
                 const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
-    if (now >= c.netLogAt) {
-        c.netLogAt = now + std::chrono::seconds(1);
-        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-            "net send calls=" + std::to_string(c.netSendCalls.load()) +
-                " stateUpdates=" + std::to_string(c.stateUpdatePackets.load()) +
-                " rewrites=" + std::to_string(c.presenceRewrites.load()));
-    }
+
     if (now < c.settleAt) return;
     HoldPresence(c, runtime, now);
     if (c.advanceNow.exchange(false)) {
@@ -4089,27 +4076,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING, "PROBE failed");
             }
         }
-        {
-            const auto probeNow = Clock::now();
-            if (c.probeRequested.exchange(false)) {
-                c.netProbeUntil = probeNow + std::chrono::seconds(30);
-                c.netLogAt = probeNow;
-                Runtime probeRuntime(*api, &c.cache);
-                const bool death = InstallDeathHook(c, probeRuntime);
-                const bool presence = InstallPresenceHook(c, probeRuntime);
-                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                    std::string("network probe requested: death=") +
-                        (death ? "1" : "0") + " presence=" + (presence ? "1" : "0"));
-            }
-            if (probeNow < c.netProbeUntil && probeNow >= c.netLogAt) {
-                c.netLogAt = probeNow + std::chrono::seconds(1);
-                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                    "net probe calls=" + std::to_string(c.netSendCalls.load()) +
-                        " stateUpdates=" + std::to_string(c.stateUpdatePackets.load()) +
-                        " rewrites=" + std::to_string(c.presenceRewrites.load()) +
-                        " protocol=" + std::to_string(c.lastProtocol.load()));
-            }
-        }
+
         if (!c.running.load(std::memory_order_acquire)) return Ok();
         if (!c.auraError.empty()) {
             ReportError(c, c.auraError);
@@ -4392,9 +4359,6 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.verify", "Verify with the live entity list")), &settings.verify);
             // cluster radius hidden in AOI mode; kept in config for non-AOI routes
-            ui->slider_float(ui->user,
-                StringView(c.text.Text("settings.boss_wait", "Boss trigger wait (s)")),
-                &settings.bossWait, 5.f, 60.f);
             std::uint32_t aoiScale = static_cast<std::uint32_t>(
                 std::clamp(std::lround(settings.aoiScale), 1L, 16L));
             if (ui->input_uint32(ui->user,
@@ -4420,9 +4384,6 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         ui->slider_float(ui->user,
             StringView(c.text.Text("settings.rescan_interval", "Rescan interval (s)")),
             &settings.rescanInterval, 5.f, 120.f);
-        if (ui->button(ui->user,
-                StringView(c.text.Text("button.netprobe", "Network probe (30s)")), 0, 0) != 0)
-            c.probeRequested.store(true, std::memory_order_release);
         if (before == settings) return;
         {
             std::scoped_lock guard(c.lock);
@@ -4542,7 +4503,6 @@ CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** out) noex
                 }
             } catch (...) {}
         }
-        context->netProbeUntil = Clock::now() + std::chrono::seconds(30);
         const auto ids = LoadProfileIds(host);
         if (ids) {
             try {
@@ -4628,10 +4588,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.17.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.17.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
 
 
 
