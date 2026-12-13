@@ -35,9 +35,6 @@
     "settings.map100": "新芽山谷",
     "settings.map101": "弗利斯城邦",
     "settings.ordinary": "灭杀普通奇波",
-    "settings.elite": "灭杀小boss",
-    "settings.boss": "灭杀boss",
-    "settings.weekly": "灭杀每周boss",
     "settings.verify": "杀完读取有效实体补漏",
     "settings.cluster_radius": "聚簇半径 米",
     "settings.kill_interval": "灭杀轮间隔 秒",
@@ -64,7 +61,10 @@
     "settings.plan_a": "方案A 快照直接创建奇波",
     "settings.plan_a_test": "方案A 仅测试不传送",
     "settings.aoi_benchmark": "AOI 极限测试 自动1到10",
-    "settings.unimplemented": "boss / 每周boss 暂未实现",
-    "hint.boss_unimplemented": "挑战boss暂未实现，已停止，避免误杀同名普通怪"
+    "hint.boss_unimplemented": "挑战boss暂未实现，已停止，避免误杀同名普通怪",
+    "settings.elite": "灭杀首领（小boss）",
+    "settings.boss": "灭杀首领（大boss）",
+    "settings.weekly": "灭杀每周首领",
+    "settings.unimplemented": "首领：到达刷新点后先触发交互，再击杀"
   }
 }
