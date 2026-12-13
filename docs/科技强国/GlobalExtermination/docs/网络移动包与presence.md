@@ -303,3 +303,49 @@ MoveInfo 是否每包都有 pos/velocity
 - 战斗中的技能/脱战判定可能异常；
 - 服务器可能判定异常移动并踢线；
 - 只应在单人/私服环境测试。
+
+---
+
+## 8. 自动网络探针（0.16.2）
+
+插件加载后 120 秒内，不需要开始循环也会每秒打印：
+
+```text
+net probe calls=N stateUpdates=M rewrites=R
+```
+
+用途：
+
+- 判断空闲时游戏是否持续发送 StateUpdate；
+- 判断 hook 是否真正看到包；
+- 不依赖开始循环，避免路线干扰。
+
+判断：
+
+```text
+calls 每秒 +N
+stateUpdates 每秒 +M
+```
+
+如果 `stateUpdates` 每秒稳定增长，说明：
+
+- 游戏确实有线程持续上报位置；
+- 单次改包会被下一包覆盖；
+- 必须持续改写每一个包。
+
+如果 `stateUpdates` 长时间为 0：
+
+- idle 时没有位置包；
+- 单次 presence 无法维持；
+- 无传送方案在 idle 状态下不可行。
+
+### 待补充真实数据
+
+测试后把以下值填入本节：
+
+```text
+空闲：stateUpdates/秒 = ?
+移动：stateUpdates/秒 = ?
+战斗：stateUpdates/秒 = ?
+timestamp 间隔 = ?
+```
