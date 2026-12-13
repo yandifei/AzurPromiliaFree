@@ -825,6 +825,7 @@ struct Context {
     std::uint32_t phItemUuid{}, phItemInfo{}, phPos{}, phAxes[3]{};
     std::atomic<std::uint64_t> presencePackets{}, presenceRewrites{};
     std::atomic<std::uint64_t> netSendCalls{}, stateUpdatePackets{};
+    std::atomic<std::int32_t> lastProtocol{-1};
     Clock::time_point netLogAt{};
     Clock::time_point netProbeUntil{};
     std::atomic_bool probeRequested{};
@@ -939,7 +940,6 @@ std::atomic<Context*> g_context{};
 void __fastcall DeathDetour(std::int32_t id, bool server, const Method* method) noexcept {
     auto* c = g_context.load(std::memory_order_acquire);
     if (c == nullptr) return;
-    c->netSendCalls.fetch_add(1, std::memory_order_relaxed);
     using Fn = void(__fastcall*)(std::int32_t, bool, const Method*);
     const auto original = reinterpret_cast<Fn>(c->deathHook.original);
     CabbirdGenerationHandleV1 lease{};
@@ -1092,6 +1092,7 @@ void __fastcall PresenceSendDetour(std::int32_t protocol, void* data, void* call
     auto* c = g_context.load(std::memory_order_acquire);
     if (c == nullptr) return;
     c->netSendCalls.fetch_add(1, std::memory_order_relaxed);
+    c->lastProtocol.store(protocol, std::memory_order_relaxed);
     using Fn = void(__fastcall*)(std::int32_t, void*, void*, bool, std::int32_t,
                                  const Method*);
     const auto original = reinterpret_cast<Fn>(c->presenceHook.original);
@@ -4098,7 +4099,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         {
             const auto probeNow = Clock::now();
             if (c.probeRequested.exchange(false)) {
-                c.netProbeUntil = probeNow + std::chrono::seconds(120);
+                c.netProbeUntil = probeNow + std::chrono::seconds(30);
                 c.netLogAt = probeNow;
                 Runtime probeRuntime(*api, &c.cache);
                 const bool death = InstallDeathHook(c, probeRuntime);
@@ -4112,7 +4113,8 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                     "net probe calls=" + std::to_string(c.netSendCalls.load()) +
                         " stateUpdates=" + std::to_string(c.stateUpdatePackets.load()) +
-                        " rewrites=" + std::to_string(c.presenceRewrites.load()));
+                        " rewrites=" + std::to_string(c.presenceRewrites.load()) +
+                        " protocol=" + std::to_string(c.lastProtocol.load()));
             }
         }
         if (!c.running.load(std::memory_order_acquire)) return Ok();
@@ -4426,7 +4428,7 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             StringView(c.text.Text("settings.rescan_interval", "Rescan interval (s)")),
             &settings.rescanInterval, 5.f, 120.f);
         if (ui->button(ui->user,
-                StringView(c.text.Text("button.netprobe", "Network probe (120s)")), 0, 0) != 0)
+                StringView(c.text.Text("button.netprobe", "Network probe (30s)")), 0, 0) != 0)
             c.probeRequested.store(true, std::memory_order_release);
         if (before == settings) return;
         {
@@ -4547,7 +4549,7 @@ CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** out) noex
                 }
             } catch (...) {}
         }
-        context->netProbeUntil = Clock::now() + std::chrono::seconds(120);
+        context->netProbeUntil = Clock::now() + std::chrono::seconds(30);
         const auto ids = LoadProfileIds(host);
         if (ids) {
             try {
@@ -4633,13 +4635,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.16.7"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.16.8"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
-
-
-
 
 
 
