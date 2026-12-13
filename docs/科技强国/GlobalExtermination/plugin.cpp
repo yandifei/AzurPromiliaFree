@@ -2945,7 +2945,34 @@ void PulsePresence(Context& c, Runtime& r) {
                 c.presenceUuid.store(r.Value<std::uint64_t>(boxed));
         if (const Method* force = r.TryMethod(r.Api().v1.il2cpp_object_get_class(network),
                 "ForceSyncMove", "System.Void", {}))
-            r.Invoke(force, network);
+            (void)force;
+        // SpecialKiboMarkers' verified trigger: MarkDirty + StateUpdateService
+        // RequestUpdate lets the game build and send the StateUpdate itself.
+        if (const Method* mark = r.TryMethod(r.Api().v1.il2cpp_object_get_class(network),
+                "MarkDirty", "System.Void", {}))
+            r.Invoke(mark, network);
+        auto* proxyClass = r.Class("ServiceProxy");
+        const Method* instance = proxyClass ? r.TryMethod(proxyClass, "get_Instance", "@ref", {}, true) : nullptr;
+        Object* proxy = instance ? r.Invoke(instance) : nullptr;
+        if (proxy != nullptr) {
+            if (auto* services = r.Ref(proxy, "m_ServiceData", "@ref")) {
+                auto* dictClass = r.Api().v1.il2cpp_object_get_class(services);
+                auto* serviceClass = r.Class("StateUpdateService");
+                const Method* getItem = r.TryMethod(dictClass, "get_Item", "@ref",
+                    {"System.Type"});
+                Object* service = nullptr;
+                if (getItem != nullptr && serviceClass != nullptr) {
+                    Object* type = r.SystemType(serviceClass);
+                    if (type != nullptr) service = r.Invoke(getItem, services, {&type});
+                }
+                if (service != nullptr) {
+                    const Method* request = r.TryMethod(
+                        r.Api().v1.il2cpp_object_get_class(proxy), "RequestUpdate",
+                        "System.Void", {"IServiceUpdate"});
+                    if (request != nullptr) r.Invoke(request, proxy, {&service});
+                }
+            }
+        }
     } catch (...) {}
 }
 
@@ -4460,7 +4487,7 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.15.7"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.15.8"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
 
