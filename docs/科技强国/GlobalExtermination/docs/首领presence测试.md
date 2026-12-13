@@ -1,4 +1,4 @@
-# 首领 presence hook 测试方案（0.14.6）
+# 首领 presence hook 测试方案（0.14.7）
 
 ## 实现
 
@@ -62,4 +62,5 @@ presence hook unavailable
 ```text
 A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination\plugin.dll
 ```
+
 
