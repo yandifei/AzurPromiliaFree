@@ -464,3 +464,27 @@ boss point interact triggered
 如果 `fill missing` 或 `count=0`，说明 Active interact 列表为空，需要改为 `m_AllWorldInteracts` 或先 `TryAddWorldInteractComponent`。
 
 如果 `action` 不是 Boss 类，需要 dump 实际 action 类名再判断。
+
+---
+
+## 12. 0.11.0：撤掉错误的 Boss interact 实验
+
+实测证明：
+
+- b 点加载到的是普通开放世界怪；
+- `Boss interact` 从未触发挑战入口；
+- 9 个击杀都是 `c0` 普通怪，服务器 5/5 不变。
+
+处理：
+
+1. 删除 `Boss interact (experimental)` UI；
+2. 删除 `TryBossInteract` / `TryBossPointInteract` / `BuildFixedBossRoute` 代码；
+3. 只勾 小boss/boss/每周boss（普通奇波关闭）时，不再传送、不再击杀开放世界同名怪，而是提示：
+
+```text
+挑战boss暂未实现，已停止，避免误杀同名普通怪
+```
+
+4. 普通奇波 + 小boss 同时开启时，仍只按普通路线处理，不会把 b 点普通怪当小boss。
+
+挑战boss 的入口（WorldInteractManager / GetAllWorldInteracts / TriggerInteract）调研保留在 `boss交互触发.md`，但当前版本不启用，避免再次误杀。
