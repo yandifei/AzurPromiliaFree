@@ -1094,25 +1094,31 @@ bool InstallPresenceHook(Context& c, Runtime& r) {
             *out = r.Api().il2cpp_field_get_offset(f);
             return true;
         };
-        if (!offset("NetMsgData", "<msgId>k__BackingField", "System.UInt16", &c.phMsgId) ||
-            !offset("NetMsgData", "protoData", "ProtoBuf.IExtensible", &c.phProtoData) ||
-            !offset("Protocal.Cs.StateUpdate", "<moveMsg>k__BackingField",
-                "Protocal.Cs.MoveMsg", &c.phStateMove) ||
-            !offset("Protocal.Cs.MoveMsg", "<moves>k__BackingField",
-                "System.Collections.Generic.List<Protocal.Cs.MoveItem>", &c.phMoves) ||
-            !offset("Protocal.Cs.MoveItem", "<info>k__BackingField",
-                "Protocal.Cs.MoveInfo", &c.phItemInfo) ||
-            !offset("Protocal.Cs.MoveItem", "__pbn__uuid",
-                "System.Nullable<System.UInt64>", &c.phItemUuid) ||
-            !offset("Protocal.Cs.MoveInfo", "<pos>k__BackingField",
-                "Protocal.Cs.Position", &c.phPos) ||
-            !offset("Protocal.Cs.Position", "__pbn__x",
-                "System.Nullable<System.Int32>", &c.phAxes[0]) ||
-            !offset("Protocal.Cs.Position", "__pbn__y",
-                "System.Nullable<System.Int32>", &c.phAxes[1]) ||
-            !offset("Protocal.Cs.Position", "__pbn__z",
-                "System.Nullable<System.Int32>", &c.phAxes[2]))
-            return false;
+        const bool offsets =
+            offset("NetMsgData", "<msgId>k__BackingField", "System.UInt16", &c.phMsgId) &&
+            offset("NetMsgData", "protoData", "ProtoBuf.IExtensible", &c.phProtoData) &&
+            offset("Protocal.Cs.StateUpdate", "<moveMsg>k__BackingField",
+                "Protocal.Cs.MoveMsg", &c.phStateMove) &&
+            offset("Protocal.Cs.MoveMsg", "<moves>k__BackingField",
+                "System.Collections.Generic.List<Protocal.Cs.MoveItem>", &c.phMoves) &&
+            offset("Protocal.Cs.MoveItem", "<info>k__BackingField",
+                "Protocal.Cs.MoveInfo", &c.phItemInfo) &&
+            offset("Protocal.Cs.MoveItem", "__pbn__uuid",
+                "System.Nullable<System.UInt64>", &c.phItemUuid) &&
+            offset("Protocal.Cs.MoveInfo", "<pos>k__BackingField",
+                "Protocal.Cs.Position", &c.phPos) &&
+            offset("Protocal.Cs.Position", "__pbn__x",
+                "System.Nullable<System.Int32>", &c.phAxes[0]) &&
+            offset("Protocal.Cs.Position", "__pbn__y",
+                "System.Nullable<System.Int32>", &c.phAxes[1]) &&
+            offset("Protocal.Cs.Position", "__pbn__z",
+                "System.Nullable<System.Int32>", &c.phAxes[2]);
+        if (!offsets) {
+            // SpecialKiboMarkers' verified profile for the same build.
+            c.phMsgId = 2; c.phProtoData = 8; c.phStateMove = 8; c.phMoves = 8;
+            c.phItemUuid = 16; c.phItemInfo = 8; c.phPos = 8;
+            c.phAxes[0] = 0; c.phAxes[1] = 8; c.phAxes[2] = 16;
+        }
         CabbirdUnityMethodHookRequestV1 request{sizeof(request)};
         request.method = {sizeof(request.method), CABBIRD_UNITY_METHOD_V1_STATIC,
             StringView("GameAssembly.dll"), StringView("Azur.Gameplay.Core.Net.NetManager"),
@@ -1310,6 +1316,11 @@ void TrySnapshotCreate(Context& c, Runtime& r, const WorldView& view, int scene,
                        const Settings& s) {
     try {
         auto* mapClass = r.Api().v1.il2cpp_object_get_class(view.map);
+        if (const Method* request = r.TryMethod(mapClass, "RequestRemoteBossRefreshInfos",
+                "System.Void", {"System.Int32"})) {
+            int requestScene = scene;
+            r.Invoke(request, view.map, {&requestScene});
+        }
         const Method* getIds = r.TryMethod(mapClass, "GetObjectsIdByType", "@ref",
             {"System.Int32", "Lens.Gameplay.Modules.Azur.EWorldObjectType"}, false);
         if (getIds == nullptr) {
@@ -2603,9 +2614,21 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
             if (best > 81.0 || category == Category::Protected || !Enabled(s, category)) continue;
             if (const Method* count = r.TryMethod(mapClass, "GetBossRefreshCount",
                     "System.UInt32", {"System.Int32", "System.UInt32"})) {
-                std::uint32_t idArg = static_cast<std::uint32_t>(bossId);
-                auto* boxed = r.Invoke(count, view.map, {&sceneArg, &idArg});
-                if (boxed != nullptr && r.Value<std::uint32_t>(boxed) == 0) {
+                std::uint32_t objectId = static_cast<std::uint32_t>(id);
+                std::uint32_t petIdArg = static_cast<std::uint32_t>(bossId);
+                auto* byObject = r.Invoke(count, view.map, {&sceneArg, &objectId});
+                auto* byPet = r.Invoke(count, view.map, {&sceneArg, &petIdArg});
+                const std::uint32_t objectCount =
+                    byObject ? r.Value<std::uint32_t>(byObject) : 0;
+                const std::uint32_t petCount = byPet ? r.Value<std::uint32_t>(byPet) : 0;
+                if (sample < 5) {
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        "boss count sample object=" + std::to_string(id) +
+                            " byObject=" + std::to_string(objectCount) +
+                            " pet=" + std::to_string(bossId) +
+                            " byPet=" + std::to_string(petCount));
+                }
+                if (objectCount == 0 && petCount == 0) {
                     ++skippedNoCount;
                     continue;
                 }
@@ -4056,6 +4079,10 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             c.running.store(!running, std::memory_order_release);
             c.lastError.clear();
             if (!running) {
+                c.waitUntil = Clock::time_point{};
+                c.phase = Phase::Idle;
+            }
+            if (!running) {
                 for (auto& done : c.done) done = false;
                 c.sweepPositions.clear();
                 c.passStarted = Clock::now();
@@ -4418,11 +4445,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.15.5"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.15.6"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
-
 
 
 
