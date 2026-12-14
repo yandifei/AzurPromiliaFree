@@ -2040,15 +2040,12 @@ bool Wanted(Access& access, const EntityInfo& info, const Settings& s) {
     return Enabled(s, info.category);
 }
 
-bool BossPointWanted(const Context& c, const EntityInfo& info) {
+bool BossPetMatch(const Context& c, const EntityInfo& info) {
     if (!c.visitBoss || c.route.empty()) return false;
     if (info.category == Category::Protected) return false;
     const int routePet = c.route[c.cursor].petId;
     if (routePet > 0 && info.petId == routePet) return true;
-    const double dx = info.x - c.route[c.cursor].x;
-    const double dy = info.y - c.route[c.cursor].y;
-    const double dz = info.z - c.route[c.cursor].z;
-    return dx * dx + dy * dy + dz * dz <= 40.0 * 40.0;
+    return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -3595,7 +3592,7 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
             "aliveState Alive=" + aliveEnum + " sample " + sample);
     }
     int targets{};
-    for (const auto& info : infos) if (Wanted(access, info, s) || BossPointWanted(c, info)) ++targets;
+    for (const auto& info : infos) if (Wanted(access, info, s) || BossPetMatch(c, info)) ++targets;
     c.lastEntities = static_cast<int>(infos.size());
     c.lastTargets = targets;
     if (c.visitBoss && !c.bossRefined && targets > 0) {
@@ -3605,7 +3602,7 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
         const double routeY = c.route.empty() ? player.position[1] : c.route[c.cursor].y;
         const double routeZ = c.route.empty() ? player.position[2] : c.route[c.cursor].z;
         for (const auto& info : infos) {
-            if (!Wanted(access, info, s) && !BossPointWanted(c, info)) continue;
+            if (!Wanted(access, info, s) && !BossPetMatch(c, info)) continue;
             const double dx = info.x - routeX;
             const double dy = info.y - routeY;
             const double dz = info.z - routeZ;
@@ -3799,7 +3796,7 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
     std::vector<Target> targets;
     targets.reserve(infos.size());
     for (const auto& info : infos) {
-        if (!Wanted(access, info, s) && !BossPointWanted(c, info)) continue;
+        if (!Wanted(access, info, s) && !BossPetMatch(c, info)) continue;
         // A dead entity can stay in the monster list for a few frames; never
         // strike or count the same identity twice.
         if (c.killedIds.count(info.id) != 0) continue;
@@ -4885,7 +4882,7 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.22"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.23"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
 
