@@ -2488,7 +2488,7 @@ bool StartCurrent(Context& c, const Settings& s, const CabbirdUnityPlayerSnapsho
     c.interactTried = false;
     c.presenceDone = false;
     while (c.cursor < c.route.size()) {
-        if (s.aoiScan != 0) {
+        if (s.aoiScan != 0 && !c.route[c.cursor].boss) {
             c.aoiPending = true;
             c.phase = Phase::Travel;
             return true;
@@ -3387,7 +3387,7 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
         c.aoiPending = false;
         if (c.cursor < c.route.size()) {
             const auto& visit = c.route[c.cursor];
-            constexpr bool kPresenceEnabled = true;
+            constexpr bool kPresenceEnabled = false;
             if (kPresenceEnabled && visit.boss && !c.presenceDone) {
                 StartPresence(c, player, visit, now);
                 return;
@@ -4797,7 +4797,7 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.18.7"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
 
