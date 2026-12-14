@@ -902,6 +902,7 @@ struct Context {
     bool passKilled{};
     Clock::time_point waitUntil{};
     bool visitBoss{};
+    bool bossRefined{};
     Stage visitStage{Stage::Lone};
     std::uint64_t visitKillsStart{};
     std::uint64_t visitBossKillsStart{};
@@ -2491,6 +2492,7 @@ bool StartCurrent(Context& c, const Settings& s, const CabbirdUnityPlayerSnapsho
     if (s.planATestOnly != 0) return false;
     c.interactTried = false;
     c.presenceDone = false;
+    c.bossRefined = false;
     while (c.cursor < c.route.size()) {
         if (s.aoiScan != 0 && !c.route[c.cursor].boss) {
             c.aoiPending = true;
@@ -3343,6 +3345,7 @@ void StartPresence(Context& c, const CabbirdUnityPlayerSnapshotV1& player,
     c.presenceNext = now;
     c.presenceActive = true;
     c.presenceDone = false;
+    c.bossRefined = false;
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
         "presence walk " + std::to_string(c.presenceFromX) + "," +
             std::to_string(c.presenceFromZ) + " -> " + std::to_string(c.presenceToX) + "," +
@@ -3400,6 +3403,7 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
                 return;
             }
             c.presenceDone = false;
+    c.bossRefined = false;
             if (MoveAoi(c, runtime, visit.x, visit.y, visit.z)) {
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                     "AOI scan moved to " + std::to_string(visit.x) + "," +
@@ -3580,6 +3584,37 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
     for (const auto& info : infos) if (Wanted(access, info, s)) ++targets;
     c.lastEntities = static_cast<int>(infos.size());
     c.lastTargets = targets;
+    if (c.visitBoss && !c.bossRefined && targets > 0) {
+        const EntityInfo* nearest = nullptr;
+        double nearestDistance = 1e18;
+        for (const auto& info : infos) {
+            if (!Wanted(access, info, s)) continue;
+            const double dx = info.x - player.position[0];
+            const double dy = info.y - player.position[1];
+            const double dz = info.z - player.position[2];
+            const double distance = dx * dx + dy * dy + dz * dz;
+            if (distance < nearestDistance) {
+                nearestDistance = distance;
+                nearest = &info;
+            }
+        }
+        if (nearest != nullptr && nearestDistance > 3.5 * 3.5) {
+            Visit exact;
+            exact.scene = c.routeScene;
+            exact.x = nearest->x;
+            exact.y = nearest->y;
+            exact.z = nearest->z;
+            exact.groups = 1;
+            exact.stage = Stage::Route;
+            exact.boss = true;
+            c.bossRefined = true;
+            StartTravel(c, exact, player, now);
+            if (c.travel.active) {
+                c.phase = Phase::Travel;
+                return;
+            }
+        }
+    }
     if (targets > 0) {
         c.phase = Phase::Kill;
         c.nextKill = now;
@@ -4814,7 +4849,7 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.6"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.7"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
 
