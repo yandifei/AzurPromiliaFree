@@ -1,6 +1,6 @@
 # Global Extermination
 
-> 灭杀小首领模块：已完成（0.19.36；0.24.0 全图小首领测试修复特殊变体过滤；0.24.1 第二次全量点位移正；0.24.2 环影猴单次传送；0.24.3 空路线跳过；0.24.4 挑战次数检查）
+> 灭杀小首领模块：已完成（0.19.36；0.24.0 全图小首领测试修复特殊变体过滤；0.24.1 第二次全量点位移正；0.24.2 环影猴单次传送；0.24.3 空路线跳过；0.24.4 挑战次数检查；0.24.5 TDEnemy.bossId/计时/启动日志）
 >
 > 灭杀首领模块：已完成（0.23.8；用户于 2026-12-15 宣布正式完结）
 >
@@ -14,7 +14,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：yandifei
-- 当前版本：0.24.4
+- 当前版本：0.24.5
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -146,6 +146,7 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 | 0.24.2 | 0.24.1 再测确认环影猴 seed、第二次跳跃、最后 refine 同为 -358.579803...；第二次跳跃是 playerDist refine，0.24.2 对环影猴禁用 boss refine，避免二次跳动 |
 | 0.24.3 | 修复小首领/首领/每周首领共用路径：live boss 路线为空（全部 done/inactive）时仍回退静态 b 点导致逐个传送耗尽点位的问题；新增 `liveBossDataOk`，live 数据正常且路线为空时直接跳过该地图并切下一张图 |
 | 0.24.4 | 第二张图 live 对象仍 active 但挑战次数耗尽：改用 `TryGetBossRefreshCount` 并尝试 object/pet/config/spawner/dynamicRefreshPos 五路 bossId；记录 `m_refreshInfos` 字典 key 用于确认真正的 bossId；三模块两图共用同一检查 |
+| 0.24.5 | 真实 key 确认为 high=scene、low=TDEnemy.bossId（320xxx/400xxx）；新增第六路 `TDEnemy.bossId` 候选；普通奇波关闭时 50 秒/开启时界面 610 秒，从本轮开始计时；停止后重新开始不续旧倒计时；开始循环时尝试清空运行时日志；双图首领耗尽且普通关闭时停止并显示提示 |
 
 首领模块结案：2026-12-15，用户宣布正式完结。最终版本 0.23.8。
 
@@ -161,11 +162,11 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 - [2026-12-15 环影猴 0.24.1 测试](docs/测试日志/2026-12-15_smallboss_0.24.1_环影猴说明.md)
 - [2026-12-15 小首领空路线问题](docs/测试日志/2026-12-15_smallboss_emptyroute说明.md)
 - [2026-12-15 第二张图挑战次数检查](docs/测试日志/2026-12-15_smallboss_scene101_count说明.md)
+- [2026-12-15 0.24.5 启动与计时说明](docs/测试日志/2026-12-15_0.24.5_启动与计时说明.md)
 - [首领传送机制](docs/首领传送机制.md)
 - [灭杀首领模块开发](docs/灭杀首领模块开发.md)
 - [探针与数据结构](docs/探针与数据结构.md)
 - [开发记录](docs/开发记录.md)
-
 
 
 
