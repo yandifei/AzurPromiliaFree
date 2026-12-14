@@ -2296,8 +2296,8 @@ constexpr BossCenterSeed kBossCenterSeeds[] = {
     {101, 500256, 894.286865, 172.593506, 1253.284180},  // 利牙虎 (last refine)
     {101, 500209, -312.970001, 223.320251, -200.250000}, // 森境鹿 (second teleport)
     {101, 500715, 508.529999, 225.038864, -146.100006},  // 蓝晶刺 (last refine)
-    {100, 500231, -154.110001, 103.612999, -326.540009}, // 铁鬃霸主 (0.21.0 last target)
-    {100, 500042, 91.370453, 133.201492, -476.754181},   // 角斗蜥 (0.22.0 last refine)
+    {100, 500231, -153.927658, 103.678215, -324.128113}, // 铁鬃霸主 (0.23.4 last refine)
+    {100, 500042, 92.285995, 133.215912, -477.743011},   // 角斗蜥 (0.23.4 last refine)
 };
 
 const BossCenterSeed* FindBossCenterSeed(int scene, int petId) {
@@ -2316,7 +2316,7 @@ struct ExtraBossSeed {
 // FixedEnemies spawner. The values are the last boss refine positions observed
 // by the plugin.
 constexpr ExtraBossSeed kExtraBossSeeds[] = {
-    {100, 99013, 209.240814, 275.042511, 168.641647}, // 巨刺凶鸟 (0.22.0 last refine)
+    {100, 99013, 210.560059, 275.037903, 165.755875}, // 巨刺凶鸟 (0.23.4 last refine)
 };
 
 const ExtraBossSeed* FindExtraBossSeed(int scene, int spawner) {
