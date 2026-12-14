@@ -2830,7 +2830,6 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
             Category category = Category::Ordinary;
             int bossId = 0;
             double best = 1e9;
-            double fixedX = point.x, fixedY = point.y, fixedZ = point.z;
             for (const auto& p : c.points) {
                 if (p.scene != scene || p.kind != 'b') continue;
                 const double dx = p.x - point.x, dz = p.z - point.z;
@@ -2839,9 +2838,6 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
                     best = d;
                     category = c.bossTable.Of(p.petId);
                     bossId = p.petId;
-                    fixedX = p.x;
-                    fixedY = p.y;
-                    fixedZ = p.z;
                 }
             }
             if (best > 81.0 || category == Category::Protected || !Enabled(s, category)) continue;
@@ -2875,9 +2871,11 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
             }
             Visit visit;
             visit.scene = scene;
-            visit.x = fixedX;
-            visit.y = fixedY;
-            visit.z = fixedZ;
+            // BossKibo uses the live object position as the stop; category is
+            // still resolved from the nearest static b point.
+            visit.x = point.x;
+            visit.y = point.y;
+            visit.z = point.z;
             visit.groups = 1;
             visit.stage = Stage::Route;
             visit.boss = true;
@@ -4816,7 +4814,7 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.5"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.6"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
 
