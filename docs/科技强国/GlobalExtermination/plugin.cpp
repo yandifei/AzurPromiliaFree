@@ -2279,6 +2279,13 @@ bool TargetWanted(const Context& c, Access& access, const EntityInfo& info,
     return Wanted(access, info, s);
 }
 
+// 环影猴 (500131) 的第一段 seed 已经取第二次传送点。用户要求该点不要再做
+// 第二次 refine 传送，因此两条 boss refine 路径都跳过它。
+bool SkipBossRefine(const Context& c) {
+    return c.visitBoss && c.cursor < c.route.size() &&
+        c.route[c.cursor].petId == 500131;
+}
+
 struct BossCenterSeed {
     int scene;
     int petId;
@@ -4599,7 +4606,7 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
             }
         }
     }
-    if (c.visitBoss && !c.bossRefined && targets > 0) {
+    if (c.visitBoss && !c.bossRefined && targets > 0 && !SkipBossRefine(c)) {
         const EntityInfo* nearest = nullptr;
         double nearestDistance = 1e18;
         for (const auto& info : infos) {
@@ -4848,7 +4855,7 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
     }
     c.lastEntities = static_cast<int>(infos.size());
     c.lastTargets = static_cast<int>(targets.size());
-    if (c.visitBoss && !targets.empty() && now >= c.bossRefineAt) {
+    if (c.visitBoss && !targets.empty() && now >= c.bossRefineAt && !SkipBossRefine(c)) {
         const EntityInfo* nearest = nullptr;
         double nearestPlayer = 1e18;
         for (const auto& info : infos) {

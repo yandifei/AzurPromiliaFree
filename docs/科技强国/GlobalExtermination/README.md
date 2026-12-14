@@ -1,6 +1,6 @@
 # Global Extermination
 
-> 灭杀小首领模块：已完成（0.19.36；0.24.0 全图小首领测试修复特殊变体过滤；0.24.1 第二次全量点位移正）
+> 灭杀小首领模块：已完成（0.19.36；0.24.0 全图小首领测试修复特殊变体过滤；0.24.1 第二次全量点位移正；0.24.2 环影猴单次传送）
 >
 > 灭杀首领模块：已完成（0.23.8；用户于 2026-12-15 宣布正式完结）
 >
@@ -14,7 +14,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：yandifei
-- 当前版本：0.24.1
+- 当前版本：0.24.2
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -143,6 +143,7 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 | 0.23.9 | 弗利斯城邦每周首领柯瑞夏（500537）测试并记录点位；把第二次传送点 347.399994,210.023849,435.089996 写入 `kBossCenterSeeds` |
 | 0.24.0 | 修复小首领/首领/每周首领共用的 `BossPetMatch` 缺少 `info.variant` 过滤导致误杀特殊奇波的问题；两图小首领全量测试后按最后 refine 更新 17 个小首领 seed |
 | 0.24.1 | 0.24.0 第二次两图小首领全量测试（总击杀 17 = 路线点数）后，按用户点名 9 个二次传送点及日志中另 6 个有最后 refine 的点更新 seed |
+| 0.24.2 | 0.24.1 再测确认环影猴 seed、第二次跳跃、最后 refine 同为 -358.579803...；第二次跳跃是 playerDist refine，0.24.2 对环影猴禁用 boss refine，避免二次跳动 |
 
 首领模块结案：2026-12-15，用户宣布正式完结。最终版本 0.23.8。
 
@@ -155,11 +156,11 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 - [2026-12-15 每周首领柯瑞夏测试](docs/测试日志/2026-12-15_boss_0.23.8_weekly_柯瑞夏说明.md)
 - [2026-12-15 两图小首领全量测试](docs/测试日志/2026-12-15_smallboss_full说明.md)
 - [2026-12-15 第二次两图小首领全量测试](docs/测试日志/2026-12-15_smallboss_second说明.md)
+- [2026-12-15 环影猴 0.24.1 测试](docs/测试日志/2026-12-15_smallboss_0.24.1_环影猴说明.md)
 - [首领传送机制](docs/首领传送机制.md)
 - [灭杀首领模块开发](docs/灭杀首领模块开发.md)
 - [探针与数据结构](docs/探针与数据结构.md)
 - [开发记录](docs/开发记录.md)
-
 
 
 
