@@ -2837,6 +2837,40 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
                         (isDone ? "1" : "0") + " active=" + (isActive ? "1" : "0") +
                         " cfg=" + (cfg ? "1" : "0") + " pos=" + std::to_string(point.x) +
                         "," + std::to_string(point.z));
+                if (cfg != nullptr) {
+                    try {
+                        const int spawner = r.Read<std::int32_t>(cfg, "spawnerId",
+                            "System.Int32");
+                        const int refreshPos = r.Read<std::int32_t>(cfg,
+                            "dynamicRefreshPosId", "System.Int32");
+                        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                            "boss cfg id=" + std::to_string(id) + " spawner=" +
+                                std::to_string(spawner) + " dynamicRefreshPos=" +
+                                std::to_string(refreshPos));
+                        auto* tableClass = r.Class("Azur.Gameplay.Table.TDWorldmapTable");
+                        const Method* getAll = tableClass ? r.TryMethod(tableClass,
+                            "GetAllDataBySpawnerId",
+                            "System.Collections.Generic.List<Azur.Gameplay.Table.TDWorldmap>",
+                            {"System.Int32", "System.Int32"}, true) : nullptr;
+                        if (getAll != nullptr && spawner > 0) {
+                            int spawnerArg = spawner;
+                            auto* rows = r.Invoke(getAll, nullptr, {&spawnerArg, &sceneArg});
+                            int seen = 0;
+                            for (auto* row : rows ? r.Items(rows) : std::vector<Object*>{}) {
+                                if (++seen > 8) break;
+                                const Method* getPos = r.TryMethod(
+                                    r.Api().v1.il2cpp_object_get_class(row), "get_Position",
+                                    "UnityEngine.Vector3");
+                                auto* boxed = getPos ? r.Invoke(getPos, row) : nullptr;
+                                const auto pos = boxed ? r.Value<Vector3>(boxed,
+                                    "UnityEngine.Vector3") : Vector3{};
+                                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                                    "spawner row pos=" + std::to_string(pos.x) + "," +
+                                        std::to_string(pos.y) + "," + std::to_string(pos.z));
+                            }
+                        }
+                    } catch (...) {}
+                }
             }
             if (isDone || !isActive) continue;
             if (point.x == 0 && point.y == 0 && point.z == 0) continue;
@@ -4070,7 +4104,7 @@ void ProbeApi(Context& c, Runtime& r) {
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "PROBE end lines=" + std::to_string(lines));
 }
 
-constexpr const char* kDumpFilters[] = {"NetChannel", "ChannelBase", "MainChannel", "INetMsg"};
+constexpr const char* kDumpFilters[] = {"WorldMapObjCfgData", "BossField", "BossArea", "MapMark"};
 
 void TickFieldDumps(Context& c) {
     if (c.dump == nullptr || c.dump->run == nullptr || c.dump->state == nullptr ||
@@ -4918,10 +4952,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.24"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.26"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
 
 
 
