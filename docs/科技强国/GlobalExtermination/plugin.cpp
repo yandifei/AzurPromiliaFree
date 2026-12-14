@@ -815,6 +815,7 @@ struct Context {
     std::atomic_bool presenceHookActive{};
     std::atomic_bool presenceTargetValid{};
     std::atomic_bool advanceNow{};
+    Clock::time_point advanceAt{};
     std::atomic<std::int32_t> presenceTarget[3]{};
     std::atomic<std::uint64_t> presenceUuid{};
     std::uintptr_t presenceStateClass{};
@@ -967,7 +968,10 @@ void __fastcall DeathDetour(std::int32_t id, bool server, const Method* method) 
                     c->passStarted = Clock::now();
                     c->passKilled = true;
                 }
-                if (c->visitBoss && found->second.boss) c->advanceNow.store(true);
+                if (c->visitBoss && found->second.boss) {
+                    c->advanceNow.store(true);
+                    c->advanceAt = Clock::now() + std::chrono::seconds(2);
+                }
             }
         } catch (...) {}
     }
@@ -2550,6 +2554,7 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
                const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
     c.travel.active = false;
     c.presenceTargetValid.store(false);
+    c.advanceNow.store(false);
     c.interactTried = false;
     c.aoiTargetValid = false;
     ReleaseHold(c);
@@ -3535,7 +3540,7 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
     }
     if (now < c.settleAt) return;
     HoldPresence(c, runtime, now);
-    if (c.advanceNow.exchange(false)) {
+    if (now >= c.advanceAt && c.advanceNow.exchange(false)) {
         Access advanceAccess(runtime, c.bossTable);
         bool remaining = false;
         for (const auto& info : advanceAccess.Monsters()) {
@@ -3709,7 +3714,7 @@ void SettleStruck(Context& c, Runtime& runtime, Clock::time_point now) {
 void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const Settings& s,
               const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
     HoldPresence(c, runtime, now);
-    if (c.advanceNow.exchange(false)) {
+    if (now >= c.advanceAt && c.advanceNow.exchange(false)) {
         NextVisit(c, runtime, s, player, now);
         return;
     }
@@ -4797,12 +4802,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
-
-
 
 
 
