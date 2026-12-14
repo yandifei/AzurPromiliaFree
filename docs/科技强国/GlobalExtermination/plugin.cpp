@@ -2309,7 +2309,7 @@ constexpr BossCenterSeed kBossCenterSeeds[] = {
     {100, 500185, -301.519989, 157.442993, 167.339996},  // 森彩灵蝶 (0.23.6 second teleport target; same as first target)
     {100, 500360, -700.000000, 101.580620, 196.000000},  // 怯影之翼 (0.23.5 full test first target)
     {101, 500816, -142.053391, 265.593231, 1314.670044}, // 暗夜守望者 (0.24.0 second smallboss last refine)
-    {101, 500131, -358.579803, 338.684357, 479.428833},  // 环影猴 (0.24.0 second smallboss last refine)
+    {101, 500131, -358.579803, 338.684357, 479.428833},  // 环影猴 (0.24.1 second teleport point; 0.24.2 refine disabled)
     {101, 500295, 303.064087, 241.357239, 1477.768311},  // 猎燃狂鲨 (0.24.0 second smallboss last refine)
     {101, 500187, 19.610001, 257.334167, 308.779999},    // 蓝羽西格尼 (0.24.0 second smallboss last refine; unchanged)
     {101, 500601, 649.750793, 233.391663, 870.622986},   // 羊面悍狼 (0.24.0 second smallboss last refine)
