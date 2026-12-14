@@ -2,7 +2,7 @@
 
 > 灭杀小首领模块：已完成（0.19.36，用户实测确认）
 >
-> 灭杀首领模块：开发中（0.22.0；真实传送可击杀，新增 CG 跳过与巨刺凶鸟/每日首领）
+> 灭杀首领模块：开发中（0.23.0；含巨刺凶鸟；CG 跳过改为持续重试页面路径）
 
 > 刷了7天蝴蝶，每天睡6小时起来就刷，至今都没有抓到过一只特殊的蝴蝶，蛋也没孵出过，既然你不给我只能选择此等末路。
 
@@ -12,7 +12,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：yandifei
-- 当前版本：0.22.0
+- 当前版本：0.23.0
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -132,7 +132,7 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 | 0.20.0 | 灭杀首领模块启动：AOI 不传送可行性实验（首领点也允许只移动 AOI）、首领点 AOI 诊断日志、新增 Battle/Story/AreaTrigger/InteractType/TDWorldInteract IL2CPP 探针 |
 | 0.21.0 | AOI 不传送首领实测失败并归档；首领改回真实传送，新增首领目标距离日志、enterBossField 交互探针、StoryManager 播放状态探针并在剧情播放时等待 |
 | 0.22.0 | 真实传送首领实测击杀 2 个并记录位置；按 BossKibo 规则补充目录外首领（巨刺凶鸟）/每日 spawner/AffixBoss；允许 petId=0 的首领分类；剧情播放时调用 PageStory/StoryManager 跳过 CG |
-
+| 0.23.0 | 0.22.0 实测 3 只首领击杀（含巨刺凶鸟）；修正 CG 跳过：不再把 StoryManager.SkipStory 的 true 当作成功，改为每 0.5 秒重试 PageStory 路径；更新角斗蜥与巨刺凶鸟初始传送点 |
 
 
 

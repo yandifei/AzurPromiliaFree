@@ -922,7 +922,10 @@ struct Context {
     std::string lastStoryState;
     Clock::time_point storyProbeAt{};
     Clock::time_point bossFieldProbeAt{};
-    int skippedStoryId{};
+    int storyManagerSkipTried{};
+    int storyPageId{};
+    bool storyPageReady{};
+    bool storyPageCanSkip{};
     bool bossRefined{};
     Clock::time_point bossRefineAt{};
     Stage visitStage{Stage::Lone};
@@ -2100,12 +2103,31 @@ constexpr BossCenterSeed kBossCenterSeeds[] = {
     {101, 500209, -312.970001, 223.320251, -200.250000}, // 森境鹿 (second teleport)
     {101, 500715, 508.529999, 225.038864, -146.100006},  // 蓝晶刺 (last refine)
     {100, 500231, -154.110001, 103.612999, -326.540009}, // 铁鬃霸主 (0.21.0 last target)
-    {100, 500042, 92.285995, 133.337997, -477.743011},   // 角斗蜥 (0.21.0 last target)
+    {100, 500042, 91.370453, 133.201492, -476.754181},   // 角斗蜥 (0.22.0 last refine)
 };
 
 const BossCenterSeed* FindBossCenterSeed(int scene, int petId) {
     for (const auto& seed : kBossCenterSeeds)
         if (seed.scene == scene && seed.petId == petId) return &seed;
+    return nullptr;
+}
+
+struct ExtraBossSeed {
+    int scene;
+    int spawner;
+    double x, y, z;
+};
+
+// Unknown-species bosses (巨刺凶鸟) have no petId; their stops are keyed by the
+// FixedEnemies spawner. The values are the last boss refine positions observed
+// by the plugin.
+constexpr ExtraBossSeed kExtraBossSeeds[] = {
+    {100, 99013, 209.240814, 275.042511, 168.641647}, // 巨刺凶鸟 (0.22.0 last refine)
+};
+
+const ExtraBossSeed* FindExtraBossSeed(int scene, int spawner) {
+    for (const auto& seed : kExtraBossSeeds)
+        if (seed.scene == scene && seed.spawner == spawner) return &seed;
     return nullptr;
 }
 
@@ -2570,7 +2592,10 @@ bool StartCurrent(Context& c, const Settings& s, const CabbirdUnityPlayerSnapsho
     c.lastStoryState.clear();
     c.storyProbeAt = {};
     c.bossFieldProbeAt = {};
-    c.skippedStoryId = 0;
+    c.storyManagerSkipTried = 0;
+    c.storyPageId = 0;
+    c.storyPageReady = false;
+    c.storyPageCanSkip = false;
     while (c.cursor < c.route.size()) {
         // 0.20.0 showed that AOI-only can load a boss entity but its strikes do
         // not kill it. Boss visits must teleport the player so the server sees
@@ -2648,7 +2673,10 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
     c.lastStoryState.clear();
     c.storyProbeAt = {};
     c.bossFieldProbeAt = {};
-    c.skippedStoryId = 0;
+    c.storyManagerSkipTried = 0;
+    c.storyPageId = 0;
+    c.storyPageReady = false;
+    c.storyPageCanSkip = false;
     ReleaseHold(c);
     SettleStruck(c, runtime, now);
     const auto visitKills = c.kills.load(std::memory_order_relaxed) - c.visitKillsStart;
@@ -3105,11 +3133,19 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
                     const double dx = v.x - point.x, dy = v.y - point.y, dz = v.z - point.z;
                     if (dx * dx + dy * dy + dz * dz <= merge2) return false;
                 }
+                Vector3 stop = point;
+                bool seeded = false;
+                if (const ExtraBossSeed* seed = FindExtraBossSeed(scene, spawner)) {
+                    stop.x = static_cast<float>(seed->x);
+                    stop.y = static_cast<float>(seed->y);
+                    stop.z = static_cast<float>(seed->z);
+                    seeded = true;
+                }
                 Visit visit;
                 visit.scene = scene;
-                visit.x = point.x;
-                visit.y = point.y;
-                visit.z = point.z;
+                visit.x = stop.x;
+                visit.y = stop.y;
+                visit.z = stop.z;
                 visit.groups = 1;
                 visit.stage = Stage::Route;
                 visit.boss = true;
@@ -3119,8 +3155,10 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                     std::string("boss extra stop kind=") + kind +
                         " pos=" + std::to_string(point.x) + "," + std::to_string(point.y) +
-                        "," + std::to_string(point.z) + " spawner=" +
-                        std::to_string(spawner));
+                        "," + std::to_string(point.z) + " stop=" + std::to_string(stop.x) +
+                        "," + std::to_string(stop.y) + "," + std::to_string(stop.z) +
+                        " spawner=" + std::to_string(spawner) +
+                        " seed=" + (seeded ? "1" : "0"));
                 return true;
             };
             std::set<int> bossSpawners;
@@ -3345,57 +3383,73 @@ StorySnapshot ReadStorySnapshot(Runtime& r) {
 }
 
 void TrySkipBossStory(Context& c, Runtime& r, int storyId) {
-    if (storyId <= 0 || c.skippedStoryId == storyId) return;
+    if (storyId <= 0) return;
     try {
         const Method* getMgr = r.TryMethod(kWorldClass, "get_StoryMgr", "@ref", {}, true);
         Object* mgr = getMgr ? r.Invoke(getMgr) : nullptr;
         if (mgr == nullptr) return;
         auto* mgrClass = r.Api().v1.il2cpp_object_get_class(mgr);
-        // StoryTools uses the PageStory skip path as the proven route. Try the
-        // redirect first, then PageStory.SkipCurrentStory, then the manager's
-        // SkipStory wrapper as a fallback.
+        // StoryTools uses the PageStory skip path as the proven route and calls
+        // it repeatedly until the story stops. Do not stop after the first
+        // manager.SkipStory() result: 0.22.0 showed that the manager call can
+        // return true without actually ending the page.
+        Object* page = nullptr;
         if (const Method* getPage = r.TryMethod(mgrClass, "GetPageStory", "@ref", {}, true)) {
-            Object* page = r.Invoke(getPage);
-            if (page != nullptr) {
-                auto* pageClass = r.Api().v1.il2cpp_object_get_class(page);
-                bool canSkip = false;
-                if (const Method* can = r.TryMethod(pageClass, "get_canSkip", "System.Boolean")) {
-                    auto* boxed = r.Invoke(can, page);
-                    canSkip = boxed != nullptr && r.Value<bool>(boxed);
-                }
-                if (canSkip) {
-                    if (const Method* redirect = r.TryMethod(mgrClass, "TryRedirectSkipAction",
-                            "System.Boolean")) {
-                        auto* boxed = r.Invoke(redirect, mgr);
-                        if (boxed != nullptr && r.Value<bool>(boxed)) {
-                            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                                "boss story skip id=" + std::to_string(storyId) + " via=redirect");
-                            c.skippedStoryId = storyId;
-                            return;
-                        }
-                    }
-                    if (const Method* skip = r.TryMethod(pageClass, "SkipCurrentStory",
-                            "System.Void")) {
-                        r.Invoke(skip, page);
+            page = r.Invoke(getPage);
+        }
+        if (page == nullptr) {
+            if (c.storyPageId != storyId || c.storyPageReady) {
+                c.storyPageId = storyId;
+                c.storyPageReady = false;
+                c.storyPageCanSkip = false;
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "boss story page id=" + std::to_string(storyId) + " none");
+            }
+        } else {
+            auto* pageClass = r.Api().v1.il2cpp_object_get_class(page);
+            bool canSkip = false;
+            if (const Method* can = r.TryMethod(pageClass, "get_canSkip", "System.Boolean")) {
+                auto* boxed = r.Invoke(can, page);
+                canSkip = boxed != nullptr && r.Value<bool>(boxed);
+            }
+            if (c.storyPageId != storyId || !c.storyPageReady ||
+                c.storyPageCanSkip != canSkip) {
+                c.storyPageId = storyId;
+                c.storyPageReady = true;
+                c.storyPageCanSkip = canSkip;
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "boss story page id=" + std::to_string(storyId) + " canSkip=" +
+                        (canSkip ? "1" : "0"));
+            }
+            if (canSkip) {
+                if (const Method* redirect = r.TryMethod(mgrClass, "TryRedirectSkipAction",
+                        "System.Boolean")) {
+                    auto* boxed = r.Invoke(redirect, mgr);
+                    if (boxed != nullptr && r.Value<bool>(boxed)) {
                         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                            "boss story skip id=" + std::to_string(storyId) + " via=page");
-                        c.skippedStoryId = storyId;
+                            "boss story skip id=" + std::to_string(storyId) + " via=redirect");
                         return;
                     }
                 }
+                if (const Method* skip = r.TryMethod(pageClass, "SkipCurrentStory",
+                        "System.Void")) {
+                    r.Invoke(skip, page);
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        "boss story skip id=" + std::to_string(storyId) + " via=page");
+                    return;
+                }
             }
         }
-        if (const Method* skip = r.TryMethod(mgrClass, "SkipStory", "System.Boolean")) {
-            auto* boxed = r.Invoke(skip, mgr);
-            if (boxed != nullptr && r.Value<bool>(boxed)) {
+        if (c.storyManagerSkipTried != storyId) {
+            c.storyManagerSkipTried = storyId;
+            if (const Method* skip = r.TryMethod(mgrClass, "SkipStory", "System.Boolean")) {
+                auto* boxed = r.Invoke(skip, mgr);
+                const bool ok = boxed != nullptr && r.Value<bool>(boxed);
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                    "boss story skip id=" + std::to_string(storyId) + " via=manager");
-                c.skippedStoryId = storyId;
-                return;
+                    "boss story manager skip id=" + std::to_string(storyId) +
+                        " result=" + (ok ? "1" : "0"));
             }
         }
-        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-            "boss story skip id=" + std::to_string(storyId) + " failed");
     } catch (...) {}
 }
 
@@ -5623,13 +5677,4 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         StringView("yandifei"), StringView("0.19.36"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
-
-
-
-
-
-
-
-
 
