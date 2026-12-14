@@ -3131,6 +3131,30 @@ Object* ControllingMoveNetwork(Runtime& r) {
 
 void RefreshPresenceUuid(Context& c, Runtime& r) {
     try {
+        // MoveItem.uuid is the controlled entity UUID, not MoveNetwork.UUID
+        // (which is a connection/agent id on this build).
+        if (const Method* control = r.TryMethod(kManager, "get_ControllingEntity",
+                kHandle, {}, true)) {
+            if (Object* handle = r.Invoke(control)) {
+                auto* handleClass = r.Api().v1.il2cpp_object_get_class(handle);
+                if (const Method* entityMethod = r.TryMethod(handleClass, "get_entity",
+                        "@ref", {})) {
+                    if (Object* entity = r.Invoke(entityMethod, handle)) {
+                        if (Object* data = r.Ref(entity, "data", "@ref")) {
+                            if (auto* field = r.TryField(
+                                    r.Api().v1.il2cpp_object_get_class(data), "UUID",
+                                    "System.UInt64")) {
+                                const auto uuid = r.Read<std::uint64_t>(data, field);
+                                if (uuid != 0) {
+                                    c.presenceUuid.store(uuid);
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         Object* network = ControllingMoveNetwork(r);
         if (network == nullptr) return;
         const Method* getUuid = r.TryMethod(r.Api().v1.il2cpp_object_get_class(network),
@@ -4771,7 +4795,7 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.18.5"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.18.6"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
 
