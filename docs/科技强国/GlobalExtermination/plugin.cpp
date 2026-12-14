@@ -2049,6 +2049,12 @@ bool BossPetMatch(const Context& c, const EntityInfo& info) {
     return false;
 }
 
+bool TargetWanted(const Context& c, Access& access, const EntityInfo& info,
+                  const Settings& s) {
+    if (c.visitBoss) return BossPetMatch(c, info);
+    return Wanted(access, info, s);
+}
+
 struct BossCenterSeed {
     int scene;
     int petId;
@@ -2062,6 +2068,14 @@ constexpr BossCenterSeed kBossCenterSeeds[] = {
     {100, 500370, 426.802155, 100.939713, -471.568451},  // 音霸蛙
     {100, 500820, -505.263519, 139.355057, 138.258545},  // 雷雷云
     {100, 500024, -227.131302, 169.888031, -742.978882}, // 菜鸡
+    {101, 500816, -105.188835, 252.472473, 1249.805542}, // 暗夜守望者
+    {101, 500131, -360.453400, 338.637939, 481.680878},  // 环影猴
+    {101, 500295, 303.172577, 241.357239, 1477.078369},  // 猎燃狂鲨
+    {101, 500187, 19.610001, 257.334167, 308.779999},    // 蓝羽西格尼
+    {101, 500601, 665.552551, 228.948685, 915.371521},   // 羊面悍狼
+    {101, 500256, 891.930054, 172.552460, 1251.089966},  // 利牙虎
+    {101, 500209, -312.970001, 223.320251, -200.250000}, // 森境鹿
+    {101, 500715, 509.429871, 225.002792, -147.064453},  // 蓝晶刺
 };
 
 const BossCenterSeed* FindBossCenterSeed(int scene, int petId) {
@@ -3654,7 +3668,7 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
             "aliveState Alive=" + aliveEnum + " sample " + sample);
     }
     int targets{};
-    for (const auto& info : infos) if (Wanted(access, info, s) || BossPetMatch(c, info)) ++targets;
+    for (const auto& info : infos) if (TargetWanted(c, access, info, s)) ++targets;
     c.lastEntities = static_cast<int>(infos.size());
     c.lastTargets = targets;
     if (c.visitBoss && !c.bossRefined && targets > 0) {
@@ -3664,7 +3678,7 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
         const double routeY = c.route.empty() ? player.position[1] : c.route[c.cursor].y;
         const double routeZ = c.route.empty() ? player.position[2] : c.route[c.cursor].z;
         for (const auto& info : infos) {
-            if (!Wanted(access, info, s) && !BossPetMatch(c, info)) continue;
+            if (!TargetWanted(c, access, info, s)) continue;
             const double dx = info.x - routeX;
             const double dy = info.y - routeY;
             const double dz = info.z - routeZ;
@@ -3858,7 +3872,7 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
     std::vector<Target> targets;
     targets.reserve(infos.size());
     for (const auto& info : infos) {
-        if (!Wanted(access, info, s) && !BossPetMatch(c, info)) continue;
+        if (!TargetWanted(c, access, info, s)) continue;
         // A dead entity can stay in the monster list for a few frames; never
         // strike or count the same identity twice.
         if (c.killedIds.count(info.id) != 0) continue;
@@ -3885,7 +3899,7 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
         const EntityInfo* nearest = nullptr;
         double nearestPlayer = 1e18;
         for (const auto& info : infos) {
-            if (!Wanted(access, info, s) && !BossPetMatch(c, info)) continue;
+            if (!TargetWanted(c, access, info, s)) continue;
             const double dx = info.x - player.position[0];
             const double dy = info.y - player.position[1];
             const double dz = info.z - player.position[2];
@@ -4979,10 +4993,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.29"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.30"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
 
 
 
