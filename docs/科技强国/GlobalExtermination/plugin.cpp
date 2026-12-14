@@ -905,7 +905,6 @@ struct Context {
     bool visitBoss{};
     bool bossRefined{};
     Clock::time_point bossRefineAt{};
-    std::unordered_map<std::int64_t, std::array<double, 3>> bossCenters;
     Stage visitStage{Stage::Lone};
     std::uint64_t visitKillsStart{};
     std::uint64_t visitBossKillsStart{};
@@ -2050,10 +2049,6 @@ bool BossPetMatch(const Context& c, const EntityInfo& info) {
     return false;
 }
 
-std::int64_t BossCenterKey(int scene, int petId) {
-    return static_cast<std::int64_t>(scene) * 1000000LL + petId;
-}
-
 struct BossCenterSeed {
     int scene;
     int petId;
@@ -2944,12 +2939,7 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
             }
             Visit visit;
             visit.scene = scene;
-            if (const auto cache = c.bossCenters.find(BossCenterKey(scene, bossId));
-                cache != c.bossCenters.end()) {
-                visit.x = cache->second[0];
-                visit.y = cache->second[1];
-                visit.z = cache->second[2];
-            } else if (const BossCenterSeed* seed = FindBossCenterSeed(scene, bossId)) {
+            if (const BossCenterSeed* seed = FindBossCenterSeed(scene, bossId)) {
                 visit.x = seed->x;
                 visit.y = seed->y;
                 visit.z = seed->z;
@@ -3697,9 +3687,6 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
             exact.stage = Stage::Route;
             exact.boss = true;
             c.bossRefined = true;
-            if (nearest->petId > 0)
-                c.bossCenters[BossCenterKey(c.routeScene, nearest->petId)] =
-                    {nearest->x, nearest->y, nearest->z};
             StartTravel(c, exact, player, now);
             if (c.travel.active) {
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
@@ -3919,9 +3906,6 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
             exact.boss = true;
             exact.petId = c.route[c.cursor].petId;
             c.bossRefineAt = now + std::chrono::seconds(1);
-            if (nearest->petId > 0)
-                c.bossCenters[BossCenterKey(c.routeScene, nearest->petId)] =
-                    {nearest->x, nearest->y, nearest->z};
             StartTravel(c, exact, player, now);
             if (c.travel.active) {
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
@@ -4995,12 +4979,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.28"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.29"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
-
-
 
 
 
