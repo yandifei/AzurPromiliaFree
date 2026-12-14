@@ -3651,6 +3651,10 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
             }
         }
     }
+    if (c.visitBoss && targets > 0 && !c.interactTried && !c.route.empty()) {
+        c.interactTried = true;
+        TryBossInteractAt(c, runtime, c.route[c.cursor].x, c.route[c.cursor].z);
+    }
     if (targets > 0) {
         c.phase = Phase::Kill;
         c.nextKill = now;
@@ -4891,10 +4895,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.17"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.18"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
 
 
 
