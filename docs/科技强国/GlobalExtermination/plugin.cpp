@@ -903,6 +903,7 @@ struct Context {
     Clock::time_point waitUntil{};
     bool visitBoss{};
     bool bossRefined{};
+    Clock::time_point bossRefineAt{};
     double bossRadius{60.0};
     Stage visitStage{Stage::Lone};
     std::uint64_t visitKillsStart{};
@@ -3613,7 +3614,7 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
     for (const auto& info : infos) if (Wanted(access, info, s) || BossPointWanted(c, info)) ++targets;
     c.lastEntities = static_cast<int>(infos.size());
     c.lastTargets = targets;
-    if (c.visitBoss && !c.bossRefined && targets > 0) {
+    if (c.visitBoss && targets > 0 && now >= c.bossRefineAt) {
         const EntityInfo* nearest = nullptr;
         double nearestDistance = 1e18;
         const double routeX = c.route.empty() ? player.position[0] : c.route[c.cursor].x;
@@ -3641,6 +3642,7 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
             exact.stage = Stage::Route;
             exact.boss = true;
             c.bossRefined = true;
+            c.bossRefineAt = now + std::chrono::seconds(1);
             StartTravel(c, exact, player, now);
             if (c.travel.active) {
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
@@ -4895,10 +4897,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.19"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.20"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
 
 
 
