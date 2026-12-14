@@ -2288,6 +2288,8 @@ constexpr BossCenterSeed kBossCenterSeeds[] = {
     {100, 500370, 426.802155, 100.939713, -471.568451},  // 音霸蛙
     {100, 500820, -505.263519, 139.355057, 138.258545},  // 雷雷云
     {100, 500024, -227.131302, 169.888031, -742.978882}, // 菜鸡
+    {100, 500185, -301.519989, 157.442993, 167.339996},  // 森彩灵蝶 (0.23.5 full test first target)
+    {100, 500360, -700.000000, 101.580620, 196.000000},  // 怯影之翼 (0.23.5 full test first target)
     {101, 500816, -141.476974, 265.540619, 1315.119751}, // 暗夜守望者 (last refine 0.19.35)
     {101, 500131, -358.579803, 338.684357, 479.428833},  // 环影猴 (second teleport)
     {101, 500295, 302.964539, 241.367996, 1478.256592},  // 猎燃狂鲨 (last refine)
@@ -2296,8 +2298,8 @@ constexpr BossCenterSeed kBossCenterSeeds[] = {
     {101, 500256, 894.286865, 172.593506, 1253.284180},  // 利牙虎 (last refine)
     {101, 500209, -312.970001, 223.320251, -200.250000}, // 森境鹿 (second teleport)
     {101, 500715, 508.529999, 225.038864, -146.100006},  // 蓝晶刺 (last refine)
-    {100, 500231, -153.927658, 103.678215, -324.128113}, // 铁鬃霸主 (0.23.4 last refine)
-    {100, 500042, 92.285995, 133.215912, -477.743011},   // 角斗蜥 (0.23.4 last refine)
+    {100, 500231, -154.110001, 103.612999, -326.540009}, // 铁鬃霸主 (0.23.5 full test first target)
+    {100, 500042, 92.285995, 133.281021, -477.743011},   // 角斗蜥 (0.23.5 full test first target)
 };
 
 const BossCenterSeed* FindBossCenterSeed(int scene, int petId) {
@@ -2313,10 +2315,10 @@ struct ExtraBossSeed {
 };
 
 // Unknown-species bosses (巨刺凶鸟) have no petId; their stops are keyed by the
-// FixedEnemies spawner. The values are the last boss refine positions observed
-// by the plugin.
+// FixedEnemies spawner. The values are the first boss target positions observed
+// by the plugin; the kill-phase refine still tracks movement.
 constexpr ExtraBossSeed kExtraBossSeeds[] = {
-    {100, 99013, 210.560059, 275.037903, 165.755875}, // 巨刺凶鸟 (0.23.4 last refine)
+    {100, 99013, 207.199997, 275.309998, 168.600006}, // 巨刺凶鸟 (0.23.5 full test first target)
 };
 
 const ExtraBossSeed* FindExtraBossSeed(int scene, int spawner) {

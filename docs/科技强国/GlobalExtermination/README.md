@@ -2,7 +2,7 @@
 
 > 灭杀小首领模块：已完成（0.19.36，用户实测确认）
 >
-> 灭杀首领模块：已实测通过（0.23.4 前置屏蔽首领剧情；0.23.5 更新三只首领最终点位）
+> 灭杀首领模块：已实测通过（0.23.4 前置屏蔽首领剧情；0.23.5 全量 5 只日boss测试；0.23.6 修正第一段点位）
 
 > 刷了7天蝴蝶，每天睡6小时起来就刷，至今都没有抓到过一只特殊的蝴蝶，蛋也没孵出过，既然你不给我只能选择此等末路。
 
@@ -12,7 +12,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：yandifei
-- 当前版本：0.23.5
+- 当前版本：0.23.6
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -24,7 +24,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 | 路线单选 | 选项卡样式：「全图路线」整图所有刷新组；「蝴蝶/蝙蝠路线」只走小浮蝶/浮蝶/幻蝶/小夜蝠/夜蝠/影蝠的固定刷新点（`kind=f`），按主区域过滤到雾叶密林，到点后周围已加载的普通奇波全部灭杀 |
 | 三级清扫 | 每张图独立：① 聚簇批量灭杀 → ② 落单组逐点补杀 → ③ 重新读取有效实体清单补漏，然后才切下一张图 |
 | 全量灭除 | 落地后枚举已加载实体，把所有合法实体交给 `native_aura::Strike`，没有击杀半径限制 |
-| 首领处理 | 首领刷新点单独精确传送，落地后等 `bossWait` 秒让游戏触发 CG/进入战斗，再对出现的 boss 实体连击；boss/小boss/每周boss 默认全关 |
+| 首领处理 | 首领刷新点单独精确传送，`StoryManager.PlayStory` 前置屏蔽首领剧情，再对首领实体 refine/连击；boss/小boss/每周boss 默认全关 |
 | 特殊排除 | 变体（`SpecialTypeParam` / `IsFlash` / `ColorfulId`）与保护物种（500220 星云伊欧、500313 绒心布里尼）在进入伤害管线前就被过滤 |
 | 自动切图 | 通过 `ProxyManager.RequestTransfer` 切到选中地图；失败 120 秒后重试 |
 | 刷新循环 | 第一只奇波被击杀的时刻 + 610 秒（可调）+ 0–10 秒随机抖动后重新扫描 |
@@ -134,17 +134,17 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 | 0.22.0 | 真实传送首领实测击杀 2 个并记录位置；按 BossKibo 规则补充目录外首领（巨刺凶鸟）/每日 spawner/AffixBoss；允许 petId=0 的首领分类；剧情播放时调用 PageStory/StoryManager 跳过 CG |
 | 0.23.0 | 0.22.0 实测 3 只首领击杀（含巨刺凶鸟）；修正 CG 跳过：不再把 StoryManager.SkipStory 的 true 当作成功，改为每 0.5 秒重试 PageStory 路径；更新角斗蜥与巨刺凶鸟初始传送点 |
 | 0.23.4 | 探针确认首领 CG 是 TimelineStory（type=3，isSkip=1，isRepeat=1，isAuto=1）；新增 StoryManager.PlayStory hook：首领目标出现后武装，拦截剧情不再播放，下一帧用原 end callback + 默认 StoryRealEndCallbackParam 让遭遇流程继续；失败则回退原函数与 PageStory 跳过；**实测三只首领无 CG、均可击杀、战斗次数正常扣减** |
-| 0.23.5 | 把巨刺凶鸟、角斗蜥、铁鬃霸主的第一段瞬移点位更新为 0.23.4 实测的最后 refine 位置；完整 CG 屏蔽研究写入 [首领战斗CG屏蔽](docs/首领战斗CG屏蔽.md) |
+| 0.23.5 | 临时把巨刺凶鸟、角斗蜥、铁鬃霸主的第一段瞬移点位改为 0.23.4 最后 refine 位置；随后完成新芽山谷 5 只日boss全量测试，5/5 击杀；测试证明最后 refine 是战斗移动位置，不是首次出现位置 |
+| 0.23.6 | 按 0.23.5 全量测试的首次 `boss target found`，修正 5 只日boss第一段 seed：森彩灵蝶、巨刺凶鸟、怯影之翼、铁鬃霸主、角斗蜥；新增 500185/500360 显式 seed；第二次传送（playerDist refine）作为独立问题保留 |
 
 ## 相关文档
 
 - [首领战斗CG屏蔽：研究、实现与实测](docs/首领战斗CG屏蔽.md)
+- [2026-12-15 新芽山谷全量首领测试](docs/测试日志/2026-12-15_boss_0.23.5_fullmap说明.md)
 - [首领传送机制](docs/首领传送机制.md)
 - [灭杀首领模块开发](docs/灭杀首领模块开发.md)
 - [探针与数据结构](docs/探针与数据结构.md)
 - [开发记录](docs/开发记录.md)
-
-
 
 
 
