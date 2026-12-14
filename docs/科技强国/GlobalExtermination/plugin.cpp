@@ -903,8 +903,6 @@ struct Context {
     Clock::time_point waitUntil{};
     bool visitBoss{};
     bool bossRefined{};
-    Clock::time_point bossRefineAt{};
-    double bossRadius{60.0};
     Stage visitStage{Stage::Lone};
     std::uint64_t visitKillsStart{};
     std::uint64_t visitBossKillsStart{};
@@ -973,7 +971,7 @@ void __fastcall DeathDetour(std::int32_t id, bool server, const Method* method) 
                 }
                 if (c->visitBoss && found->second.boss) {
                     c->advanceNow.store(true);
-                    c->advanceAt = Clock::now();
+                    c->advanceAt = Clock::now() + std::chrono::seconds(8);
                 }
             }
         } catch (...) {}
@@ -1423,18 +1421,6 @@ int AoiCreateRange(Context& c, Runtime& r, const char* typeName) {
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             std::string("range ") + typeName + " error=" + error.what());
         return -1;
-    }
-}
-
-void RefreshBossRadius(Context& c, Runtime& r) {
-    const int important = AoiCreateRange(c, r, "ImportantMonster");
-    const int other = AoiCreateRange(c, r, "OtherMonster");
-    const int fly = AoiCreateRange(c, r, "FlyMonster");
-    const int largest = std::max(important, std::max(other, fly));
-    if (largest > 0) {
-        c.bossRadius = static_cast<double>(largest);
-        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-            "boss radius = max AOI create range " + std::to_string(largest));
     }
 }
 
@@ -2053,18 +2039,13 @@ bool Wanted(Access& access, const EntityInfo& info, const Settings& s) {
     return Enabled(s, info.category);
 }
 
-// Fallback for a boss entity whose table category was not classified into
-// boss/elite/weekly: at a boss stop, any live enemy within 40m of the route
-// point is a valid encounter target.
 bool BossPointWanted(const Context& c, const EntityInfo& info) {
     if (!c.visitBoss || c.route.empty()) return false;
-    // Some entities have an unresolved petId (0) while their data is still
-    // loading; at a boss stop they are still the encounter target.
     if (info.category == Category::Protected) return false;
     const double dx = info.x - c.route[c.cursor].x;
     const double dy = info.y - c.route[c.cursor].y;
     const double dz = info.z - c.route[c.cursor].z;
-    return dx * dx + dy * dy + dz * dz <= c.bossRadius * c.bossRadius;
+    return dx * dx + dy * dy + dz * dz <= 40.0 * 40.0;
 }
 
 // ---------------------------------------------------------------------------
@@ -3011,7 +2992,6 @@ void StartScene(Context& c, Runtime& runtime, const Settings& s,
                 const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now, int scene) {
     c.routeScene = scene;
     c.verifying = false;
-    RefreshBossRadius(c, runtime);
     int groupCount{};
     if (s.routeMode == 0 && s.ordinary == 0 && (s.elite != 0 || s.boss != 0 || s.weekly != 0)) {
         c.route = BuildLiveBossRoute(c, runtime, scene, s, player);
@@ -3614,7 +3594,7 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
     for (const auto& info : infos) if (Wanted(access, info, s) || BossPointWanted(c, info)) ++targets;
     c.lastEntities = static_cast<int>(infos.size());
     c.lastTargets = targets;
-    if (c.visitBoss && targets > 0 && now >= c.bossRefineAt) {
+    if (c.visitBoss && !c.bossRefined && targets > 0) {
         const EntityInfo* nearest = nullptr;
         double nearestDistance = 1e18;
         const double routeX = c.route.empty() ? player.position[0] : c.route[c.cursor].x;
@@ -3631,8 +3611,8 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
                 nearest = &info;
             }
         }
-        if (nearest != nullptr && nearestDistance > 1.5 * 1.5 &&
-            nearestDistance < c.bossRadius * c.bossRadius) {
+        if (nearest != nullptr && nearestDistance > 3.5 * 3.5 &&
+            nearestDistance < 40.0 * 40.0) {
             Visit exact;
             exact.scene = c.routeScene;
             exact.x = nearest->x;
@@ -3642,7 +3622,6 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
             exact.stage = Stage::Route;
             exact.boss = true;
             c.bossRefined = true;
-            c.bossRefineAt = now + std::chrono::seconds(1);
             StartTravel(c, exact, player, now);
             if (c.travel.active) {
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
@@ -3829,7 +3808,7 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
             const double bz = c.route[c.cursor].z - info.z;
             squared = bx * bx + by * by + bz * bz;
         }
-        if (c.visitBoss && squared > c.bossRadius * c.bossRadius) continue;
+        if (c.visitBoss && squared > 40.0 * 40.0) continue;
         targets.push_back(Target{squared, info.id, info.uuid, info.aliveState, info.petId});
     }
     c.lastEntities = static_cast<int>(infos.size());
@@ -4403,7 +4382,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         if (c.running.load(std::memory_order_acquire) && !c.aoiScaleApplied) {
             const bool bossOnly = settings.ordinary == 0 &&
                 (settings.elite != 0 || settings.boss != 0 || settings.weekly != 0);
-            const float scale = bossOnly ? 2.f : settings.aoiScale;
+            const float scale = bossOnly ? 1.f : settings.aoiScale;
             if (scale != 1.f) ApplyAoiScale(c, runtime, scale);
         }
         if (c.running.load(std::memory_order_acquire)) TickAoiBenchmark(c, runtime, settings, now);
@@ -4897,11 +4876,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.20"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.21"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
-
 
 
 
