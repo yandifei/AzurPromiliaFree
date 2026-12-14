@@ -904,6 +904,7 @@ struct Context {
     Clock::time_point waitUntil{};
     bool visitBoss{};
     bool bossRefined{};
+    Clock::time_point bossRefineAt{};
     Stage visitStage{Stage::Lone};
     std::uint64_t visitKillsStart{};
     std::uint64_t visitBossKillsStart{};
@@ -3819,6 +3820,41 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
     }
     c.lastEntities = static_cast<int>(infos.size());
     c.lastTargets = static_cast<int>(targets.size());
+    if (c.visitBoss && !targets.empty() && now >= c.bossRefineAt) {
+        const EntityInfo* nearest = nullptr;
+        double nearestPlayer = 1e18;
+        for (const auto& info : infos) {
+            if (!Wanted(access, info, s) && !BossPetMatch(c, info)) continue;
+            const double dx = info.x - player.position[0];
+            const double dy = info.y - player.position[1];
+            const double dz = info.z - player.position[2];
+            const double distance = dx * dx + dy * dy + dz * dz;
+            if (distance < nearestPlayer) {
+                nearestPlayer = distance;
+                nearest = &info;
+            }
+        }
+        if (nearest != nullptr && nearestPlayer > 4.0 * 4.0) {
+            Visit exact;
+            exact.scene = c.routeScene;
+            exact.x = nearest->x;
+            exact.y = nearest->y;
+            exact.z = nearest->z;
+            exact.groups = 1;
+            exact.stage = Stage::Route;
+            exact.boss = true;
+            exact.petId = c.route[c.cursor].petId;
+            c.bossRefineAt = now + std::chrono::seconds(1);
+            StartTravel(c, exact, player, now);
+            if (c.travel.active) {
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "boss refine teleport to " + std::to_string(exact.x) + "," +
+                        std::to_string(exact.z));
+                c.phase = Phase::Travel;
+                return;
+            }
+        }
+    }
     if (targets.empty()) {
         if (c.visitBoss) {
             if (now >= c.settleDeadline)
@@ -4882,7 +4918,7 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.23"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.24"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
 
