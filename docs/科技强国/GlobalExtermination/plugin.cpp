@@ -903,6 +903,8 @@ struct Context {
     bool passKilled{};
     Clock::time_point waitUntil{};
     bool visitBoss{};
+    bool visitAoi{};       // this visit only moved the AOI window, not the player
+    bool aoiTargetLogged{};
     bool bossRefined{};
     Clock::time_point bossRefineAt{};
     Stage visitStage{Stage::Lone};
@@ -2538,8 +2540,14 @@ bool StartCurrent(Context& c, const Settings& s, const CabbirdUnityPlayerSnapsho
     c.interactTried = false;
     c.presenceDone = false;
     c.bossRefined = false;
+    c.visitAoi = false;
+    c.aoiTargetLogged = false;
     while (c.cursor < c.route.size()) {
-        if (s.aoiScan != 0 && !c.route[c.cursor].boss) {
+        // AOI center scan is also allowed on boss/elite/weekly visits. This is
+        // an experiment: it moves only the loading window, never the player, so
+        // the server-side presence is untouched. The route visit still carries
+        // boss=true; TickTravel records whether the path was AOI-only.
+        if (s.aoiScan != 0) {
             c.aoiPending = true;
             c.phase = Phase::Travel;
             return true;
@@ -2605,6 +2613,8 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
     c.bossRefined = false;
     c.interactTried = false;
     c.aoiTargetValid = false;
+    c.visitAoi = false;
+    c.aoiTargetLogged = false;
     ReleaseHold(c);
     SettleStruck(c, runtime, now);
     const auto visitKills = c.kills.load(std::memory_order_relaxed) - c.visitKillsStart;
@@ -3496,6 +3506,8 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
                     "AOI scan moved to " + std::to_string(visit.x) + "," +
                         std::to_string(visit.z));
                 c.visitBoss = false;
+                c.visitAoi = true;
+                c.aoiTargetLogged = false;
                 c.visitStage = visit.stage;
                 c.visitKillsStart = c.kills.load(std::memory_order_relaxed);
                 c.visitBossKillsStart = c.bossKills.load(std::memory_order_relaxed);
@@ -3507,9 +3519,18 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
                 c.aoiTargetValid = true;
                 c.aoiRefreshAt = now + std::chrono::milliseconds(500);
                 c.settleAt = now + std::chrono::milliseconds(500);
-                c.settleDeadline = now + std::chrono::milliseconds(5000);
+                // Boss visits get a longer window: the boss entity is created
+                // by the server, and this run checks whether moving only the
+                // AOI window is enough to make it appear and take damage.
+                c.settleDeadline = now + std::chrono::milliseconds(visit.boss ? 15000 : 5000);
                 c.killRounds = 0;
                 c.emptyRounds = 0;
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "AOI visit boss=" + std::to_string(visit.boss ? 1 : 0) +
+                        " pet=" + std::to_string(visit.petId) +
+                        " center=" + std::to_string(visit.x) + "," +
+                        std::to_string(visit.z) +
+                        " settleMs=" + std::to_string(visit.boss ? 15000 : 5000));
                 c.phase = Phase::Settle;
                 return;
             }
@@ -3600,6 +3621,35 @@ std::string NearbySummary(Context& c, Runtime& runtime, const CabbirdUnityPlayer
             if (info.variant) text += "/v";
         }
         return text.empty() ? "none" : text;
+    } catch (...) {
+        return "unavailable";
+    }
+}
+
+// For the AOI-only experiment the player is not at the scanned center, so the
+// player-relative NearbySummary is useless. Report what is loaded around the
+// AOI center itself and list every non-ordinary candidate.
+std::string AoiNearbySummary(Context& c, Runtime& runtime, double x, double z) {
+    try {
+        Access access(runtime, c.bossTable);
+        const auto infos = access.Monsters();
+        int nearCount = 0;
+        std::string text;
+        for (const auto& info : infos) {
+            const double dx = info.x - x;
+            const double dz = info.z - z;
+            const double squared = dx * dx + dz * dz;
+            if (squared > 200.0 * 200.0) continue;
+            ++nearCount;
+            if (info.category == Category::Ordinary) continue;
+            if (text.size() > 240) continue;
+            if (!text.empty()) text += ' ';
+            text += std::to_string(info.petId) + "/c" +
+                std::to_string(static_cast<int>(info.category)) + "/d" +
+                std::to_string(std::lround(std::sqrt(squared)));
+        }
+        return "nearAoi=" + std::to_string(nearCount) +
+            " specials=" + (text.empty() ? "none" : text);
     } catch (...) {
         return "unavailable";
     }
@@ -3715,6 +3765,19 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
         c.interactTried = true;
         TryBossInteractAt(c, runtime, c.route[c.cursor].x, c.route[c.cursor].z);
     }
+    if (c.visitAoi && targets > 0 && !c.aoiTargetLogged) {
+        c.aoiTargetLogged = true;
+        const double ax = c.route.empty() ? 0.0 : c.route[c.cursor].x;
+        const double az = c.route.empty() ? 0.0 : c.route[c.cursor].z;
+        const bool routeBoss = !c.route.empty() && c.route[c.cursor].boss;
+        const int routePet = c.route.empty() ? 0 : c.route[c.cursor].petId;
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "AOI target appeared routeBoss=" + std::to_string(routeBoss ? 1 : 0) +
+                " pet=" + std::to_string(routePet) +
+                " center=" + std::to_string(ax) + "," + std::to_string(az) +
+                " targets=" + std::to_string(targets) + " " +
+                AoiNearbySummary(c, runtime, ax, az));
+    }
     if (targets > 0) {
         c.phase = Phase::Kill;
         c.nextKill = now;
@@ -3723,6 +3786,14 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
         return;
     }
     if (now >= c.settleDeadline) {
+        if (c.visitAoi) {
+            const double ax = c.route.empty() ? 0.0 : c.route[c.cursor].x;
+            const double az = c.route.empty() ? 0.0 : c.route[c.cursor].z;
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "AOI settle timeout center=" + std::to_string(ax) + "," +
+                    std::to_string(az) + " " +
+                    AoiNearbySummary(c, runtime, ax, az));
+        }
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "settle timeout at scene " + std::to_string(c.routeScene) + " entities=" +
                 std::to_string(c.lastEntities) + " targets=" + std::to_string(c.lastTargets) +
@@ -4145,7 +4216,23 @@ void ProbeApi(Context& c, Runtime& r) {
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "PROBE end lines=" + std::to_string(lines));
 }
 
-constexpr const char* kDumpFilters[] = {"WorldMapObjCfgData", "BossField", "BossArea", "MapMark"};
+constexpr const char* kDumpFilters[] = {
+    "WorldMapObjCfgData",
+    "BossField",
+    "BossArea",
+    "MapMark",
+    // 0.20.0 boss trigger research: battle state, story/CG, area triggers,
+    // world interact kinds and the Kibo boss classes.
+    "ManagedBattle",
+    "Battle",
+    "Story",
+    "AreaTrigger",
+    "InteractType",
+    "KiBoBoss",
+    "MonsterCreateState",
+    "MediaPack",
+    "TDWorldInteract",
+};
 
 void TickFieldDumps(Context& c) {
     if (c.dump == nullptr || c.dump->run == nullptr || c.dump->state == nullptr ||
@@ -4499,7 +4586,10 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         if (c.running.load(std::memory_order_acquire) && !c.aoiScaleApplied) {
             const bool bossOnly = settings.ordinary == 0 &&
                 (settings.elite != 0 || settings.boss != 0 || settings.weekly != 0);
-            const float scale = bossOnly ? 1.f : settings.aoiScale;
+            // Boss-only teleport runs keep scale 1 (0.19.26 observed faster
+            // loading). The AOI-only experiment keeps the user's scale so a
+            // distant boss entity can be observed around the moved window.
+            const float scale = (bossOnly && settings.aoiScan == 0) ? 1.f : settings.aoiScale;
             if (scale != 1.f) ApplyAoiScale(c, runtime, scale);
         }
         if (c.running.load(std::memory_order_acquire)) TickAoiBenchmark(c, runtime, settings, now);
@@ -4994,15 +5084,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         StringView("yandifei"), StringView("0.19.36"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
-
-
-
-
-
-
-
-
 
 
 

@@ -1,0 +1,972 @@
+// dump.cs generated from a Game-domain IL2CPP snapshot
+// module: GameAssembly.dll base=0x7FF9788A0000 size=0x12871000
+// method pointers: inside_module=176 outside_module=0
+// counters: images=175 classes=26 fields=162 methods=176 properties=0 contained_faults=0 thread_attached=1
+// walks requested: fields=1 methods=1 properties=0 interfaces=0 method_image_filter=(all images)
+
+// ===== image: mscorlib.dll (2087 classes)
+
+
+// ===== image: Unity.RenderPipelines.Azur.Runtime.dll (1323 classes)
+
+
+// ===== image: System.dll (1242 classes)
+
+
+// ===== image: UnityEngine.UIElementsModule.dll (1110 classes)
+
+
+// ===== image: System.Xml.dll (754 classes)
+
+
+// ===== image: UnityEngine.CoreModule.dll (997 classes)
+
+
+// ===== image: Unity.InputSystem.dll (640 classes)
+
+
+// ===== image: AstarPathfindingProject.dll (777 classes)
+
+
+// ===== image: Vuplex.WebView.dll (171 classes)
+
+
+// ===== image: System.Data.dll (241 classes)
+
+
+// ===== image: Newtonsoft.Json.dll (448 classes)
+
+
+// ===== image: AzurFrameworkRuntime.dll (661 classes)
+
+
+// ===== image: AlibabaCloud.SDK.Csas20230120.dll (696 classes)
+
+
+// ===== image: Proxima.dll (89 classes)
+
+
+// ===== image: System.Core.dll (728 classes)
+
+
+// ===== image: Unity.Mathematics.dll (95 classes)
+
+
+// ===== image: MagicaClothV2.dll (361 classes)
+
+
+// ===== image: MagicaCloth.dll (315 classes)
+
+
+// ===== image: UniTask.dll (510 classes)
+
+
+// ===== image: RootMotion.dll (234 classes)
+
+
+// ===== image: Unity.TextMeshPro.dll (177 classes)
+
+
+// ===== image: AK.Wwise.Unity.API.dll (194 classes)
+
+
+// ===== image: AzurShell.dll (340 classes)
+
+
+// ===== image: YooAsset.dll (404 classes)
+
+
+// ===== image: BestHTTP.dll (247 classes)
+
+
+// ===== image: Cinemachine.dll (244 classes)
+
+
+// ===== image: CriMw.CriWare.Runtime.dll (347 classes)
+
+
+// ===== image: ZString.dll (100 classes)
+
+
+// ===== image: UnityEngine.UI.dll (206 classes)
+
+
+// ===== image: BouncyCastle.Cryptography.dll (127 classes)
+
+
+// ===== image: Unity.RenderPipelines.Azur.Core.Runtime.dll (281 classes)
+
+
+// ===== image: Dreamteck.Splines.dll (152 classes)
+
+
+// ===== image: UnityEngine.TextCoreTextEngineModule.dll (68 classes)
+
+
+// ===== image: Lens.Framework.Animancer.dll (192 classes)
+
+
+// ===== image: Live2D.Cubism.dll (208 classes)
+
+
+// ===== image: AzurEngine.dll (268 classes)
+
+
+// ===== image: RenderHeads.AVProMovieCapture.Runtime.dll (117 classes)
+
+
+// ===== image: spine-csharp.dll (129 classes)
+
+
+// ===== image: Unity.Collections.dll (251 classes)
+
+
+// ===== image: AVProVideo.Runtime.dll (164 classes)
+
+
+// ===== image: UnityEngine.IMGUIModule.dll (54 classes)
+
+
+// ===== image: DOTween.dll (191 classes)
+
+
+// ===== image: proxima-websocket-sharp.dll (101 classes)
+
+
+// ===== image: Pathfinding.Ionic.Zip.Reduced.dll (87 classes)
+
+
+// ===== image: AzurCore.dll (143 classes)
+
+
+// ===== image: Protobuf-net.dll (119 classes)
+
+
+// ===== image: spine-unity.dll (104 classes)
+
+
+// ===== image: RuntimeInspector.Runtime.dll (116 classes)
+
+
+// ===== image: Unity.Splines.dll (107 classes)
+
+
+// ===== image: AzurPrecompile.dll (116 classes)
+
+
+// ===== image: UnityEngine.ParticleSystemModule.dll (94 classes)
+
+
+// ===== image: Drawing.dll (99 classes)
+
+
+// ===== image: Mono.Security.dll (110 classes)
+
+
+// ===== image: BurstAOT.dll (120 classes)
+
+
+// ===== image: UnityEngine.AnimationModule.dll (94 classes)
+
+
+// ===== image: UnityEngine.PhysicsModule.dll (69 classes)
+
+
+// ===== image: Unity.Timeline.dll (118 classes)
+
+
+// ===== image: UnityEngine.Physics2DModule.dll (59 classes)
+
+
+// ===== image: AzurAudio.Runtime.dll (99 classes)
+
+
+// ===== image: COSXML.dll (277 classes)
+
+
+// ===== image: Unity.SharpZipLib.dll (81 classes)
+
+
+// ===== image: com.bennykok.runtime-debug-action.dll (99 classes)
+
+
+// ===== image: UnityEngine.dll (1 classes)
+
+
+// ===== image: Aliyun.Credentials.dll (80 classes)
+
+
+// ===== image: System.Net.Http.dll (87 classes)
+
+
+// ===== image: Clipper2Lib.dll (55 classes)
+
+
+// ===== image: AK.Wwise.Unity.MonoBehaviour.dll (73 classes)
+
+
+// ===== image: Unity.2D.Animation.Runtime.dll (77 classes)
+
+
+// ===== image: UnityEngine.AndroidJNIModule.dll (16 classes)
+
+
+// ===== image: Unity.Burst.dll (64 classes)
+
+
+// ===== image: andywiecko.BurstTriangulator.dll (49 classes)
+
+
+// ===== image: NewAssembly.dll (38 classes)
+
+
+// ===== image: AlibabaCloud.OpenApiClient.dll (17 classes)
+
+
+// ===== image: Unity.ProBuilder.dll (36 classes)
+
+
+// ===== image: Poco.dll (42 classes)
+
+
+// ===== image: UnityEngine.TerrainModule.dll (26 classes)
+
+
+// ===== image: LitJson.dll (37 classes)
+
+
+// ===== image: System.Numerics.dll (20 classes)
+
+
+// ===== image: Sirenix.OdinInspector.Attributes.dll (7 classes)
+
+
+// ===== image: Streaming.Utils.dll (24 classes)
+
+
+// ===== image: System.Drawing.dll (11 classes)
+
+
+// ===== image: Ak.Wwise.Api.WAAPI.dll (80 classes)
+
+
+// ===== image: TaggedAlloc.dll (55 classes)
+
+
+// ===== image: UnityEngine.PropertiesModule.dll (105 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestModule.dll (18 classes)
+
+
+// ===== image: UnityEngine.AudioModule.dll (38 classes)
+
+
+// ===== image: BrgData.dll (54 classes)
+
+
+// ===== image: com.olegknyazev.softmask.dll (38 classes)
+
+
+// ===== image: AssetPerfCheck.Runtime.dll (60 classes)
+
+
+// ===== image: System.Xml.Linq.dll (38 classes)
+
+
+// ===== image: AzurEngine.QualityOverride.dll (26 classes)
+
+
+// ===== image: UnityEngine.AIModule.dll (21 classes)
+
+
+// ===== image: UnityEngine.TextCoreFontEngineModule.dll (24 classes)
+
+
+// ===== image: Dreamteck.Utilities.dll (16 classes)
+
+
+// ===== image: Assembly-CSharp-firstpass.dll (36 classes)
+
+
+// ===== image: XNode.dll (36 classes)
+
+
+// ===== image: Tea.dll (34 classes)
+
+
+// ===== image: UnityEngine.TilemapModule.dll (20 classes)
+
+
+// ===== image: Unity.Animation.Rigging.dll (40 classes)
+
+
+// ===== image: Unity.InputSystem.PS5.dll (28 classes)
+
+
+// ===== image: Azur.BackgroundDownload.dll (24 classes)
+
+
+// ===== image: UnityEngine.InputLegacyModule.dll (21 classes)
+
+
+// ===== image: _AVProVideo.Extensions.VideoPlayer.dll (12 classes)
+
+
+// ===== image: MJUnionSDK.dll (41 classes)
+
+
+// ===== image: UnityEngine.TextRenderingModule.dll (16 classes)
+
+
+// ===== image: UnityEngine.UIModule.dll (12 classes)
+
+
+// ===== image: AK.Wwise.Unity.Timeline.dll (24 classes)
+
+
+// ===== image: UnityEngine.NVIDIAModule.dll (27 classes)
+
+
+// ===== image: UnityEngine.XRModule.dll (31 classes)
+
+
+// ===== image: AlibabaCloud.TeaUtil.dll (14 classes)
+
+
+// ===== image: System.IO.Hashing.dll (23 classes)
+
+
+// ===== image: UnityWebSocket.Runtime.dll (21 classes)
+
+
+// ===== image: Animancer.FSM.dll (24 classes)
+
+
+// ===== image: NativeGallery.Runtime.dll (24 classes)
+
+
+// ===== image: AlibabaCloud.OpenApiUtil.dll (8 classes)
+
+
+// ===== image: UnityEngine.SharedInternalsModule.dll (31 classes)
+
+
+// ===== image: UnityEngine.VideoModule.dll (16 classes)
+
+
+// ===== image: AVProVideo.Extensions.UnityUI.dll (9 classes)
+
+
+// ===== image: UnityEngine.VFXModule.dll (14 classes)
+
+
+// ===== image: UnityEngine.AssetBundleModule.dll (6 classes)
+
+
+// ===== image: AK.Wwise.Unity.API.WwiseTypes.dll (30 classes)
+
+
+// ===== image: DOTweenPro.dll (13 classes)
+
+
+// ===== image: HlLOD.dll (21 classes)
+
+
+// ===== image: AzurEngine.WorldPartition.Abstractions.dll (25 classes)
+
+
+// ===== image: spine-timeline.dll (14 classes)
+
+
+// ===== image: UnityEngine.DirectorModule.dll (2 classes)
+
+
+// ===== image: AntiCheatExpert.dll (23 classes)
+
+
+// ===== image: UnityEngine.ImageConversionModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.SubsystemsModule.dll (14 classes)
+
+
+// ===== image: UnityEngine.ClothModule.dll (4 classes)
+
+
+// ===== image: AlibabaCloud.TeaXML.dll (6 classes)
+
+
+// ===== image: HybridCLR.Runtime.dll (11 classes)
+
+
+// ===== image: UnityEngine.InputModule.dll (7 classes)
+
+
+// ===== image: UnityEngine.UnityAnalyticsModule.dll (11 classes)
+
+
+// ===== image: UnityEngine.GridModule.dll (5 classes)
+
+
+// ===== image: AlibabaCloud.GatewaySpi.dll (7 classes)
+
+
+// ===== image: UnityEngine.JSONSerializeModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.VehiclesModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.SpriteMaskModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestTextureModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.VRModule.dll (4 classes)
+
+
+// ===== image: NReco.Csv.dll (9 classes)
+
+
+// ===== image: UnityEngine.ScreenCaptureModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.SpriteShapeModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.TerrainPhysicsModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.WindModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.StreamingModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestAssetBundleModule.dll (2 classes)
+
+
+// ===== image: AzurEngine.Events.dll (18 classes)
+
+
+// ===== image: PackageTools.dll (12 classes)
+
+
+// ===== image: System.Runtime.CompilerServices.Unsafe.dll (6 classes)
+
+
+// ===== image: UniTask.YooAsset.dll (7 classes)
+
+
+// ===== image: Unity.Formats.Fbx.Runtime.dll (9 classes)
+
+
+// ===== image: Unity.MemoryProfiler.dll (12 classes)
+
+
+// ===== image: System.Configuration.dll (15 classes)
+
+
+// ===== image: Unity.RenderPipeline.Azur.ShaderLibrary.dll (16 classes)
+
+
+// ===== image: AlibabaCloud.EndpointUtil.dll (2 classes)
+
+
+// ===== image: AssetsLoader.dll (8 classes)
+
+
+// ===== image: CriMw.CriWare.Vp9.Runtime.dll (7 classes)
+
+
+// ===== image: PerfdogExtension.dll (7 classes)
+
+
+// ===== image: System.Runtime.Serialization.dll (5 classes)
+
+
+// ===== image: Unity.Profiling.Core.dll (10 classes)
+
+
+// ===== image: AnimationCurveManipulationRuntime.dll (7 classes)
+
+
+// ===== image: OverdrawForURP.dll (7 classes)
+
+
+// ===== image: Unity.InternalAPIEngineBridge.001.dll (3 classes)
+
+
+// ===== image: AVProVideo.Extensions.Timeline.dll (3 classes)
+
+
+// ===== image: AVProVideo.Extensions.VisualEffectGraph.dll (3 classes)
+
+
+// ===== image: Unity.Collections.LowLevel.ILSupport.dll (2 classes)
+
+
+// ===== image: Unity.Burst.Unsafe.dll (3 classes)
+
+
+// ===== image: __Generated (5 classes)
+
+
+// ===== image: AzurLoader.dll (133 classes)
+
+
+// ===== image: AzurProto.dll (2134 classes)
+
+public class Protocal.Cs.MediaPackPlayMsg : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.Nullable<System.UInt64> __pbn__unitId; // 0x20
+    private System.String __pbn__effectKey; // 0x30
+    private System.Nullable<System.Int32> __pbn__duration; // 0x38
+    private System.Nullable<System.UInt32> __pbn__bindType; // 0x40
+    private Protocal.Cs.Position <offset>k__BackingField; // 0x48
+    private virtual ProtoBuf.IExtension global::ProtoBuf.IExtensible.GetExtensionObject(System.Boolean); // RVA: 0x6C51FB0 Offset: 0x6C51FB0 VA: 0x7FF97F4F1FB0 Token: 0x6001A2F
+    public System.UInt64 get_unitId(); // RVA: 0x6C51F50 Offset: 0x6C51F50 VA: 0x7FF97F4F1F50 Token: 0x6001A30
+    public System.Void set_unitId(System.UInt64); // RVA: 0x6C52220 Offset: 0x6C52220 VA: 0x7FF97F4F2220 Token: 0x6001A31
+    public System.Void SetUnitId(System.UInt64); // RVA: 0x6C51AD0 Offset: 0x6C51AD0 VA: 0x7FF97F4F1AD0 Token: 0x6001A32
+    public System.Boolean ShouldSerializeUnitId(); // RVA: 0x6C51D20 Offset: 0x6C51D20 VA: 0x7FF97F4F1D20 Token: 0x6001A33
+    public System.Void ResetUnitId(); // RVA: 0x6C514D0 Offset: 0x6C514D0 VA: 0x7FF97F4F14D0 Token: 0x6001A34
+    public System.String get_effectKey(); // RVA: 0x6C51E90 Offset: 0x6C51E90 VA: 0x7FF97F4F1E90 Token: 0x6001A35
+    public System.Void set_effectKey(System.String); // RVA: 0x6C52140 Offset: 0x6C52140 VA: 0x7FF97F4F2140 Token: 0x6001A36
+    public System.Void SetEffectKey(System.String); // RVA: 0x6C519E0 Offset: 0x6C519E0 VA: 0x7FF97F4F19E0 Token: 0x6001A37
+    public System.Boolean ShouldSerializeEffectKey(); // RVA: 0x6C51CD0 Offset: 0x6C51CD0 VA: 0x7FF97F4F1CD0 Token: 0x6001A38
+    public System.Void ResetEffectKey(); // RVA: 0x6C51470 Offset: 0x6C51470 VA: 0x7FF97F4F1470 Token: 0x6001A39
+    public System.Int32 get_duration(); // RVA: 0x6C51E30 Offset: 0x6C51E30 VA: 0x7FF97F4F1E30 Token: 0x6001A3A
+    public System.Void set_duration(System.Int32); // RVA: 0x6C520B0 Offset: 0x6C520B0 VA: 0x7FF97F4F20B0 Token: 0x6001A3B
+    public System.Void SetDuration(System.Int32); // RVA: 0x6C518B0 Offset: 0x6C518B0 VA: 0x7FF97F4F18B0 Token: 0x6001A3C
+    public System.Boolean ShouldSerializeDuration(); // RVA: 0x6C51C70 Offset: 0x6C51C70 VA: 0x7FF97F4F1C70 Token: 0x6001A3D
+    public System.Void ResetDuration(); // RVA: 0x6C51420 Offset: 0x6C51420 VA: 0x7FF97F4F1420 Token: 0x6001A3E
+    public System.UInt32 get_bindType(); // RVA: 0x6C51DD0 Offset: 0x6C51DD0 VA: 0x7FF97F4F1DD0 Token: 0x6001A3F
+    public System.Void set_bindType(System.UInt32); // RVA: 0x6C52020 Offset: 0x6C52020 VA: 0x7FF97F4F2020 Token: 0x6001A40
+    public System.Void SetBindType(System.UInt32); // RVA: 0x6C51780 Offset: 0x6C51780 VA: 0x7FF97F4F1780 Token: 0x6001A41
+    public System.Boolean ShouldSerializeBindType(); // RVA: 0x6C51C10 Offset: 0x6C51C10 VA: 0x7FF97F4F1C10 Token: 0x6001A42
+    public System.Void ResetBindType(); // RVA: 0x6C513D0 Offset: 0x6C513D0 VA: 0x7FF97F4F13D0 Token: 0x6001A43
+    public Protocal.Cs.Position get_offset(); // RVA: 0x6C51F00 Offset: 0x6C51F00 VA: 0x7FF97F4F1F00 Token: 0x6001A44
+    public System.Void set_offset(Protocal.Cs.Position); // RVA: 0x6C521B0 Offset: 0x6C521B0 VA: 0x7FF97F4F21B0 Token: 0x6001A45
+    public virtual System.Void Reset(); // RVA: 0x6C51520 Offset: 0x6C51520 VA: 0x7FF97F4F1520 Token: 0x6001A46
+    public System.Void .ctor(); // RVA: 0x6C51D80 Offset: 0x6C51D80 VA: 0x7FF97F4F1D80 Token: 0x6001A47
+}
+
+public class Protocal.Cs.CustomMediaPackPlayMsg : ProtoPoolBase
+{
+    private ProtoBuf.IExtension __pbn__extensionData; // 0x18
+    private System.Nullable<System.UInt64> __pbn__unitId; // 0x20
+    private System.Nullable<System.UInt32> __pbn__battleEvent; // 0x30
+    private virtual ProtoBuf.IExtension global::ProtoBuf.IExtensible.GetExtensionObject(System.Boolean); // RVA: 0x6C49FB0 Offset: 0x6C49FB0 VA: 0x7FF97F4E9FB0 Token: 0x6001A48
+    public System.UInt64 get_unitId(); // RVA: 0x6C49F50 Offset: 0x6C49F50 VA: 0x7FF97F4E9F50 Token: 0x6001A49
+    public System.Void set_unitId(System.UInt64); // RVA: 0x6C4A0B0 Offset: 0x6C4A0B0 VA: 0x7FF97F4EA0B0 Token: 0x6001A4A
+    public System.Void SetUnitId(System.UInt64); // RVA: 0x6C49CA0 Offset: 0x6C49CA0 VA: 0x7FF97F4E9CA0 Token: 0x6001A4B
+    public System.Boolean ShouldSerializeUnitId(); // RVA: 0x6C49E40 Offset: 0x6C49E40 VA: 0x7FF97F4E9E40 Token: 0x6001A4C
+    public System.Void ResetUnitId(); // RVA: 0x6C49A50 Offset: 0x6C49A50 VA: 0x7FF97F4E9A50 Token: 0x6001A4D
+    public System.UInt32 get_battleEvent(); // RVA: 0x6C49EF0 Offset: 0x6C49EF0 VA: 0x7FF97F4E9EF0 Token: 0x6001A4E
+    public System.Void set_battleEvent(System.UInt32); // RVA: 0x6C4A020 Offset: 0x6C4A020 VA: 0x7FF97F4EA020 Token: 0x6001A4F
+    public System.Void SetBattleEvent(System.UInt32); // RVA: 0x6C49B70 Offset: 0x6C49B70 VA: 0x7FF97F4E9B70 Token: 0x6001A50
+    public System.Boolean ShouldSerializeBattleEvent(); // RVA: 0x6C49DE0 Offset: 0x6C49DE0 VA: 0x7FF97F4E9DE0 Token: 0x6001A51
+    public System.Void ResetBattleEvent(); // RVA: 0x6C49A00 Offset: 0x6C49A00 VA: 0x7FF97F4E9A00 Token: 0x6001A52
+    public virtual System.Void Reset(); // RVA: 0x6C49AA0 Offset: 0x6C49AA0 VA: 0x7FF97F4E9AA0 Token: 0x6001A53
+    public System.Void .ctor(); // RVA: 0x6C49EA0 Offset: 0x6C49EA0 VA: 0x7FF97F4E9EA0 Token: 0x6001A54
+}
+
+
+// ===== image: AzurFramework.dll (146 classes)
+
+
+// ===== image: Assembly-CSharp.dll (27793 classes)
+
+public struct Lens.Gameplay.Modules.BigWorld.EEffectMediaPackParameterType : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Lens.Gameplay.Modules.BigWorld.EEffectMediaPackParameterType Volume; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EEffectMediaPackParameterType Loop; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EEffectMediaPackParameterType AutoRelease; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EEffectMediaPackParameterType Delay; // 0x0 (no instance offset)
+}
+
+public struct Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent Invalid; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent Maximum30Combo; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent Maximum100Combo; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent UltraSkillCv; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent SwitchHero; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent PetSubSkill; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent BossBreak; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent EliteMonsterBreak; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent AddBossShield; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent HitBossShield; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent BreakBossShield; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent EnterBattle; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent FinalKill; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent CounterAttack; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent ElementOverMaximum; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent ElementBomb; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent PerfectEvade; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent PetBreakReady; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent PetBreakRelease; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent PetSwitchExit; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent PetSwitchEnter; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent KiboDuelSummonKibo; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent KiboDuelAreaOccupy; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent KiboDuelAreaLose; // 0x0 (no instance offset)
+    public const Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent Play_SFX_System_FB_Battle_Combo_100; // 0x0 (no instance offset)
+}
+
+public class Lens.Gameplay.Modules.BigWorld.MediaPackUtility : System.Object
+{
+    public static System.Collections.Generic.Dictionary<System.Int32,System.Double> s_AudioPack2CDMap; // 0x0 (no instance offset)
+    public const System.String pre_world_effect_fire; // 0x0 (no instance offset)
+    public const System.String pre_player_swimming_walk_01; // 0x0 (no instance offset)
+    public const System.String pre_player_swiming_run; // 0x0 (no instance offset)
+    public const System.String pre_player_swiming_run_shuihua; // 0x0 (no instance offset)
+    public const System.String pre_common_monster_birth; // 0x0 (no instance offset)
+    public const System.String pre_rideoff_g_diss; // 0x0 (no instance offset)
+    public const System.String pre_kibo_dead; // 0x0 (no instance offset)
+    public const System.String pre_kibo_dead2; // 0x0 (no instance offset)
+    public const System.String pre_world_active_chest_wood; // 0x0 (no instance offset)
+    public const System.String pre_home_build_upgrade; // 0x0 (no instance offset)
+    public const System.String pre_forward_f_ride_jll_water; // 0x0 (no instance offset)
+    public const System.String pre_camera_water; // 0x0 (no instance offset)
+    public const System.String pre_world_active_chest_silver; // 0x0 (no instance offset)
+    public const System.String pre_world_active_break_guanmu; // 0x0 (no instance offset)
+    public const System.String pre_world_effect_common_arrive; // 0x0 (no instance offset)
+    public const System.String pre_popperparty_bomb_start_01; // 0x0 (no instance offset)
+    public const System.String pre_popperparty_bomb_loop_01; // 0x0 (no instance offset)
+    public const System.String pre_popperparty_bomb_loop_02; // 0x0 (no instance offset)
+    public const System.String pre_popperparty_bomb_loop_03; // 0x0 (no instance offset)
+    public const System.String pre_popperparty_bomb_end_01; // 0x0 (no instance offset)
+    public const System.String pre_popperparty_ball; // 0x0 (no instance offset)
+    public const System.String pre_popperparty_ribbon_loop_01; // 0x0 (no instance offset)
+    public const System.String pre_popperparty_char_dead_01; // 0x0 (no instance offset)
+    public const System.String pre_popperparty_paopao; // 0x0 (no instance offset)
+    public const System.String pre_popperparty_paopao_end; // 0x0 (no instance offset)
+    public const System.String pre_popperparty_lavaarmadillo_fire_spine; // 0x0 (no instance offset)
+    public const System.String pre_popperparty_lavaarmadillo_fire_ground; // 0x0 (no instance offset)
+    public const System.String pre_popperparty_wild_boar_boss; // 0x0 (no instance offset)
+    public const System.String pre_RippleRing_01; // 0x0 (no instance offset)
+    public static AK.Wwise.AudioSourceWrap MediaPackPlayAudioByMediaPack(UnityEngine.GameObject, System.String, UnityEngine.Transform, System.Boolean); // RVA: 0x2067610 Offset: 0x2067610 VA: 0x7FF97A907610 Token: 0x600FB1D
+    public static AK.Wwise.AudioSourceWrap MediaPackPlayAudioByMediaPack(UnityEngine.GameObject, System.String, UnityEngine.Transform, System.Boolean, Lens.Gameplay.Modules.BigWorld.EntityHandle, System.Int32); // RVA: 0x2067710 Offset: 0x2067710 VA: 0x7FF97A907710 Token: 0x600FB1E
+    public static AK.Wwise.AudioSourceWrap MediaPackPlayAudioByMediaPack(UnityEngine.GameObject, Azur.Gameplay.Table.TDMediaPack, UnityEngine.Transform, System.Boolean); // RVA: 0x2067530 Offset: 0x2067530 VA: 0x7FF97A907530 Token: 0x600FB1F
+    public static AK.Wwise.AudioSourceWrap MediaPackPlayAudioByMediaPack(UnityEngine.GameObject, Azur.Gameplay.Table.TDMediaPack, UnityEngine.Transform, System.Boolean, Lens.Gameplay.Modules.BigWorld.EntityHandle, System.Int32); // RVA: 0x20672E0 Offset: 0x20672E0 VA: 0x7FF97A9072E0 Token: 0x600FB20
+    public static AK.Wwise.AudioSourceWrap MediaPackPlayAudioByAudioPack(UnityEngine.GameObject, System.String, UnityEngine.Transform, System.Boolean); // RVA: 0x2066BB0 Offset: 0x2066BB0 VA: 0x7FF97A906BB0 Token: 0x600FB21
+    public static AK.Wwise.AudioSourceWrap MediaPackPlayAudioByAudioPack(UnityEngine.GameObject, System.String, UnityEngine.Transform, System.Boolean, Lens.Gameplay.Modules.BigWorld.EntityHandle, System.Int32); // RVA: 0x2066D30 Offset: 0x2066D30 VA: 0x7FF97A906D30 Token: 0x600FB22
+    public static AK.Wwise.AudioSourceWrap MediaPackPlayAudioByAudioPack(UnityEngine.GameObject, Azur.Gameplay.Table.TDAudioPack, UnityEngine.Transform, System.Boolean); // RVA: 0x2066E60 Offset: 0x2066E60 VA: 0x7FF97A906E60 Token: 0x600FB23
+    public static AK.Wwise.AudioSourceWrap MediaPackPlayAudioByAudioPack(UnityEngine.GameObject, Azur.Gameplay.Table.TDAudioPack, UnityEngine.Transform, System.Boolean, Lens.Gameplay.Modules.BigWorld.EntityHandle, System.Int32); // RVA: 0x2066F40 Offset: 0x2066F40 VA: 0x7FF97A906F40 Token: 0x600FB24
+    public static AK.Wwise.AudioSourceWrap CreateSourceWrapBySFXName(UnityEngine.GameObject, System.String, UnityEngine.Transform, UnityEngine.Vector3, System.Boolean); // RVA: 0x20664B0 Offset: 0x20664B0 VA: 0x7FF97A9064B0 Token: 0x600FB25
+    public static System.Int32 MediaPackPlay(System.String, Lens.Gameplay.Modules.BigWorld.EntityHandle, System.Single, Lens.Gameplay.Modules.BigWorld.EEffectBindType, System.String, UnityEngine.Vector3, Lens.Gameplay.Modules.BigWorld.EEffectBindTarget, System.Boolean, UnityEngine.Vector3, System.Nullable<UnityEngine.Vector3>, System.Action<Lens.Gameplay.Modules.BigWorld.IEffect>, System.Boolean, Lens.Gameplay.Modules.BigWorld.EEffectRotateType, System.Boolean, Lens.Gameplay.Modules.BigWorld.EffectTag); // RVA: 0x2068440 Offset: 0x2068440 VA: 0x7FF97A908440 Token: 0x600FB26
+    public static System.Int32 MediaPackPlay(System.String, Lens.Gameplay.Modules.BigWorld.EntityHandle, System.Int32, Lens.Gameplay.Modules.BigWorld.EEffectBindType, System.String, Lens.Gameplay.Modules.BigWorld.EEffectRotateType, UnityEngine.Vector3, UnityEngine.Vector3, UnityEngine.Vector3, Lens.Gameplay.Modules.BigWorld.EffectTag); // RVA: 0x2068F60 Offset: 0x2068F60 VA: 0x7FF97A908F60 Token: 0x600FB27
+    public static System.Int32 CustomMediaPackPlay(Lens.Gameplay.Modules.BigWorld.EntityHandle, Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent, UnityEngine.Vector3); // RVA: 0x20667B0 Offset: 0x20667B0 VA: 0x7FF97A9067B0 Token: 0x600FB28
+    public static System.Void AnimatorTimelineEvaluate(Lens.Gameplay.Modules.BigWorld.EntityHandle, System.Single); // RVA: 0x2066200 Offset: 0x2066200 VA: 0x7FF97A906200 Token: 0x600FB29
+    public static System.Void PlayEffectEnterWater(Lens.Gameplay.Modules.BigWorld.EntityHandle); // RVA: 0x206A950 Offset: 0x206A950 VA: 0x7FF97A90A950 Token: 0x600FB2A
+    public static System.Void MediaPackPlayOnPosition(System.String, System.Single, UnityEngine.Vector3, UnityEngine.Quaternion); // RVA: 0x2067840 Offset: 0x2067840 VA: 0x7FF97A907840 Token: 0x600FB2B
+    public static System.Void MediaPackPlayWithCustomParam(System.String, System.Single, UnityEngine.Vector3, UnityEngine.Vector3, UnityEngine.Vector3); // RVA: 0x2067AA0 Offset: 0x2067AA0 VA: 0x7FF97A907AA0 Token: 0x600FB2C
+    public static System.Int32 MediaPackPlay(Lens.Gameplay.Modules.BigWorld.MediaPackOption); // RVA: 0x206A2E0 Offset: 0x206A2E0 VA: 0x7FF97A90A2E0 Token: 0x600FB2D
+    public static System.Int32 MediaPackPlay(System.String, Lens.Gameplay.Modules.BigWorld.EntityHandle, System.Single, UnityEngine.Vector3, Lens.Gameplay.Modules.BigWorld.EEffectBindType, System.String, UnityEngine.Vector3, Lens.Gameplay.Modules.BigWorld.EEffectBindTarget, System.Boolean, Lens.Gameplay.Modules.BigWorld.EffectSourceInfo, System.Single, System.Boolean, Lens.Gameplay.Modules.BigWorld.EffectTag); // RVA: 0x2069750 Offset: 0x2069750 VA: 0x7FF97A909750 Token: 0x600FB2E
+    public static System.Int32 MediaPackPlay(Azur.Gameplay.Table.TDMediaPack, Lens.Gameplay.Modules.BigWorld.EntityHandle, System.Single, UnityEngine.Vector3, UnityEngine.Vector3, Lens.Gameplay.Modules.BigWorld.EEffectBindType, System.String, UnityEngine.Vector3, Lens.Gameplay.Modules.BigWorld.EEffectBindTarget, System.Action<Lens.Gameplay.Modules.BigWorld.IEffect>, Lens.Gameplay.Modules.BigWorld.EffectSourceInfo, System.Single, System.Boolean, Lens.Gameplay.Modules.BigWorld.EffectTag); // RVA: 0x2067D50 Offset: 0x2067D50 VA: 0x7FF97A907D50 Token: 0x600FB2F
+    public static System.Int32 MediaPackPlay(Azur.Gameplay.Table.TDMediaPack, Lens.Gameplay.Modules.BigWorld.EntityHandle, System.Single, UnityEngine.Vector3, Lens.Gameplay.Modules.BigWorld.EEffectBindType, System.String, UnityEngine.Vector3, Lens.Gameplay.Modules.BigWorld.EEffectBindTarget, System.Boolean, System.Action<Lens.Gameplay.Modules.BigWorld.IEffect>, Lens.Gameplay.Modules.BigWorld.EffectSourceInfo, System.Single, System.Boolean, Lens.Gameplay.Modules.BigWorld.EffectTag); // RVA: 0x2069990 Offset: 0x2069990 VA: 0x7FF97A909990 Token: 0x600FB30
+    public static System.Void MediaPackRemove(Lens.Gameplay.Modules.BigWorld.EntityHandle, System.Int32); // RVA: 0x206A850 Offset: 0x206A850 VA: 0x7FF97A90A850 Token: 0x600FB31
+    public static System.Void MediaPackExit(Lens.Gameplay.Modules.BigWorld.EntityHandle, System.Int32); // RVA: 0x2066A90 Offset: 0x2066A90 VA: 0x7FF97A906A90 Token: 0x600FB32
+    public static System.Void MediaPackRebind(Lens.Gameplay.Modules.BigWorld.EntityHandle, System.Int32, UnityEngine.Vector3, Lens.Gameplay.Modules.BigWorld.EEffectBindType, System.String); // RVA: 0x206A5E0 Offset: 0x206A5E0 VA: 0x7FF97A90A5E0 Token: 0x600FB33
+    public static System.Void ChangeEffectSpeed(Lens.Gameplay.Modules.BigWorld.EntityHandle, System.Single, System.Boolean); // RVA: 0x2066380 Offset: 0x2066380 VA: 0x7FF97A906380 Token: 0x600FB34
+    public static System.Void MediaPackRemoveImmediately(Lens.Gameplay.Modules.BigWorld.EntityHandle, System.Int32); // RVA: 0x206A750 Offset: 0x206A750 VA: 0x7FF97A90A750 Token: 0x600FB35
+    private static System.Boolean IsMediaPackEffectNoCulling(System.String); // RVA: 0x2066A40 Offset: 0x2066A40 VA: 0x7FF97A906A40 Token: 0x600FB36
+    private static System.Void .cctor(); // RVA: 0x206AFD0 Offset: 0x206AFD0 VA: 0x7FF97A90AFD0 Token: 0x600FB37
+}
+
+public struct Lens.Gameplay.Modules.BigWorld.MediaPackOption : System.ValueType
+{
+    public System.String packName; // 0x10
+    public Lens.Gameplay.Modules.BigWorld.EntityHandle entity; // 0x18
+    public System.Single duration; // 0x20
+    public Lens.Gameplay.Modules.BigWorld.EEffectBindType bindType; // 0x24
+    public Lens.Gameplay.Modules.BigWorld.EEffectBindTarget bindTarget; // 0x28
+    public System.String bindPoint; // 0x30
+    public UnityEngine.Vector3 posOffset; // 0x38
+    public UnityEngine.Vector3 rotEuler; // 0x44
+    public System.Action<Lens.Gameplay.Modules.BigWorld.IEffect> createCallback; // 0x50
+    public System.Boolean isUseWorldEffectScale; // 0x58
+    public Lens.Gameplay.Modules.BigWorld.EffectTag effectTag; // 0x5C
+    public System.Void Reset(); // RVA: 0x20660C0 Offset: 0x20660C0 VA: 0x7FF97A9060C0 Token: 0x600FB3C
+}
+
+public class Lens.Gameplay.Modules.BigWorld.DebugActions.DisplayMediaPackRecordAction : Lens.Gameplay.Modules.BigWorld.BattleDebugAction
+{
+    public System.Void .ctor(); // RVA: 0x20DCE40 Offset: 0x20DCE40 VA: 0x7FF97A97CE40 Token: 0x6010433
+    private System.Void SetActive(System.Boolean); // RVA: 0x20DCD70 Offset: 0x20DCD70 VA: 0x7FF97A97CD70 Token: 0x6010434
+    private System.Void Update(System.Single); // RVA: 0x20DCDD0 Offset: 0x20DCDD0 VA: 0x7FF97A97CDD0 Token: 0x6010435
+    private System.Void BuildText(); // RVA: 0x20DC8E0 Offset: 0x20DC8E0 VA: 0x7FF97A97C8E0 Token: 0x6010436
+    private System.String BeautifyText(UnityEngine.Color, System.String); // RVA: 0x20DC770 Offset: 0x20DC770 VA: 0x7FF97A97C770 Token: 0x6010437
+}
+
+public class Lens.Gameplay.Modules.BigWorld.PetBreak.CustomMediaPackPlayAction : Lens.Gameplay.Modules.BigWorld.EntityAction
+{
+    public Lens.Gameplay.Modules.BigWorld.EntityHandle petEntity; // 0x40
+    public Lens.Gameplay.Modules.BigWorld.EMediaPackBattleEvent mediaPackEventType; // 0x48
+    public virtual System.Void OnEnter(); // RVA: 0x21C7A80 Offset: 0x21C7A80 VA: 0x7FF97AA67A80 Token: 0x6010A1E
+    public virtual System.Boolean IsFinished(); // RVA: 0x21C7A30 Offset: 0x21C7A30 VA: 0x7FF97AA67A30 Token: 0x6010A1F
+    public System.Void .ctor(); // RVA: 0x21C7B40 Offset: 0x21C7B40 VA: 0x7FF97AA67B40 Token: 0x6010A20
+}
+
+public class Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.MediaPackSelectGUI : System.Object
+{
+    public System.Void .ctor(); // RVA: 0x24F53D0 Offset: 0x24F53D0 VA: 0x7FF97AD953D0 Token: 0x60131B7
+}
+
+public class Azur.Gameplay.Table.TDMediaPackExtend : System.Object
+{
+    public static System.Collections.Generic.Dictionary<System.Int32,System.Int32> GetSfxConfig(Azur.Gameplay.Table.TDMediaPack); // RVA: 0x3EE0AD0 Offset: 0x3EE0AD0 VA: 0x7FF97C780AD0 Token: 0x6023FCB
+    public static System.String GetVfxPrefab(Azur.Gameplay.Table.TDMediaPack, System.Int32); // RVA: 0x3EE0BE0 Offset: 0x3EE0BE0 VA: 0x7FF97C780BE0 Token: 0x6023FCC
+    public static System.String GetSfxName(Azur.Gameplay.Table.TDMediaPack, System.Boolean); // RVA: 0x3EE0B30 Offset: 0x3EE0B30 VA: 0x7FF97C780B30 Token: 0x6023FCD
+}
+
+public class Azur.Gameplay.Table.TDMediaPackTable : Azur.Gameplay.Table.TDBaseTable`3
+{
+    private readonly System.Collections.Generic.Dictionary<Azur.Core.MMap.VString,System.Int32> m_MediaPackKeys; // 0xA8
+    public static Azur.Gameplay.Table.TDMediaPack GetMediaPack(System.String); // RVA: 0x3EE10B0 Offset: 0x3EE10B0 VA: 0x7FF97C7810B0 Token: 0x6023FCE
+    public static System.Boolean TryGetVfxPrefab(System.String, System.String&); // RVA: 0x3EE13A0 Offset: 0x3EE13A0 VA: 0x7FF97C7813A0 Token: 0x6023FCF
+    protected virtual System.Void ClearExtend(); // RVA: 0x3EE0C80 Offset: 0x3EE0C80 VA: 0x7FF97C780C80 Token: 0x6023FD0
+    protected virtual System.Void CompleteRowAdd(Azur.Gameplay.Table.TDMediaPack); // RVA: 0x3EE0CF0 Offset: 0x3EE0CF0 VA: 0x7FF97C780CF0 Token: 0x6023FD1
+    protected virtual System.String get_tableName(); // RVA: 0x3EE1670 Offset: 0x3EE1670 VA: 0x7FF97C781670 Token: 0x6023FD2
+    protected virtual System.String get_fingerprint(); // RVA: 0x3EE1610 Offset: 0x3EE1610 VA: 0x7FF97C781610 Token: 0x6023FD3
+    protected virtual Azur.Gameplay.Table.TDMediaPack OnGenData(Azur.Gameplay.Table.TDMediaPack, System.Int32); // RVA: 0x3EE1320 Offset: 0x3EE1320 VA: 0x7FF97C781320 Token: 0x6023FD4
+    protected virtual System.Collections.Generic.Dictionary<System.String,System.Int32> GetFieldHeadIndex(); // RVA: 0x3EE0EA0 Offset: 0x3EE0EA0 VA: 0x7FF97C780EA0 Token: 0x6023FD5
+    public System.Void .ctor(); // RVA: 0x3EE1530 Offset: 0x3EE1530 VA: 0x7FF97C781530 Token: 0x6023FD6
+}
+
+public struct Azur.Gameplay.Table.TDMediaPack : System.ValueType
+{
+    public System.Int32 rowOffset; // 0x10
+    public System.Int32 get_id(); // RVA: 0x40F39E0 Offset: 0x40F39E0 VA: 0x7FF97C9939E0 Token: 0x602649C
+    public System.String get_mediaPackName(); // RVA: 0x40F3B40 Offset: 0x40F3B40 VA: 0x7FF97C993B40 Token: 0x602649D
+    public Azur.Core.MMap.VString get_mediaPackNameVStr(); // RVA: 0x40F3A90 Offset: 0x40F3A90 VA: 0x7FF97C993A90 Token: 0x602649E
+    public System.String[] get_vfxPrefab(); // RVA: 0x40F4160 Offset: 0x40F4160 VA: 0x7FF97C994160 Token: 0x602649F
+    public System.Boolean get_vfxHide(); // RVA: 0x40F4000 Offset: 0x40F4000 VA: 0x7FF97C994000 Token: 0x60264A0
+    public System.Int32 get_vfxTime(); // RVA: 0x40F4250 Offset: 0x40F4250 VA: 0x7FF97C994250 Token: 0x60264A1
+    public System.Boolean get_vfxMissle(); // RVA: 0x40F40B0 Offset: 0x40F40B0 VA: 0x7FF97C9940B0 Token: 0x60264A2
+    public System.String get_sfxName(); // RVA: 0x40F3F30 Offset: 0x40F3F30 VA: 0x7FF97C993F30 Token: 0x60264A3
+    public Azur.Core.MMap.VString get_sfxNameVStr(); // RVA: 0x40F3E80 Offset: 0x40F3E80 VA: 0x7FF97C993E80 Token: 0x60264A4
+    public System.String get_sfxName3P(); // RVA: 0x40F3DB0 Offset: 0x40F3DB0 VA: 0x7FF97C993DB0 Token: 0x60264A5
+    public Azur.Core.MMap.VString get_sfxName3PVStr(); // RVA: 0x40F3D00 Offset: 0x40F3D00 VA: 0x7FF97C993D00 Token: 0x60264A6
+    public System.Collections.Generic.Dictionary<System.Int32,System.Int32> get_sfxConfig(); // RVA: 0x40F3C10 Offset: 0x40F3C10 VA: 0x7FF97C993C10 Token: 0x60264A7
+    public static System.Boolean op_Equality(Azur.Gameplay.Table.TDMediaPack, Azur.Gameplay.Table.TDMediaPack); // RVA: 0x40F4300 Offset: 0x40F4300 VA: 0x7FF97C994300 Token: 0x60264A8
+    public static System.Boolean op_Inequality(Azur.Gameplay.Table.TDMediaPack, Azur.Gameplay.Table.TDMediaPack); // RVA: 0x40F4410 Offset: 0x40F4410 VA: 0x7FF97C994410 Token: 0x60264A9
+    public static System.Boolean op_Equality(System.Nullable<Azur.Gameplay.Table.TDMediaPack>, System.Nullable<Azur.Gameplay.Table.TDMediaPack>); // RVA: 0x40F4360 Offset: 0x40F4360 VA: 0x7FF97C994360 Token: 0x60264AA
+    public static System.Boolean op_Inequality(System.Nullable<Azur.Gameplay.Table.TDMediaPack>, System.Nullable<Azur.Gameplay.Table.TDMediaPack>); // RVA: 0x40F44C0 Offset: 0x40F44C0 VA: 0x7FF97C9944C0 Token: 0x60264AB
+}
+
+public class Azur.Gameplay.World.Proxy.MediaPackSPC : Azur.Gameplay.World.Proxy.SProxyComponent
+{
+    private System.Collections.Generic.HashSet<Lens.Gameplay.Modules.BigWorld.EffectPool.EffectHandleRef> m_EffectSet; // 0x18
+    private System.Boolean m_IsDisposed; // 0x20
+    protected virtual System.Void OnCreate(); // RVA: 0x42F31C0 Offset: 0x42F31C0 VA: 0x7FF97CB931C0 Token: 0x6028501
+    protected virtual System.Void OnDispose(); // RVA: 0x42F32E0 Offset: 0x42F32E0 VA: 0x7FF97CB932E0 Token: 0x6028502
+    private System.Void OnTaskPlayMediaPack(Azur.Gameplay.GameEvent.ETaskEvent, Azur.Gameplay.Core.VarList); // RVA: 0x42F3550 Offset: 0x42F3550 VA: 0x7FF97CB93550 Token: 0x6028503
+    public System.Void .ctor(); // RVA: 0x42F37F0 Offset: 0x42F37F0 VA: 0x7FF97CB937F0 Token: 0x6028504
+}
+
+public class Azur.Gameplay.WorldPlayable.FarmOneStroke.FarmOneStrokeMediaPackUtil : System.Object
+{
+    public static System.Boolean TryResolvePlayName(System.String, System.String&); // RVA: 0x479EF00 Offset: 0x479EF00 VA: 0x7FF97D03EF00 Token: 0x602B6CE
+    private static System.Boolean IsRegistered(System.String); // RVA: 0x479EE90 Offset: 0x479EE90 VA: 0x7FF97D03EE90 Token: 0x602B6CF
+    private static System.String GetAlias(System.String); // RVA: 0x479EDD0 Offset: 0x479EDD0 VA: 0x7FF97D03EDD0 Token: 0x602B6D0
+}
+
+public class Azur.Gameplay.CommonAction.EEPEntityPlayMediaPackActionData : Azur.Gameplay.CommonAction.EEPEntityGroupActionData
+{
+    public System.String mediaPackageName; // 0x30
+    public Azur.Gameplay.CommonAction.EEPBindBodyType bindBodyType; // 0x38
+    public UnityEngine.Vector3 bindOffset; // 0x3C
+    public UnityEngine.Vector3 bindRotate; // 0x48
+    public UnityEngine.Vector3 bindScale; // 0x54
+    public System.Boolean isFixedDuration; // 0x60
+    public System.Single duration; // 0x64
+    public System.Void .ctor(); // RVA: 0x47D2F90 Offset: 0x47D2F90 VA: 0x7FF97D072F90 Token: 0x602BA5C
+}
+
+public class Azur.Gameplay.CommonAction.EEPEntityPlayMediaPackAction : Azur.Gameplay.CommonAction.EEPEntityGroupAction
+{
+    private System.String m_MediaPackageName; // 0x60
+    private Azur.Gameplay.CommonAction.EEPBindBodyType m_BindBodyType; // 0x68
+    private UnityEngine.Vector3 m_BindOffset; // 0x6C
+    private UnityEngine.Vector3 m_BindRotate; // 0x78
+    private UnityEngine.Vector3 m_BindScale; // 0x84
+    private System.Boolean m_IsFixedDuration; // 0x90
+    private System.Single m_Duration; // 0x94
+    private System.Collections.Generic.Dictionary<System.Int32,System.Int32> m_MediaPackHandlerIds; // 0x98
+    private System.Single m_PassTime; // 0xA0
+    protected virtual System.Void OnExecute(); // RVA: 0x47D3060 Offset: 0x47D3060 VA: 0x7FF97D073060 Token: 0x602BA5D
+    protected virtual System.Void OnUpdate(System.Single); // RVA: 0x47D38B0 Offset: 0x47D38B0 VA: 0x7FF97D0738B0 Token: 0x602BA5E
+    protected virtual System.Void OnStop(); // RVA: 0x47D3690 Offset: 0x47D3690 VA: 0x7FF97D073690 Token: 0x602BA5F
+    public System.Void .ctor(); // RVA: 0x47D3940 Offset: 0x47D3940 VA: 0x7FF97D073940 Token: 0x602BA60
+}
+
+public class Azur.Gameplay.Task.MediaPackPosProto : System.Object
+{
+    private System.String <mediaPackName>k__BackingField; // 0x10
+    private Azur.Gameplay.Task.Vector3Data <pos>k__BackingField; // 0x18
+    private System.Single <playDuration>k__BackingField; // 0x20
+    private System.Boolean <loopPlay>k__BackingField; // 0x24
+    public System.String get_mediaPackName(); // RVA: 0x4BF8460 Offset: 0x4BF8460 VA: 0x7FF97D498460 Token: 0x602EB45
+    public System.Void set_mediaPackName(System.String); // RVA: 0x4BF85B0 Offset: 0x4BF85B0 VA: 0x7FF97D4985B0 Token: 0x602EB46
+    public Azur.Gameplay.Task.Vector3Data get_pos(); // RVA: 0x4BF8500 Offset: 0x4BF8500 VA: 0x7FF97D498500 Token: 0x602EB47
+    public System.Void set_pos(Azur.Gameplay.Task.Vector3Data); // RVA: 0x4BF8690 Offset: 0x4BF8690 VA: 0x7FF97D498690 Token: 0x602EB48
+    public System.Single get_playDuration(); // RVA: 0x4BF84B0 Offset: 0x4BF84B0 VA: 0x7FF97D4984B0 Token: 0x602EB49
+    public System.Void set_playDuration(System.Single); // RVA: 0x4BF8620 Offset: 0x4BF8620 VA: 0x7FF97D498620 Token: 0x602EB4A
+    public System.Boolean get_loopPlay(); // RVA: 0x4BF8410 Offset: 0x4BF8410 VA: 0x7FF97D498410 Token: 0x602EB4B
+    public System.Void set_loopPlay(System.Boolean); // RVA: 0x4BF8550 Offset: 0x4BF8550 VA: 0x7FF97D498550 Token: 0x602EB4C
+    public System.Void .ctor(); // RVA: 0x4BF83C0 Offset: 0x4BF83C0 VA: 0x7FF97D4983C0 Token: 0x602EB4D
+}
+
+public class Azur.Gameplay.Graph.BevTree.PlayMediaPackAction : Azur.Gameplay.Graph.BevTree.CommonOneBaseAction
+{
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<System.String> m_MediaPackageName; // 0x70
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<UnityEngine.Vector3> m_MediaPackagePos; // 0x78
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<System.Single> m_Duration; // 0x80
+    protected virtual System.Boolean OnPlay(); // RVA: 0x4D0E590 Offset: 0x4D0E590 VA: 0x7FF97D5AE590 Token: 0x602F903
+    public System.Void .ctor(); // RVA: 0x4D0EA10 Offset: 0x4D0EA10 VA: 0x7FF97D5AEA10 Token: 0x602F904
+}
+
+public class Azur.Gameplay.Graph.BevTree.EntityPlayMediaPack : Azur.Gameplay.Graph.BevTree.EntityOneBaseAction
+{
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<Lens.Gameplay.Modules.BigWorld.EntityWrap> playEntity; // 0x70
+    public Azur.Gameplay.Graph.BevTree.EntityPlayMediaPack.EBindBodyType bindBodyType; // 0x78
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<UnityEngine.Vector3> bindOffset; // 0x80
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<UnityEngine.Vector3> bindRotate; // 0x88
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<UnityEngine.Vector3> bindScale; // 0x90
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<System.String> mediaPackageName; // 0x98
+    public System.Boolean isFixedDuration; // 0xA0
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<System.Single> duration; // 0xA8
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<System.Int32> mediaPackHandlerId; // 0xB0
+    private System.Int32 get_m_IsFixedDurationInt(); // RVA: 0x4D17780 Offset: 0x4D17780 VA: 0x7FF97D5B7780 Token: 0x602FA4A
+    public virtual System.Void OnGraphStoped(); // RVA: 0x4D16E80 Offset: 0x4D16E80 VA: 0x7FF97D5B6E80 Token: 0x602FA4B
+    protected virtual System.Boolean OnPlay(); // RVA: 0x4D170A0 Offset: 0x4D170A0 VA: 0x7FF97D5B70A0 Token: 0x602FA4C
+    public System.Void .ctor(); // RVA: 0x4D17670 Offset: 0x4D17670 VA: 0x7FF97D5B7670 Token: 0x602FA4D
+}
+
+public class Azur.Gameplay.Graph.BevTree.EntityStopMediaPack : Azur.Gameplay.Graph.BevTree.EntityOneBaseAction
+{
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<Lens.Gameplay.Modules.BigWorld.EntityWrap> playEntity; // 0x70
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<System.Int32> mediaPackHandlerId; // 0x78
+    protected virtual System.Boolean OnPlay(); // RVA: 0x4D18B60 Offset: 0x4D18B60 VA: 0x7FF97D5B8B60 Token: 0x602FA4E
+    public System.Void .ctor(); // RVA: 0x4D18D90 Offset: 0x4D18D90 VA: 0x7FF97D5B8D90 Token: 0x602FA4F
+}
+
+public class Azur.Gameplay.Graph.Blueprint.PlayMediaPackage : Azur.Gameplay.Graph.Blueprint.WorldUpdatableFlowNode
+{
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowInput _in; // 0xA8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowOutput _out; // 0xB0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowOutput _update; // 0xB8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowOutput _finish; // 0xC0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.Flow flow; // 0xC8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<UnityEngine.Vector3> mediaPackagePos; // 0xF0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.Single> duration; // 0xF8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.String> _mediaPackageName; // 0x100
+    private Lens.Gameplay.Modules.BigWorld.EntityInput<Lens.Gameplay.Modules.BigWorld.EntityHandle> _aliveEntity; // 0x108
+    private System.Single lastRefreshTime; // 0x110
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<System.String> mediaPackageName; // 0x118
+    private System.Int32 m_MediaPackHandlerId; // 0x120
+    public virtual System.String get_name(); // RVA: 0x4DF0C20 Offset: 0x4DF0C20 VA: 0x7FF97D690C20 Token: 0x603016E
+    protected virtual System.Void RegisterPorts(); // RVA: 0x4DF0850 Offset: 0x4DF0850 VA: 0x7FF97D690850 Token: 0x603016F
+    protected virtual System.Void OnUpdate(System.Single); // RVA: 0x4DF0720 Offset: 0x4DF0720 VA: 0x7FF97D690720 Token: 0x6030170
+    protected virtual System.Void OnStop(); // RVA: 0x4DF0610 Offset: 0x4DF0610 VA: 0x7FF97D690610 Token: 0x6030171
+    private System.Void OnInput(Lens.Gameplay.Modules.BigWorld.FlowCanvas.Flow); // RVA: 0x4DEFFF0 Offset: 0x4DEFFF0 VA: 0x7FF97D68FFF0 Token: 0x6030172
+    private System.Void OnStopMediaPack(Lens.Gameplay.Modules.BigWorld.FlowCanvas.Flow); // RVA: 0x4DF04F0 Offset: 0x4DF04F0 VA: 0x7FF97D6904F0 Token: 0x6030173
+    public System.Void .ctor(); // RVA: 0x4DF0BD0 Offset: 0x4DF0BD0 VA: 0x7FF97D690BD0 Token: 0x6030174
+}
+
+public class Azur.Gameplay.Graph.Blueprint.PlayMediaPackageOnCamera : Azur.Gameplay.Graph.Blueprint.WorldUpdatableFlowNode
+{
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowInput _in; // 0xA8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowOutput _out; // 0xB0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowOutput _update; // 0xB8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowOutput _finish; // 0xC0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.Flow flow; // 0xC8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<UnityEngine.Vector3> mediaPackagePos; // 0xF0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.Single> duration; // 0xF8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.String> _mediaPackageName; // 0x100
+    private Lens.Gameplay.Modules.BigWorld.EntityInput<Lens.Gameplay.Modules.BigWorld.EntityHandle> _aliveEntity; // 0x108
+    private System.Single lastRefreshTime; // 0x110
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<System.String> mediaPackageName; // 0x118
+    private System.Int32 m_MediaPackHandlerId; // 0x120
+    public virtual System.String get_name(); // RVA: 0x4DEF5A0 Offset: 0x4DEF5A0 VA: 0x7FF97D68F5A0 Token: 0x6030175
+    protected virtual System.Void RegisterPorts(); // RVA: 0x4DEF220 Offset: 0x4DEF220 VA: 0x7FF97D68F220 Token: 0x6030176
+    protected virtual System.Void OnUpdate(System.Single); // RVA: 0x4DEF0F0 Offset: 0x4DEF0F0 VA: 0x7FF97D68F0F0 Token: 0x6030177
+    protected virtual System.Void OnStop(); // RVA: 0x4DEEFE0 Offset: 0x4DEEFE0 VA: 0x7FF97D68EFE0 Token: 0x6030178
+    private System.Void OnInput(Lens.Gameplay.Modules.BigWorld.FlowCanvas.Flow); // RVA: 0x4DEE9E0 Offset: 0x4DEE9E0 VA: 0x7FF97D68E9E0 Token: 0x6030179
+    private System.Void OnStopMediaPack(Lens.Gameplay.Modules.BigWorld.FlowCanvas.Flow); // RVA: 0x4DEEEC0 Offset: 0x4DEEEC0 VA: 0x7FF97D68EEC0 Token: 0x603017A
+    public System.Void .ctor(); // RVA: 0x4DEF550 Offset: 0x4DEF550 VA: 0x7FF97D68F550 Token: 0x603017B
+}
+
+public class Azur.Gameplay.Graph.Blueprint.PlayMediaPackageOnCameraEffect : Azur.Gameplay.Graph.Blueprint.WorldFlowNode
+{
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.FlowOutput _out; // 0xA0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.String> _mediaPackageName; // 0xA8
+    private Lens.Gameplay.Modules.BigWorld.EffectPool.EffectHandleRef _effectHandleRef; // 0xB0
+    private System.Boolean _stopped; // 0xC0
+    private System.String _capturedMediaPackName; // 0xC8
+    protected virtual System.Void RegisterPorts(); // RVA: 0x4DEE830 Offset: 0x4DEE830 VA: 0x7FF97D68E830 Token: 0x603017C
+    private System.Void OnInput(Lens.Gameplay.Modules.BigWorld.FlowCanvas.Flow); // RVA: 0x4DEE4C0 Offset: 0x4DEE4C0 VA: 0x7FF97D68E4C0 Token: 0x603017D
+    private System.Void OnEffectLoaded(Lens.Gameplay.Modules.BigWorld.IEffect, Lens.Gameplay.Modules.BigWorld.EffectPool.EffectHandleRef); // RVA: 0x4DEE060 Offset: 0x4DEE060 VA: 0x7FF97D68E060 Token: 0x603017E
+    protected virtual System.Void OnStop(); // RVA: 0x4DEE790 Offset: 0x4DEE790 VA: 0x7FF97D68E790 Token: 0x603017F
+    public System.Void .ctor(); // RVA: 0x4DEE990 Offset: 0x4DEE990 VA: 0x7FF97D68E990 Token: 0x6030180
+}
+
+public class Azur.Gameplay.Graph.Blueprint.PlayMediaPackageOnSubObjNode : Azur.Gameplay.Graph.Blueprint.BasePlayableObjNode
+{
+    public Lens.Gameplay.Modules.BigWorld.NodeCanvas.Framework.BBParameter<System.String> mediaPackageName; // 0xC0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.String> m_EffectNode; // 0xC8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<UnityEngine.Vector3> m_Offset; // 0xD0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<UnityEngine.Vector3> m_Rotation; // 0xD8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<UnityEngine.Vector3> m_Scale; // 0xE0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.Single> m_Duration; // 0xE8
+    protected virtual System.Void RegisterPorts(); // RVA: 0x4DEFCA0 Offset: 0x4DEFCA0 VA: 0x7FF97D68FCA0 Token: 0x6030181
+    private System.Void OnInput(Lens.Gameplay.Modules.BigWorld.FlowCanvas.Flow); // RVA: 0x4DEF6C0 Offset: 0x4DEF6C0 VA: 0x7FF97D68F6C0 Token: 0x6030182
+    public System.Void .ctor(); // RVA: 0x4DEFFA0 Offset: 0x4DEFFA0 VA: 0x7FF97D68FFA0 Token: 0x6030183
+}
+
+public class Azur.Gameplay.Graph.Blueprint.PlayMediaPackWithCustomParam : Azur.Gameplay.Graph.Blueprint.WorldFlowNode
+{
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.String> m_MediaPackageName; // 0xA0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<UnityEngine.Vector3> m_Offset; // 0xA8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<UnityEngine.Vector3> m_Rotation; // 0xB0
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<UnityEngine.Vector3> m_Scale; // 0xB8
+    private Lens.Gameplay.Modules.BigWorld.FlowCanvas.ValueInput<System.Single> m_Duration; // 0xC0
+    private Lens.Gameplay.Modules.BigWorld.EntityInput<Lens.Gameplay.Modules.BigWorld.EntityHandle> m_Entity; // 0xC8
+    protected virtual System.Void RegisterPorts(); // RVA: 0x4DFE0C0 Offset: 0x4DFE0C0 VA: 0x7FF97D69E0C0 Token: 0x6030184
+    private System.Void OnInput(Lens.Gameplay.Modules.BigWorld.FlowCanvas.Flow); // RVA: 0x4DFDC10 Offset: 0x4DFDC10 VA: 0x7FF97D69DC10 Token: 0x6030185
+    public System.Void .ctor(); // RVA: 0x4DFE3C0 Offset: 0x4DFE3C0 VA: 0x7FF97D69E3C0 Token: 0x6030186
+}
+
+public class XLua.CSObjectWrap.LensGameplayModulesBigWorldMediaPackUtilityWrap : System.Object
+{
+    public static System.Void __Register(System.IntPtr); // RVA: 0x5821DD0 Offset: 0x5821DD0 VA: 0x7FF97E0C1DD0 Token: 0x603559F
+    private static System.Int32 __CreateInstance(System.IntPtr); // RVA: 0x5821D60 Offset: 0x5821D60 VA: 0x7FF97E0C1D60 Token: 0x60355A0
+    private static System.Int32 _m_MediaPackPlayAudioByMediaPack_xlua_st_(System.IntPtr); // RVA: 0x5824C70 Offset: 0x5824C70 VA: 0x7FF97E0C4C70 Token: 0x60355A1
+    private static System.Int32 _m_MediaPackPlayAudioByAudioPack_xlua_st_(System.IntPtr); // RVA: 0x5824300 Offset: 0x5824300 VA: 0x7FF97E0C4300 Token: 0x60355A2
+    private static System.Int32 _m_CreateSourceWrapBySFXName_xlua_st_(System.IntPtr); // RVA: 0x5823250 Offset: 0x5823250 VA: 0x7FF97E0C3250 Token: 0x60355A3
+    private static System.Int32 _m_MediaPackPlay_xlua_st_(System.IntPtr); // RVA: 0x5825A50 Offset: 0x5825A50 VA: 0x7FF97E0C5A50 Token: 0x60355A4
+    private static System.Int32 _m_CustomMediaPackPlay_xlua_st_(System.IntPtr); // RVA: 0x5823C60 Offset: 0x5823C60 VA: 0x7FF97E0C3C60 Token: 0x60355A5
+    private static System.Int32 _m_AnimatorTimelineEvaluate_xlua_st_(System.IntPtr); // RVA: 0x5822B30 Offset: 0x5822B30 VA: 0x7FF97E0C2B30 Token: 0x60355A6
+    private static System.Int32 _m_PlayEffectEnterWater_xlua_st_(System.IntPtr); // RVA: 0x582EDD0 Offset: 0x582EDD0 VA: 0x7FF97E0CEDD0 Token: 0x60355A7
+    private static System.Int32 _m_MediaPackPlayOnPosition_xlua_st_(System.IntPtr); // RVA: 0x58255E0 Offset: 0x58255E0 VA: 0x7FF97E0C55E0 Token: 0x60355A8
+    private static System.Int32 _m_MediaPackPlayWithCustomParam_xlua_st_(System.IntPtr); // RVA: 0x58257E0 Offset: 0x58257E0 VA: 0x7FF97E0C57E0 Token: 0x60355A9
+    private static System.Int32 _m_MediaPackRemove_xlua_st_(System.IntPtr); // RVA: 0x582EBE0 Offset: 0x582EBE0 VA: 0x7FF97E0CEBE0 Token: 0x60355AA
+    private static System.Int32 _m_MediaPackExit_xlua_st_(System.IntPtr); // RVA: 0x5824110 Offset: 0x5824110 VA: 0x7FF97E0C4110 Token: 0x60355AB
+    private static System.Int32 _m_MediaPackRebind_xlua_st_(System.IntPtr); // RVA: 0x582E2A0 Offset: 0x582E2A0 VA: 0x7FF97E0CE2A0 Token: 0x60355AC
+    private static System.Int32 _m_ChangeEffectSpeed_xlua_st_(System.IntPtr); // RVA: 0x5822E90 Offset: 0x5822E90 VA: 0x7FF97E0C2E90 Token: 0x60355AD
+    private static System.Int32 _m_MediaPackRemoveImmediately_xlua_st_(System.IntPtr); // RVA: 0x582E9F0 Offset: 0x582E9F0 VA: 0x7FF97E0CE9F0 Token: 0x60355AE
+    private static System.Int32 _g_get_s_AudioPack2CDMap(System.IntPtr); // RVA: 0x58229E0 Offset: 0x58229E0 VA: 0x7FF97E0C29E0 Token: 0x60355AF
+    private static System.Int32 _s_set_s_AudioPack2CDMap(System.IntPtr); // RVA: 0x582EFB0 Offset: 0x582EFB0 VA: 0x7FF97E0CEFB0 Token: 0x60355B0
+    public System.Void .ctor(); // RVA: 0x5822990 Offset: 0x5822990 VA: 0x7FF97E0C2990 Token: 0x60355B1
+}
+
+
+// ===== image: ThirdPart.dll (25 classes)
+
