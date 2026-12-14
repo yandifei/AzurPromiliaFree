@@ -3587,11 +3587,14 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
     if (c.visitBoss && !c.bossRefined && targets > 0) {
         const EntityInfo* nearest = nullptr;
         double nearestDistance = 1e18;
+        const double routeX = c.route.empty() ? player.position[0] : c.route[c.cursor].x;
+        const double routeY = c.route.empty() ? player.position[1] : c.route[c.cursor].y;
+        const double routeZ = c.route.empty() ? player.position[2] : c.route[c.cursor].z;
         for (const auto& info : infos) {
             if (!Wanted(access, info, s)) continue;
-            const double dx = info.x - player.position[0];
-            const double dy = info.y - player.position[1];
-            const double dz = info.z - player.position[2];
+            const double dx = info.x - routeX;
+            const double dy = info.y - routeY;
+            const double dz = info.z - routeZ;
             const double distance = dx * dx + dy * dy + dz * dz;
             if (distance < nearestDistance) {
                 nearestDistance = distance;
@@ -3784,7 +3787,13 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
         const double dx = player.position[0] - info.x;
         const double dy = player.position[1] - info.y;
         const double dz = player.position[2] - info.z;
-        const double squared = dx * dx + dy * dy + dz * dz;
+        double squared = dx * dx + dy * dy + dz * dz;
+        if (c.visitBoss && !c.route.empty()) {
+            const double bx = c.route[c.cursor].x - info.x;
+            const double by = c.route[c.cursor].y - info.y;
+            const double bz = c.route[c.cursor].z - info.z;
+            squared = bx * bx + by * by + bz * bz;
+        }
         if (c.visitBoss && squared > 40.0 * 40.0) continue;
         targets.push_back(Target{squared, info.id, info.uuid, info.aliveState, info.petId});
     }
@@ -4853,10 +4862,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.10"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.11"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
 
 
 
