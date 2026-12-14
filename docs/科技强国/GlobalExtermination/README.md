@@ -2,7 +2,7 @@
 
 > 灭杀小首领模块：已完成（0.19.36，用户实测确认）
 >
-> 灭杀首领模块：已实测通过（0.23.4 前置屏蔽首领剧情；0.23.5 全量 5 只日boss测试；0.23.6 修正第一段点位）
+> 灭杀首领模块：已实测通过（0.23.4 前置屏蔽首领剧情；0.23.5 全量 5 只日boss测试；0.23.6 修正第一段点位；0.23.7 按第二次传送点修正角斗蜥/森彩灵蝶）
 
 > 刷了7天蝴蝶，每天睡6小时起来就刷，至今都没有抓到过一只特殊的蝴蝶，蛋也没孵出过，既然你不给我只能选择此等末路。
 
@@ -12,7 +12,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：yandifei
-- 当前版本：0.23.6
+- 当前版本：0.23.7
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -136,17 +136,17 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 | 0.23.4 | 探针确认首领 CG 是 TimelineStory（type=3，isSkip=1，isRepeat=1，isAuto=1）；新增 StoryManager.PlayStory hook：首领目标出现后武装，拦截剧情不再播放，下一帧用原 end callback + 默认 StoryRealEndCallbackParam 让遭遇流程继续；失败则回退原函数与 PageStory 跳过；**实测三只首领无 CG、均可击杀、战斗次数正常扣减** |
 | 0.23.5 | 临时把巨刺凶鸟、角斗蜥、铁鬃霸主的第一段瞬移点位改为 0.23.4 最后 refine 位置；随后完成新芽山谷 5 只日boss全量测试，5/5 击杀；测试证明最后 refine 是战斗移动位置，不是首次出现位置 |
 | 0.23.6 | 按 0.23.5 全量测试的首次 `boss target found`，修正 5 只日boss第一段 seed：森彩灵蝶、巨刺凶鸟、怯影之翼、铁鬃霸主、角斗蜥；新增 500185/500360 显式 seed；第二次传送（playerDist refine）作为独立问题保留 |
+| 0.23.7 | 0.23.6 第二轮 5 只首领测试后，按“第二次传送点”修正：角斗蜥 y 改为 133.337997；森彩灵蝶第二次传送点与 seed 相同，数值不变 |
 
 ## 相关文档
 
 - [首领战斗CG屏蔽：研究、实现与实测](docs/首领战斗CG屏蔽.md)
 - [2026-12-15 新芽山谷全量首领测试](docs/测试日志/2026-12-15_boss_0.23.5_fullmap说明.md)
+- [2026-12-15 新芽山谷全量首领测试（0.23.6）](docs/测试日志/2026-12-15_boss_0.23.6说明.md)
 - [首领传送机制](docs/首领传送机制.md)
 - [灭杀首领模块开发](docs/灭杀首领模块开发.md)
 - [探针与数据结构](docs/探针与数据结构.md)
 - [开发记录](docs/开发记录.md)
-
-
 
 
 
