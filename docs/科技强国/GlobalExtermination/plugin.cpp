@@ -911,6 +911,7 @@ struct Context {
     int runtimeScenePets{};
     int lastSource{};  // 0 static, 1 runtime
     int liveBossSkipped{};
+    bool liveBossDataOk{};
 
     std::vector<Visit> route;
     std::size_t cursor{};
@@ -3088,6 +3089,7 @@ std::vector<Visit> BuildBossRoute(Context& c, int scene, const Settings& s,
 
 std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const Settings& s,
                                       const CabbirdUnityPlayerSnapshotV1& player) {
+    c.liveBossDataOk = false;
     std::vector<Visit> route;
     std::vector<Visit> fallback;
     struct FixedRow {
@@ -3478,6 +3480,7 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
                     "affix boss stops=" + std::to_string(affixCount));
             }
         }
+        c.liveBossDataOk = true;
     } catch (const std::exception& error) {
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             std::string("live boss exception: ") + error.what());
@@ -3890,7 +3893,7 @@ void StartScene(Context& c, Runtime& runtime, const Settings& s,
     int groupCount{};
     if (s.routeMode == 0 && s.ordinary == 0 && (s.elite != 0 || s.boss != 0 || s.weekly != 0)) {
         c.route = BuildLiveBossRoute(c, runtime, scene, s, player);
-        if (c.route.empty() && c.liveBossSkipped == 0)
+        if (c.route.empty() && !c.liveBossDataOk)
             c.route = BuildBossRoute(c, scene, s, player);
         groupCount = static_cast<int>(c.route.size());
         c.lastSource = 0;
@@ -3942,6 +3945,10 @@ void StartScene(Context& c, Runtime& runtime, const Settings& s,
             (s.routeMode == 1 ? "route" : "full") + " source=" +
             (c.lastSource == 1 ? "runtime" : "static") + " groups=" + std::to_string(groupCount) +
             " visits=" + std::to_string(c.route.size()));
+    if (c.liveBossDataOk && c.route.empty()) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "live boss data ok; skip scene " + std::to_string(scene));
+    }
     if (!StartCurrent(c, s, player, now)) RouteExhausted(c, runtime, s, player, now);
 }
 
