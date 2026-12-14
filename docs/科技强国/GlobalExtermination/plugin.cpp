@@ -2068,14 +2068,14 @@ constexpr BossCenterSeed kBossCenterSeeds[] = {
     {100, 500370, 426.802155, 100.939713, -471.568451},  // 音霸蛙
     {100, 500820, -505.263519, 139.355057, 138.258545},  // 雷雷云
     {100, 500024, -227.131302, 169.888031, -742.978882}, // 菜鸡
-    {101, 500816, -138.520004, 265.519012, 1313.140015}, // 暗夜守望者
-    {101, 500131, -359.516602, 338.660889, 480.554855},  // 环影猴 (two-run mean)
-    {101, 500295, 303.172577, 241.357239, 1477.078369},  // 猎燃狂鲨
+    {101, 500816, -137.999329, 265.528625, 1314.359131}, // 暗夜守望者 (last refine)
+    {101, 500131, -356.927063, 338.632904, 482.368713},  // 环影猴 (last refine)
+    {101, 500295, 302.964539, 241.367996, 1478.256592},  // 猎燃狂鲨 (last refine)
     {101, 500187, 19.610001, 257.334167, 308.779999},    // 蓝羽西格尼
-    {101, 500601, 662.346252, 231.170174, 890.960755},   // 羊面悍狼 (two-run mean)
-    {101, 500256, 894.045502, 172.451416, 1251.453369},  // 利牙虎 (two-run mean)
-    {101, 500209, -312.970001, 223.320251, -200.250000}, // 森境鹿
-    {101, 500715, 503.021622, 225.053741, -158.245292},  // 蓝晶刺 (two-run mean)
+    {101, 500601, 660.780518, 233.403656, 861.906006},   // 羊面悍狼 (last refine)
+    {101, 500256, 891.930054, 172.552460, 1251.089966},  // 利牙虎 (last refine)
+    {101, 500209, -301.023132, 224.152039, -215.278381}, // 森境鹿 (last refine)
+    {101, 500715, 508.529999, 225.038864, -146.100006},  // 蓝晶刺 (last refine)
 };
 
 const BossCenterSeed* FindBossCenterSeed(int scene, int petId) {
@@ -4991,10 +4991,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.32"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.33"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
 
 
 
