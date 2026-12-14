@@ -137,3 +137,41 @@ Wanted 分类目标
 - 我们的“准”依赖 refine 到实体；
 - 0.19.23 已修复 refine 选中小怪的问题；
 - 若还要完全复刻 BossKibo，需要把击杀层也改成范围捕获，不能只改传送。
+
+## 9. 每日首领、目录外首领与巨刺凶鸟（0.22.0 复核）
+
+来源：本地 Cabbird 仓库 commit `0a24815a79e91909564e1120a5c9e48c7ae8f6ea` 的
+`plugins/BossKibo/boss_live.hpp`（作者 Sakuya，AGPL-3.0-only）。该 commit 在本地仓库对象中存在，
+可用 `git show 0a24815...:plugins/BossKibo/boss_live.hpp` 读取。
+
+```text
+FixedEnemies:
+  MapService.GetObjectsIdByType(city, FixedEnemies)
+  -> TDWorldmapTable.GetData(id, city)
+  -> Position / spawnerId
+
+Present(id):
+  !IsObjectComplete(id) && IsDynamicObjectActive(city, id)
+
+目录外的同 spawner 首领（巨刺凶鸟）:
+  已知 b 点 3m 内的 FixedEnemies 的 spawner 组成 bossSpawners
+  bossSpawners 内、但位置不在 b 点 3m 内的 FixedEnemies
+  且 Present(id)
+
+每日首领:
+  1. TDWorldSpawnerTable.GetData(spawner).spawnerReborn 首项 == 5
+     且不在目录内的 FixedEnemies
+  2. GetObjectsIdByTypeFromRebornPos(AffixBoss)
+     -> GetDynamicData(id).mapId == city
+     -> GetDynamicData(id).pos
+```
+
+`boss_live.hpp` 注释写明：
+
+```text
+// A boss with no kibo species (the beast 巨刺凶鸟) is missing from the catalog;
+// it is found as a FixedEnemies object of the same spawner as the catalog's boss points.
+```
+
+所以巨刺凶鸟不是 Kibo 表里的 petId，而是 `FixedEnemies` 对象；必须按 spawner 关系找，
+不能只按 petId 名单或 `kibo_points.tsv` 的 b 点找。
