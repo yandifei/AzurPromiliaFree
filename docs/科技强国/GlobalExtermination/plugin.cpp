@@ -4401,7 +4401,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         if (c.running.load(std::memory_order_acquire) && !c.aoiScaleApplied) {
             const bool bossOnly = settings.ordinary == 0 &&
                 (settings.elite != 0 || settings.boss != 0 || settings.weekly != 0);
-            const float scale = bossOnly ? 1.f : settings.aoiScale;
+            const float scale = bossOnly ? 2.f : settings.aoiScale;
             if (scale != 1.f) ApplyAoiScale(c, runtime, scale);
         }
         if (c.running.load(std::memory_order_acquire)) TickAoiBenchmark(c, runtime, settings, now);
@@ -4895,7 +4895,7 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.18"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.19"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
 

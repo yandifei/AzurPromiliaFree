@@ -5,7 +5,7 @@
   "description": "Sweeps every Kibo spawn on the two wilderness maps, teleports to each cluster, clears every loaded ordinary Kibo through the game's damage pipeline and never kills special Kibo. Small bosses, daily bosses and weekly bosses are switches and off by default.",
   "author": "yandifei",
   "license": "AGPL-3.0-only",
-  "version": "0.19.18",
+  "version": "0.19.19",
   "entry": "plugin.dll",
   "api": {
     "major": 1,
@@ -50,6 +50,7 @@
     "unity-dump"
   ]
 }
+
 
 
 
