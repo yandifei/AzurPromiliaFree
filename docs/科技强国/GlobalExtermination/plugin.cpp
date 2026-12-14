@@ -903,6 +903,7 @@ struct Context {
     Clock::time_point waitUntil{};
     bool visitBoss{};
     bool bossRefined{};
+    double bossRadius{60.0};
     Stage visitStage{Stage::Lone};
     std::uint64_t visitKillsStart{};
     std::uint64_t visitBossKillsStart{};
@@ -1421,6 +1422,18 @@ int AoiCreateRange(Context& c, Runtime& r, const char* typeName) {
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             std::string("range ") + typeName + " error=" + error.what());
         return -1;
+    }
+}
+
+void RefreshBossRadius(Context& c, Runtime& r) {
+    const int important = AoiCreateRange(c, r, "ImportantMonster");
+    const int other = AoiCreateRange(c, r, "OtherMonster");
+    const int fly = AoiCreateRange(c, r, "FlyMonster");
+    const int largest = std::max(important, std::max(other, fly));
+    if (largest > 0) {
+        c.bossRadius = static_cast<double>(largest);
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "boss radius = max AOI create range " + std::to_string(largest));
     }
 }
 
@@ -2048,7 +2061,7 @@ bool BossPointWanted(const Context& c, const EntityInfo& info) {
     const double dx = info.x - c.route[c.cursor].x;
     const double dy = info.y - c.route[c.cursor].y;
     const double dz = info.z - c.route[c.cursor].z;
-    return dx * dx + dy * dy + dz * dz <= 60.0 * 60.0;
+    return dx * dx + dy * dy + dz * dz <= c.bossRadius * c.bossRadius;
 }
 
 // ---------------------------------------------------------------------------
@@ -2994,6 +3007,7 @@ void StartScene(Context& c, Runtime& runtime, const Settings& s,
                 const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now, int scene) {
     c.routeScene = scene;
     c.verifying = false;
+    RefreshBossRadius(c, runtime);
     int groupCount{};
     if (s.routeMode == 0 && s.ordinary == 0 && (s.elite != 0 || s.boss != 0 || s.weekly != 0)) {
         c.route = BuildLiveBossRoute(c, runtime, scene, s, player);
@@ -3614,7 +3628,7 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
             }
         }
         if (nearest != nullptr && nearestDistance > 3.5 * 3.5 &&
-            nearestDistance < 60.0 * 60.0) {
+            nearestDistance < c.bossRadius * c.bossRadius) {
             Visit exact;
             exact.scene = c.routeScene;
             exact.x = nearest->x;
@@ -3806,7 +3820,7 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
             const double bz = c.route[c.cursor].z - info.z;
             squared = bx * bx + by * by + bz * bz;
         }
-        if (c.visitBoss && squared > 60.0 * 60.0) continue;
+        if (c.visitBoss && squared > c.bossRadius * c.bossRadius) continue;
         targets.push_back(Target{squared, info.id, info.uuid, info.aliveState, info.petId});
     }
     c.lastEntities = static_cast<int>(infos.size());
@@ -4874,10 +4888,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.13"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.14"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
 
 
 
