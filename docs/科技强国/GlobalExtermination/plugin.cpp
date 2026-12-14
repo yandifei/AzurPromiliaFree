@@ -970,7 +970,7 @@ void __fastcall DeathDetour(std::int32_t id, bool server, const Method* method) 
                 }
                 if (c->visitBoss && found->second.boss) {
                     c->advanceNow.store(true);
-                    c->advanceAt = Clock::now() + std::chrono::seconds(5);
+                    c->advanceAt = Clock::now() + std::chrono::seconds(8);
                 }
             }
         } catch (...) {}
@@ -2390,7 +2390,7 @@ void StartTravel(Context& c, const Visit& visit, const CabbirdUnityPlayerSnapsho
         ? before.request_sequence : 0;
     c.travel.entity = player.entity_id;
     c.travel.target[0] = visit.x;
-    c.travel.target[1] = visit.y + 0.8;
+    c.travel.target[1] = visit.y;
     c.travel.target[2] = visit.z;
     CabbirdUnityPlayerWriteRequestV1 request{sizeof(request)};
     request.entity_id = player.entity_id;
@@ -3474,12 +3474,12 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
             c.visitBoss = false;
         }
         c.phase = Phase::Settle;
-        c.settleAt = now + std::chrono::milliseconds(300);
+        c.settleAt = now + std::chrono::milliseconds(c.visitBoss ? 2000 : 300);
         if (c.visitBoss) {
             // A boss needs its encounter to start: stand in the trigger, let the
             // game play its CG, then strike the entity once it is in battle.
             c.settleDeadline = now + std::chrono::milliseconds(
-                static_cast<int>(30000));
+                static_cast<int>(10000));
         } else {
             c.settleDeadline = now + std::chrono::milliseconds(4000);
         }
@@ -3747,8 +3747,9 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
         const double dx = player.position[0] - info.x;
         const double dy = player.position[1] - info.y;
         const double dz = player.position[2] - info.z;
-        targets.push_back(Target{dx * dx + dy * dy + dz * dz, info.id, info.uuid, info.aliveState,
-            info.petId});
+        const double squared = dx * dx + dy * dy + dz * dz;
+        if (c.visitBoss && squared > 40.0 * 40.0) continue;
+        targets.push_back(Target{squared, info.id, info.uuid, info.aliveState, info.petId});
     }
     c.lastEntities = static_cast<int>(infos.size());
     c.lastTargets = static_cast<int>(targets.size());
@@ -4815,7 +4816,7 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.3"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.4"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
 
