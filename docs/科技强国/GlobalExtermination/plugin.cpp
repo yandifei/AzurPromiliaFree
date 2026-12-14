@@ -2054,6 +2054,27 @@ std::int64_t BossCenterKey(int scene, int petId) {
     return static_cast<std::int64_t>(scene) * 1000000LL + petId;
 }
 
+struct BossCenterSeed {
+    int scene;
+    int petId;
+    double x, y, z;
+};
+
+// Observed "on the boss face" centers from successful live runs. These are
+// only the first teleport target; the kill-phase refine still corrects any
+// drift for moving bosses.
+constexpr BossCenterSeed kBossCenterSeeds[] = {
+    {100, 500370, 426.802155, 100.939713, -471.568451},  // 音霸蛙
+    {100, 500820, -505.263519, 139.355057, 138.258545},  // 雷雷云
+    {100, 500024, -227.131302, 169.888031, -742.978882}, // 菜鸡
+};
+
+const BossCenterSeed* FindBossCenterSeed(int scene, int petId) {
+    for (const auto& seed : kBossCenterSeeds)
+        if (seed.scene == scene && seed.petId == petId) return &seed;
+    return nullptr;
+}
+
 // ---------------------------------------------------------------------------
 // Route building
 // ---------------------------------------------------------------------------
@@ -2928,6 +2949,10 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
                 visit.x = cache->second[0];
                 visit.y = cache->second[1];
                 visit.z = cache->second[2];
+            } else if (const BossCenterSeed* seed = FindBossCenterSeed(scene, bossId)) {
+                visit.x = seed->x;
+                visit.y = seed->y;
+                visit.z = seed->z;
             } else {
                 visit.x = point.x;
                 visit.y = point.y;
@@ -4970,10 +4995,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.27"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.28"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
 
 
 
