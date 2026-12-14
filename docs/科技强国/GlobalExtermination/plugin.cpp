@@ -970,7 +970,7 @@ void __fastcall DeathDetour(std::int32_t id, bool server, const Method* method) 
                 }
                 if (c->visitBoss && found->second.boss) {
                     c->advanceNow.store(true);
-                    c->advanceAt = Clock::now() + std::chrono::seconds(2);
+                    c->advanceAt = Clock::now() + std::chrono::seconds(5);
                 }
             }
         } catch (...) {}
@@ -3749,6 +3749,11 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
     c.lastEntities = static_cast<int>(infos.size());
     c.lastTargets = static_cast<int>(targets.size());
     if (targets.empty()) {
+        if (c.visitBoss) {
+            if (now >= c.settleDeadline)
+                NextVisit(c, runtime, s, player, now);
+            return;
+        }
         if (++c.emptyRounds >= 2) {
             if (c.kills.load(std::memory_order_relaxed) == c.visitKillsStart && c.lastEntities > 0) {
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
@@ -4309,8 +4314,12 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         const auto now = Clock::now();
         TickPlanAItem(c, runtime, settings, now);
         TickPlanAEntity(c, runtime, settings, now);
-        if (c.running.load(std::memory_order_acquire) && !c.aoiScaleApplied && settings.aoiScale != 1.f)
-            ApplyAoiScale(c, runtime, settings.aoiScale);
+        if (c.running.load(std::memory_order_acquire) && !c.aoiScaleApplied) {
+            const bool bossOnly = settings.ordinary == 0 &&
+                (settings.elite != 0 || settings.boss != 0 || settings.weekly != 0);
+            const float scale = bossOnly ? 1.f : settings.aoiScale;
+            if (scale != 1.f) ApplyAoiScale(c, runtime, scale);
+        }
         if (c.running.load(std::memory_order_acquire)) TickAoiBenchmark(c, runtime, settings, now);
         if (c.hooks != nullptr &&
             (!c.deathHookActive.load(std::memory_order_acquire) ||
@@ -4802,10 +4811,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.2"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
 
 
 
