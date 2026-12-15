@@ -2068,14 +2068,14 @@ constexpr BossCenterSeed kBossCenterSeeds[] = {
     {100, 500370, 426.802155, 100.939713, -471.568451},  // 音霸蛙
     {100, 500820, -505.263519, 139.355057, 138.258545},  // 雷雷云
     {100, 500024, -227.131302, 169.888031, -742.978882}, // 菜鸡
-    {101, 500816, -105.188835, 252.472473, 1249.805542}, // 暗夜守望者
-    {101, 500131, -360.453400, 338.637939, 481.680878},  // 环影猴
+    {101, 500816, -138.520004, 265.519012, 1313.140015}, // 暗夜守望者
+    {101, 500131, -359.516602, 338.660889, 480.554855},  // 环影猴 (two-run mean)
     {101, 500295, 303.172577, 241.357239, 1477.078369},  // 猎燃狂鲨
     {101, 500187, 19.610001, 257.334167, 308.779999},    // 蓝羽西格尼
-    {101, 500601, 665.552551, 228.948685, 915.371521},   // 羊面悍狼
-    {101, 500256, 891.930054, 172.552460, 1251.089966},  // 利牙虎
+    {101, 500601, 662.346252, 231.170174, 890.960755},   // 羊面悍狼 (two-run mean)
+    {101, 500256, 894.045502, 172.451416, 1251.453369},  // 利牙虎 (two-run mean)
     {101, 500209, -312.970001, 223.320251, -200.250000}, // 森境鹿
-    {101, 500715, 509.429871, 225.002792, -147.064453},  // 蓝晶刺
+    {101, 500715, 503.021622, 225.053741, -158.245292},  // 蓝晶刺 (two-run mean)
 };
 
 const BossCenterSeed* FindBossCenterSeed(int scene, int petId) {
@@ -4759,8 +4759,6 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 StringView(c.text.Text("settings.boss", "Kill chiefs")), &settings.boss);
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.weekly", "Kill weekly chiefs")), &settings.weekly);
-            ui->text(ui->user, StringView(c.text.Text(
-                "settings.unimplemented", "Chief: interact at the spawn, then kill")));
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.verify", "Verify with the live entity list")), &settings.verify);
             // cluster radius hidden in AOI mode; kept in config for non-AOI routes
@@ -4993,7 +4991,7 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.19.30"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.19.32"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
 
