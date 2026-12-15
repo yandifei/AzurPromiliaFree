@@ -762,7 +762,7 @@ private:
 // Plugin context
 // ---------------------------------------------------------------------------
 
-enum class Phase { Idle, Scan, Travel, Settle, Kill, Switch, Wait };
+enum class Phase { Idle, Scan, Travel, Settle, Kill, Switch, Wait, Restore };
 
 // The three stages of one map: clustered groups, lone groups, verify pass.
 enum class Stage : int { Cluster = 1, Lone = 2, Verify = 3, Route = 4 };
@@ -897,6 +897,13 @@ struct Context {
     bool tableProbed{};
     bool interactTried{};
     float aoiOriginalScale{1.f};
+    bool ordinarySnapshotValid{};
+    double ordinarySnapshotPos[3]{};
+    bool restoreActive{};
+    std::uint32_t restoreBaseline{};
+    std::uint64_t restoreEntity{};
+    double restoreTarget[3]{};
+    Clock::time_point restoreDeadline{};
 
     std::mutex lock;
     Settings settings;
@@ -923,6 +930,8 @@ struct Context {
 
     bool done[2]{};
     bool bossRemain[2]{};
+    int mapStage{};          // 0 ordinary, 1 elite, 2 boss, 3 weekly
+    bool stageOrdinary{};    // current map stage is the ordinary stage
     Clock::time_point passStarted{};
     Clock::time_point lastKillAt{};
     Clock::time_point roundStarted{};
@@ -1006,7 +1015,8 @@ void __fastcall DeathDetour(std::int32_t id, bool server, const Method* method) 
                 } else {
                     c->otherKills.fetch_add(1, std::memory_order_relaxed);
                 }
-                if (found->second.boss) c->bossKills.fetch_add(1, std::memory_order_relaxed);
+                if (!c->stageOrdinary && c->visitBoss && found->second.boss)
+                    c->bossKills.fetch_add(1, std::memory_order_relaxed);
                 const auto killNow = Clock::now();
                 if (!c->passKilled) {
                     c->passStarted = killNow;
@@ -2257,7 +2267,7 @@ double RoundCycleSeconds(const Settings& s) {
     if (s.ordinary != 0) return static_cast<double>(s.respawnWait);
     return 60.0;
 }
-bool Wanted(Access& access, const EntityInfo& info, const Settings& s) {
+bool Wanted(const Context& c, Access& access, const EntityInfo& info, const Settings& s) {
     (void)access;
     if (info.category == Category::Protected) return false;
     if (info.petId <= 0 && info.category == Category::Ordinary) return false;
@@ -2265,6 +2275,13 @@ bool Wanted(Access& access, const EntityInfo& info, const Settings& s) {
     // The quick route only passes butterfly/bat spawns, so nothing but ordinary
     // Kibo can be there; it always kills them and exposes no boss switches.
     if (s.routeMode == 1) return info.category == Category::Ordinary;
+    if (c.stageOrdinary) {
+        // Ordinary stage also kills wild same-name small bosses, regardless of
+        // the elite switch. Daily/weekly bosses never count here.
+        if (info.category == Category::Ordinary) return s.ordinary != 0;
+        if (info.category == Category::Elite) return true;
+        return false;
+    }
     // The boss/elite/weekly split is the plugin's boss_categories.json, not the
     // game's EMonsterType (500024 is Elite in the table but Normal in game).
     return Enabled(s, info.category);
@@ -2287,7 +2304,7 @@ bool BossPetMatch(const Context& c, const EntityInfo& info) {
 bool TargetWanted(const Context& c, Access& access, const EntityInfo& info,
                   const Settings& s) {
     if (c.visitBoss) return BossPetMatch(c, info);
-    return Wanted(access, info, s);
+    return Wanted(c, access, info, s);
 }
 
 // 环影猴 (500131) 的第一段 seed 已经取第二次传送点。用户要求该点不要再做
@@ -2382,6 +2399,15 @@ void AddGroup(std::vector<Group>& groups, int scene, double x, double y, double 
     groups.push_back(Group{scene, x, y, z, bit});
 }
 
+bool NearBossPoint(const Context& c, int scene, double x, double z) {
+    for (const auto& point : c.points) {
+        if (point.scene != scene || point.kind != 'b') continue;
+        const double dx = point.x - x, dz = point.z - z;
+        if (dx * dx + dz * dz <= 81.0) return true;
+    }
+    return false;
+}
+
 std::vector<Group> CollectGroups(Context& c, int scene, const Settings& s) {
     std::vector<Group> groups;
     const bool runtimeUsable = c.runtimeOk && c.runtimeScenePets >= 20;
@@ -2390,6 +2416,17 @@ std::vector<Group> CollectGroups(Context& c, int scene, const Settings& s) {
             if (pet.mapId != 0 && pet.mapId != scene) continue;
             if (!pet.hasPosition || pet.petId <= 0 || pet.specialType != 0) continue;
             const auto category = c.bossTable.Of(pet.petId);
+            if (c.stageOrdinary) {
+                // Ordinary stage: normal Kibo plus wild same-name small-boss
+                // mobs, but never the challenge boss at a catalog b point.
+                if (category != Category::Ordinary && category != Category::Elite) continue;
+                if (category == Category::Elite &&
+                    NearBossPoint(c, scene, pet.x, pet.z))
+                    continue;
+                if (category == Category::Ordinary && !Enabled(s, category)) continue;
+                AddGroup(groups, scene, pet.x, pet.y, pet.z, Category::Ordinary);
+                continue;
+            }
             if (category == Category::Protected || !Enabled(s, category)) continue;
             AddGroup(groups, scene, pet.x, pet.y, pet.z, category);
         }
@@ -2402,6 +2439,22 @@ std::vector<Group> CollectGroups(Context& c, int scene, const Settings& s) {
             // wild roaming rows are unreliable origins and are dropped.
             if (point.kind != 'f' && point.kind != 'b') continue;
             const auto category = c.bossTable.Of(point.petId);
+            if (c.stageOrdinary) {
+                // Do not include challenge b points in the ordinary stage.
+                if (point.kind != 'f') continue;
+                if (category == Category::Protected) continue;
+                if (category == Category::Ordinary) {
+                    if (!Enabled(s, category)) continue;
+                    AddGroup(groups, scene, point.x, point.y, point.z,
+                        Category::Ordinary);
+                } else if (category == Category::Elite) {
+                    // Same-name wild small boss: ordinary target, even when
+                    // the elite switch is off, and no independent boss visit.
+                    AddGroup(groups, scene, point.x, point.y, point.z,
+                        Category::Ordinary);
+                }
+                continue;
+            }
             if (category == Category::Protected || !Enabled(s, category)) continue;
             AddGroup(groups, scene, point.x, point.y, point.z, category);
         }
@@ -2584,6 +2637,16 @@ std::vector<Visit> BuildVerifyRoute(Context& c, int scene, const Settings& s) {
         if (pet.mapId != 0 && pet.mapId != scene) continue;
         if (!pet.hasPosition || pet.petId <= 0 || pet.specialType != 0) continue;
         const auto category = c.bossTable.Of(pet.petId);
+        if (c.stageOrdinary) {
+            if (category != Category::Ordinary && category != Category::Elite) continue;
+            if (category == Category::Elite &&
+                NearBossPoint(c, scene, pet.x, pet.z))
+                continue;
+            if (category == Category::Ordinary && !Enabled(s, category)) continue;
+            if (NearestSweepDistance(c, pet.x, pet.z) <= skip) continue;
+            AddGroup(groups, scene, pet.x, pet.y, pet.z, Category::Ordinary);
+            continue;
+        }
         if (category == Category::Protected || !Enabled(s, category)) continue;
         if (NearestSweepDistance(c, pet.x, pet.z) <= skip) continue;
         AddGroup(groups, scene, pet.x, pet.y, pet.z, category);
@@ -2654,6 +2717,9 @@ std::vector<Visit> BuildSnapshotVerifyRoute(Context& c, Runtime& r, const WorldV
                 Vector3 point{};
                 auto* boxed = r.Invoke(pos, manager, {&id, &point});
                 if (boxed == nullptr || !r.Value<bool>(boxed)) continue;
+                if (c.stageOrdinary &&
+                    NearBossPoint(c, scene, point.x, point.z))
+                    continue;
                 const double dx = point.x, dz = point.z;
                 bool duplicate = false;
                 for (const auto& visit : route) {
@@ -2788,6 +2854,14 @@ void BeginSwitch(Context& c, int scene, Clock::time_point now) {
 
 void FinishScene(Context& c, Runtime& runtime, const Settings& s, Clock::time_point now);
 bool SceneBossCountsRemaining(Context& c, Runtime& r, const Settings& s, int scene);
+void StartStage(Context& c, Runtime& runtime, const Settings& s,
+                const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now,
+                int scene, int stage);
+void AdvanceStage(Context& c, Runtime& runtime, const Settings& s,
+                  const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now);
+bool BeginOrdinaryRestore(Context& c, Runtime& runtime,
+                          const CabbirdUnityPlayerSnapshotV1& player,
+                          Clock::time_point now);
 std::string SceneName(Context& c, int scene);
 void SettleStruck(Context& c, Runtime& runtime, Clock::time_point now);
 bool EntityDead(Runtime& r, std::int32_t id);
@@ -2853,8 +2927,14 @@ bool StartCurrent(Context& c, const Settings& s, const CabbirdUnityPlayerSnapsho
 
 void RouteExhausted(Context& c, Runtime& runtime, const Settings& s,
                     const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
-    if (s.routeMode == 0 && !c.verifying && s.aoiScan == 0 &&
-        s.ordinary != 0) {
+    if (s.routeMode != 0) {
+        c.verifying = false;
+        c.route.clear();
+        c.cursor = 0;
+        FinishScene(c, runtime, s, now);
+        return;
+    }
+    if (c.mapStage == 0 && !c.verifying && s.ordinary != 0) {
         WorldView view;
         std::string detail;
         if (OpenWorld(runtime, view, detail)) {
@@ -2889,7 +2969,7 @@ void RouteExhausted(Context& c, Runtime& runtime, const Settings& s,
     c.verifying = false;
     c.route.clear();
     c.cursor = 0;
-    FinishScene(c, runtime, s, now);
+    AdvanceStage(c, runtime, s, player, now);
 }
 
 void NextVisit(Context& c, Runtime& runtime, const Settings& s,
@@ -2961,6 +3041,9 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
 void BeginNextRound(Context& c, const Settings& s, Clock::time_point now) {
     for (auto& done : c.done) done = false;
     for (auto& remain : c.bossRemain) remain = false;
+    c.ordinarySnapshotValid = false;
+    c.restoreActive = false;
+    c.stageOrdinary = false;
     c.sweepPositions.clear();
     c.roundStarted = now;
     c.waitUntil = {};
@@ -3104,6 +3187,9 @@ std::vector<Visit> BuildSnapshotSweepRoute(Context& c, Runtime& r, const WorldVi
                 Vector3 point{};
                 auto* boxed = r.Invoke(getPos, manager, {&id, &point});
                 if (boxed == nullptr || !r.Value<bool>(boxed)) continue;
+                if (c.stageOrdinary &&
+                    NearBossPoint(c, scene, point.x, point.z))
+                    continue;
                 bool duplicate = false;
                 for (const auto& visit : route) {
                     const double dx = visit.x - point.x, dz = visit.z - point.z;
@@ -3369,6 +3455,27 @@ bool SceneBossCountsRemaining(Context& c, Runtime& r, const Settings& s, int sce
             if (countValue == 0) {
                 ++zero;
             } else {
+                remaining = 1;
+            }
+        }
+        if (checked == 0) {
+            // No FixedEnemies object was enumerated for a selected boss
+            // category, but the scene has catalog b points for that category.
+            // That usually means the boss is temporarily unloaded; counts may
+            // still be non-zero, so do not stop on the empty snapshot.
+            bool staticSelected = false;
+            for (const auto& p : c.points) {
+                if (p.scene != scene || p.kind != 'b') continue;
+                const Category category = c.bossTable.Of(p.petId);
+                if ((category == Category::Elite || category == Category::Boss ||
+                     category == Category::Weekly) &&
+                    Enabled(s, category)) {
+                    staticSelected = true;
+                    break;
+                }
+            }
+            if (staticSelected) {
+                ++unknown;
                 remaining = 1;
             }
         }
@@ -4295,22 +4402,129 @@ bool TryBossFieldInteractAt(Context& c, Runtime& r, double x, double z, bool tri
     }
 }
 
-void StartScene(Context& c, Runtime& runtime, const Settings& s,
-                const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now, int scene) {
+Settings StageSettings(const Settings& s, int stage) {
+    Settings value = s;
+    value.ordinary = stage == 0 ? s.ordinary : 0;
+    value.elite = stage == 1 ? s.elite : 0;
+    value.boss = stage == 2 ? s.boss : 0;
+    value.weekly = stage == 3 ? s.weekly : 0;
+    return value;
+}
+
+int FirstStage(const Settings& s) {
+    for (int stage = 0; stage < 4; ++stage) {
+        const bool enabled = stage == 0 ? s.ordinary != 0 :
+            stage == 1 ? s.elite != 0 :
+            stage == 2 ? s.boss != 0 : s.weekly != 0;
+        if (enabled) return stage;
+    }
+    return 4;
+}
+
+int NextStage(const Settings& s, int after) {
+    for (int stage = after + 1; stage < 4; ++stage) {
+        const bool enabled = stage == 0 ? s.ordinary != 0 :
+            stage == 1 ? s.elite != 0 :
+            stage == 2 ? s.boss != 0 : s.weekly != 0;
+        if (enabled) return stage;
+    }
+    return 4;
+}
+
+bool BeginOrdinaryRestore(Context& c, Runtime& runtime,
+                          const CabbirdUnityPlayerSnapshotV1& player,
+                          Clock::time_point now) {
+    if (!c.ordinarySnapshotValid) return false;
+    // Use the live player snapshot, but restore the saved pre-ordinary where
+    // possible. AOI scale and centre are restored synchronously.
+    c.stageOrdinary = false;
+    c.aoiTargetValid = false;
+    c.aoiPending = false;
+    RestoreAoiScale(c, runtime);
+    MoveAoi(c, runtime, c.ordinarySnapshotPos[0], c.ordinarySnapshotPos[1],
+        c.ordinarySnapshotPos[2]);
+    if (!PlayerValid(player) || c.teleport == nullptr ||
+        c.teleport->state == nullptr || c.teleport->teleport == nullptr) {
+        c.ordinarySnapshotValid = false;
+        return false;
+    }
+    const double dx = player.position[0] - c.ordinarySnapshotPos[0];
+    const double dy = player.position[1] - c.ordinarySnapshotPos[1];
+    const double dz = player.position[2] - c.ordinarySnapshotPos[2];
+    if (dx * dx + dy * dy + dz * dz <= 0.25) {
+        c.ordinarySnapshotValid = false;
+        return false;
+    }
+    CabbirdUnityPlayerWriteResultV1 before{sizeof(before)};
+    c.restoreBaseline = Succeeded(c.teleport->state(c.teleport->user, &before))
+        ? before.request_sequence : 0;
+    c.restoreEntity = player.entity_id;
+    c.restoreTarget[0] = c.ordinarySnapshotPos[0];
+    c.restoreTarget[1] = c.ordinarySnapshotPos[1];
+    c.restoreTarget[2] = c.ordinarySnapshotPos[2];
+    CabbirdUnityPlayerWriteRequestV1 request{sizeof(request)};
+    request.entity_id = player.entity_id;
+    request.position[0] = c.restoreTarget[0];
+    request.position[1] = c.restoreTarget[1];
+    request.position[2] = c.restoreTarget[2];
+    if (!Succeeded(c.teleport->teleport(c.teleport->user, &request))) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
+            "ordinary restore teleport rejected");
+        c.ordinarySnapshotValid = false;
+        return false;
+    }
+    c.restoreActive = true;
+    c.restoreDeadline = now + std::chrono::seconds(6);
+    c.phase = Phase::Restore;
+    c.current = "restoring ordinary position";
+    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+        "ordinary restore teleport to " + std::to_string(c.restoreTarget[0]) + "," +
+            std::to_string(c.restoreTarget[1]) + "," +
+            std::to_string(c.restoreTarget[2]));
+    return true;
+}
+
+void AdvanceStage(Context& c, Runtime& runtime, const Settings& s,
+                  const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
+    if (s.routeMode != 0) {
+        FinishScene(c, runtime, s, now);
+        return;
+    }
+    if (c.mapStage == 0) {
+        if (c.ordinarySnapshotValid &&
+            BeginOrdinaryRestore(c, runtime, player, now))
+            return;
+        c.stageOrdinary = false;
+    }
+    const int next = NextStage(s, c.mapStage);
+    if (next >= 4) {
+        FinishScene(c, runtime, s, now);
+        return;
+    }
+    StartStage(c, runtime, s, player, now, c.routeScene, next);
+}
+
+void StartStage(Context& c, Runtime& runtime, const Settings& s,
+                const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now,
+                int scene, int stage) {
     c.routeScene = scene;
     c.verifying = false;
-    int groupCount{};
-    if (s.routeMode == 0 && s.ordinary == 0 && (s.elite != 0 || s.boss != 0 || s.weekly != 0)) {
-        c.route = BuildLiveBossRoute(c, runtime, scene, s, player);
-        if (c.route.empty() && !c.liveBossDataOk)
-            c.route = BuildBossRoute(c, scene, s, player);
-        groupCount = static_cast<int>(c.route.size());
-        c.lastSource = 0;
-    } else if (s.routeMode == 1) {
-        c.route = RouteModeRoute(c, runtime, s, player);
-        groupCount = static_cast<int>(c.route.size());
-        c.lastSource = 0;
-    } else {
+    c.mapStage = stage;
+    c.stageOrdinary = stage == 0;
+    if (stage == 0) {
+        c.ordinarySnapshotValid = PlayerValid(player);
+        if (c.ordinarySnapshotValid) {
+            c.ordinarySnapshotPos[0] = player.position[0];
+            c.ordinarySnapshotPos[1] = player.position[1];
+            c.ordinarySnapshotPos[2] = player.position[2];
+        }
+    }
+    c.route.clear();
+    c.groupsDone = 0;
+    c.cursor = 0;
+    const Settings stageS = StageSettings(s, stage);
+    int groupCount = 0;
+    if (stage == 0) {
         if (s.aoiScan != 0 && s.ordinary != 0) {
             WorldView view;
             std::string detail;
@@ -4318,17 +4532,65 @@ void StartScene(Context& c, Runtime& runtime, const Settings& s,
                 auto sweep = BuildSnapshotSweepRoute(c, runtime, view, scene, 120.0);
                 if (!sweep.empty()) {
                     c.route = std::move(sweep);
-                    c.groupsDone = 0;
-                    c.cursor = 0;
                     c.lastSource = 0;
-                    if (StartCurrent(c, s, player, now)) return;
+                    groupCount = static_cast<int>(c.route.size());
                 }
             }
         }
-        auto groups = CollectGroups(c, scene, s);
-        groupCount = static_cast<int>(groups.size());
-        c.route = ClusterRoute(groups, scene, s.clusterRadius, player);
+        if (c.route.empty()) {
+            auto groups = CollectGroups(c, scene, stageS);
+            groupCount = static_cast<int>(groups.size());
+            c.route = ClusterRoute(groups, scene, s.clusterRadius, player);
+        }
+    } else {
+        c.route = BuildLiveBossRoute(c, runtime, scene, stageS, player);
+        if (c.route.empty() && !c.liveBossDataOk)
+            c.route = BuildBossRoute(c, scene, stageS, player);
+        groupCount = static_cast<int>(c.route.size());
+        c.lastSource = 0;
     }
+    if (c.route.empty()) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "stage " + std::to_string(stage) + " scene " + std::to_string(scene) +
+                " has no route; advancing");
+        AdvanceStage(c, runtime, s, player, now);
+        return;
+    }
+    c.current = "scene " + std::to_string(scene) + " stage " + std::to_string(stage) +
+        " routes " + std::to_string(c.route.size()) + " groups " +
+        std::to_string(groupCount);
+    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+        "stage " + std::to_string(stage) + " scene " + std::to_string(scene) +
+            " routes=" + std::to_string(c.route.size()) + " groups=" +
+            std::to_string(groupCount));
+    if (!StartCurrent(c, s, player, now))
+        RouteExhausted(c, runtime, s, player, now);
+}
+
+void StartScene(Context& c, Runtime& runtime, const Settings& s,
+                const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now, int scene) {
+    c.routeScene = scene;
+    c.verifying = false;
+    if (s.routeMode == 0) {
+        const int first = FirstStage(s);
+        if (first >= 4) {
+            const auto hint = EmptyRouteHint(c, s);
+            c.current = hint;
+            ReportError(c, hint);
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, hint);
+            c.running.store(false, std::memory_order_release);
+            c.phase = Phase::Idle;
+            return;
+        }
+        StartStage(c, runtime, s, player, now, scene, first);
+        return;
+    }
+    c.mapStage = 4;
+    c.stageOrdinary = true;
+    int groupCount{};
+    c.route = RouteModeRoute(c, runtime, s, player);
+    groupCount = static_cast<int>(c.route.size());
+    c.lastSource = 0;
     c.groupsDone = 0;
     c.cursor = 0;
     if (c.route.empty()) {
@@ -4344,7 +4606,7 @@ void StartScene(Context& c, Runtime& runtime, const Settings& s,
             c.phase = Phase::Idle;
             return;
         }
-    FinishScene(c, runtime, s, now);
+        FinishScene(c, runtime, s, now);
         return;
     }
     c.current = "scene " + std::to_string(scene) + " routes " + std::to_string(c.route.size()) +
@@ -4359,6 +4621,35 @@ void StartScene(Context& c, Runtime& runtime, const Settings& s,
             "live boss data ok; skip scene " + std::to_string(scene));
     }
     if (!StartCurrent(c, s, player, now)) RouteExhausted(c, runtime, s, player, now);
+}
+
+void TickRestore(Context& c, Runtime& runtime, const Settings& s,
+                 const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
+    if (!c.restoreActive) {
+        c.ordinarySnapshotValid = false;
+        c.stageOrdinary = false;
+        AdvanceStage(c, runtime, s, player, now);
+        return;
+    }
+    bool done = false;
+    bool ok = false;
+    CabbirdUnityPlayerWriteResultV1 state{sizeof(state)};
+    if (c.teleport != nullptr && c.teleport->state != nullptr &&
+        Succeeded(c.teleport->state(c.teleport->user, &state)) &&
+        state.request_sequence != c.restoreBaseline &&
+        state.entity_id == c.restoreEntity) {
+        done = true;
+        ok = state.result_code == CABBIRD_UNITY_PLAYER_WRITE_V1_RESULT_OK;
+    }
+    if (!done && now >= c.restoreDeadline) done = true;
+    if (!done) return;
+    c.restoreActive = false;
+    c.ordinarySnapshotValid = false;
+    c.stageOrdinary = false;
+    if (!ok)
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
+            "ordinary restore teleport did not confirm; continuing");
+    AdvanceStage(c, runtime, s, player, now);
 }
 
 // ---------------------------------------------------------------------------
@@ -4922,7 +5213,7 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
         Access advanceAccess(runtime, c.bossTable);
         bool remaining = false;
         for (const auto& info : advanceAccess.Monsters()) {
-            if (!Wanted(advanceAccess, info, s)) continue;
+            if (!TargetWanted(c, advanceAccess, info, s)) continue;
             if (c.killedIds.count(info.id) != 0) continue;
             if (info.uuid != 0 && c.killedUuids.count(info.uuid) != 0) continue;
             remaining = true;
@@ -5873,10 +6164,31 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             c.aoiPending = false;
             RestoreAoiScale(c, cleanup);
             const auto player = ReadPlayer(c.player);
-            if (PlayerValid(player)) {
-                MoveAoi(c, cleanup, player.position[0], player.position[1],
-                    player.position[2]);
+            const bool useSnapshot = c.ordinarySnapshotValid;
+            const double tx = useSnapshot ? c.ordinarySnapshotPos[0] : player.position[0];
+            const double ty = useSnapshot ? c.ordinarySnapshotPos[1] : player.position[1];
+            const double tz = useSnapshot ? c.ordinarySnapshotPos[2] : player.position[2];
+            if (PlayerValid(player) || useSnapshot)
+                MoveAoi(c, cleanup, tx, ty, tz);
+            if (useSnapshot && PlayerValid(player) && c.teleport != nullptr &&
+                c.teleport->teleport != nullptr) {
+                const double dx = player.position[0] - tx;
+                const double dy = player.position[1] - ty;
+                const double dz = player.position[2] - tz;
+                if (dx * dx + dy * dy + dz * dz > 0.25) {
+                    CabbirdUnityPlayerWriteRequestV1 request{sizeof(request)};
+                    request.entity_id = player.entity_id;
+                    request.position[0] = static_cast<float>(tx);
+                    request.position[1] = static_cast<float>(ty);
+                    request.position[2] = static_cast<float>(tz);
+                    if (Succeeded(c.teleport->teleport(c.teleport->user, &request)))
+                        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                            "loop stopped: ordinary position restore teleported");
+                }
             }
+            c.ordinarySnapshotValid = false;
+            c.restoreActive = false;
+            c.stageOrdinary = false;
             Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                 "loop stopped: presence cleared, AOI restored");
         }
@@ -5920,13 +6232,13 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         const auto now = Clock::now();
         TickPlanAItem(c, runtime, settings, now);
         TickPlanAEntity(c, runtime, settings, now);
-        if (c.running.load(std::memory_order_acquire) && !c.aoiScaleApplied) {
-            const bool bossOnly = settings.ordinary == 0 &&
-                (settings.elite != 0 || settings.boss != 0 || settings.weekly != 0);
-            // Boss-only runs always teleport the player; keep scale 1 as in
-            // 0.19.26. AOI center scan is only for non-boss routes.
-            const float scale = bossOnly ? 1.f : settings.aoiScale;
-            if (scale != 1.f) ApplyAoiScale(c, runtime, scale);
+        if (c.running.load(std::memory_order_acquire)) {
+            if (c.stageOrdinary && settings.ordinary != 0) {
+                if (!c.aoiScaleApplied && settings.aoiScale != 1.f)
+                    ApplyAoiScale(c, runtime, settings.aoiScale);
+            } else if (!c.stageOrdinary && c.aoiScaleApplied) {
+                RestoreAoiScale(c, runtime);
+            }
         }
         if (c.running.load(std::memory_order_acquire)) TickAoiBenchmark(c, runtime, settings, now);
         if (c.hooks != nullptr &&
@@ -5967,6 +6279,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             case Phase::Travel: TickTravel(c, runtime, settings, player, now); break;
             case Phase::Settle: TickSettle(c, runtime, settings, player, now); break;
             case Phase::Kill: TickKill(c, runtime, *api, settings, player, now); break;
+            case Phase::Restore: TickRestore(c, runtime, settings, player, now); break;
             default: break;
         }
         return Ok();
@@ -6004,6 +6317,7 @@ std::string PhaseName(Context& c, Phase phase) {
         case Phase::Kill: return c.text.Text("phase.kill", "Clearing");
         case Phase::Switch: return c.text.Text("phase.switch", "Switching map");
         case Phase::Wait: return c.text.Text("phase.wait", "Waiting to rescan");
+        case Phase::Restore: return c.text.Text("phase.restore", "Restoring ordinary position");
     }
     return {};
 }
@@ -6061,6 +6375,9 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             if (!running) {
                 for (auto& done : c.done) done = false;
                 for (auto& remain : c.bossRemain) remain = false;
+                c.ordinarySnapshotValid = false;
+                c.restoreActive = false;
+                c.stageOrdinary = false;
                 c.sweepPositions.clear();
                 c.passStarted = Clock::now();
                 c.passKilled = false;
