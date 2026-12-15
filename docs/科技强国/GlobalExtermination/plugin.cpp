@@ -142,7 +142,7 @@ Json Schema() {
         {"maxHits", Integer(1, 64)},
         {"respawnWait", Number(60, 900)},
         {"rescanInterval", Number(5, 120)},
-        {"aoiScale", Number(1, 16)},
+        {"aoiScale", Number(1, 18)},
         {"aoiScan", Toggle()},
         {"createEntities", Toggle()},
         {"aoiBenchmark", Toggle()},
@@ -166,7 +166,7 @@ bool Valid(const Settings& s) {
         s.maxHits >= 1 && s.maxHits <= 64 && std::isfinite(s.respawnWait) &&
         s.respawnWait >= 60.f && s.respawnWait <= 900.f && std::isfinite(s.rescanInterval) &&
         s.rescanInterval >= 5.f && s.rescanInterval <= 120.f && std::isfinite(s.aoiScale) &&
-        s.aoiScale >= 1.f && s.aoiScale <= 16.f && toggle(s.aoiScan) && toggle(s.createEntities) &&
+        s.aoiScale >= 1.f && s.aoiScale <= 18.f && toggle(s.aoiScan) && toggle(s.createEntities) &&
         toggle(s.aoiBenchmark) && toggle(s.planACreate) && toggle(s.planATestOnly) &&
         toggle(s.instantKill) && toggle(s.humanize);
 }
@@ -858,6 +858,10 @@ struct Context {
     bool aoiScaleApplied{};
     bool aoiMoved{};
     bool aoiPending{};
+    int aoiImportantRange{};
+    int aoiOtherRange{};
+    int aoiFlyRange{};
+    int aoiCoverageRadius{};
     Vector3 aoiTarget{};
     bool aoiTargetValid{};
     Clock::time_point aoiRefreshAt{};
@@ -1661,6 +1665,24 @@ int AoiCreateRange(Context& c, Runtime& r, const char* typeName) {
             std::string("range ") + typeName + " error=" + error.what());
         return -1;
     }
+}
+
+int ReadAoiCoverage(Context& c, Runtime& r) {
+    c.aoiImportantRange = AoiCreateRange(c, r, "ImportantMonster");
+    c.aoiOtherRange = AoiCreateRange(c, r, "OtherMonster");
+    c.aoiFlyRange = AoiCreateRange(c, r, "FlyMonster");
+    int coverage = 0;
+    for (const int value : {c.aoiImportantRange, c.aoiOtherRange, c.aoiFlyRange}) {
+        if (value <= 0) continue;
+        coverage = coverage == 0 ? value : std::min(coverage, value);
+    }
+    c.aoiCoverageRadius = coverage;
+    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+        "AOI create ranges important=" + std::to_string(c.aoiImportantRange) +
+            " other=" + std::to_string(c.aoiOtherRange) +
+            " fly=" + std::to_string(c.aoiFlyRange) +
+            " coverage=" + std::to_string(c.aoiCoverageRadius));
+    return coverage;
 }
 
 void TickAoiBenchmark(Context& c, Runtime& r, const Settings& s, Clock::time_point now) {
@@ -2672,6 +2694,47 @@ std::vector<Visit> BuildVerifyRoute(Context& c, int scene, const Settings& s) {
 // Level-3 verify from the client map snapshot: every fixed/random enemy object
 // in the scene, filtered by the server data state (active and not complete).
 // This is the whole-map source MapStore does not provide.
+int ReadEnemyPetId(Runtime& r, int enemyConfig);
+
+bool SnapshotTargetAllowed(Context& c, Runtime& r, int scene, int objectId,
+                           const Vector3& point) {
+    if (!c.stageOrdinary) return true;
+    if (NearBossPoint(c, scene, point.x, point.z)) return false;
+    try {
+        auto* tableClass = r.Class("Azur.Gameplay.Table.TDWorldmapTable");
+        const Method* getRow = tableClass
+            ? r.TryMethod(tableClass, "GetData", "Azur.Gameplay.Table.TDWorldmap",
+                {"System.Int32", "System.Int32"}, true)
+            : nullptr;
+        if (getRow != nullptr) {
+            int idArg = objectId;
+            int sceneArg = scene;
+            auto* row = r.Invoke(getRow, nullptr, {&idArg, &sceneArg});
+            if (row != nullptr) {
+                auto* rowClass = r.Api().v1.il2cpp_object_get_class(row);
+                if (const Method* getExpand = r.TryMethod(rowClass, "get_expandId",
+                        "System.Int32")) {
+                    auto* boxed = r.Invoke(getExpand, row);
+                    if (boxed != nullptr) {
+                        const int petId = ReadEnemyPetId(
+                            r, r.Value<std::int32_t>(boxed));
+                        if (petId > 0) {
+                            const Category category = c.bossTable.Of(petId);
+                            if (category == Category::Protected ||
+                                category == Category::Boss ||
+                                category == Category::Weekly)
+                                return false;
+                            if (category == Category::Elite) return true;
+                        }
+                    }
+                }
+            }
+        }
+    } catch (...) {}
+    // Unknown data is kept; only known non-ordinary categories are excluded.
+    return true;
+}
+
 std::vector<Visit> BuildSnapshotVerifyRoute(Context& c, Runtime& r, const WorldView& view,
                                             int scene, const Settings& s) {
     std::vector<Visit> route;
@@ -2681,7 +2744,10 @@ std::vector<Visit> BuildSnapshotVerifyRoute(Context& c, Runtime& r, const WorldV
             {"System.Int32", "Lens.Gameplay.Modules.Azur.EWorldObjectType"}, false);
         const Method* getServer = r.TryMethod(mapClass, "GetServerData", "@ref", {"System.Int32"});
         if (getIds == nullptr) return route;
-        const double skip = std::max(60.0, static_cast<double>(s.clusterRadius) * 0.75);
+        // In AOI mode the dynamic sweep claims snapshot coverage; verify every
+        // surviving ordinary target instead of reusing the old 60 m guess.
+        const double skip = s.aoiScan != 0 ? 0.0 :
+            std::max(60.0, static_cast<double>(s.clusterRadius) * 0.75);
         for (const char* typeName : {"FixedEnemies", "RandomEnemies"}) {
             int type{};
             try {
@@ -2723,6 +2789,7 @@ std::vector<Visit> BuildSnapshotVerifyRoute(Context& c, Runtime& r, const WorldV
                 if (c.stageOrdinary &&
                     NearBossPoint(c, scene, point.x, point.z))
                     continue;
+                if (!SnapshotTargetAllowed(c, r, scene, id, point)) continue;
                 const double dx = point.x, dz = point.z;
                 bool duplicate = false;
                 for (const auto& visit : route) {
@@ -2735,7 +2802,7 @@ std::vector<Visit> BuildSnapshotVerifyRoute(Context& c, Runtime& r, const WorldV
                     const double sx = sweep[0] - dx, sz = sweep[2] - dz;
                     nearest = std::min(nearest, sx * sx + sz * sz);
                 }
-                if (std::sqrt(nearest) <= skip) continue;
+                if (skip > 0.0 && std::sqrt(nearest) <= skip) continue;
                 Visit visit;
                 visit.scene = scene;
                 visit.x = point.x;
@@ -2937,8 +3004,7 @@ void RouteExhausted(Context& c, Runtime& runtime, const Settings& s,
         FinishScene(c, runtime, s, now);
         return;
     }
-    if (c.mapStage == 0 && !c.verifying && s.aoiScan == 0 &&
-        s.ordinary != 0) {
+    if (c.mapStage == 0 && !c.verifying && s.ordinary != 0) {
         WorldView view;
         std::string detail;
         if (OpenWorld(runtime, view, detail)) {
@@ -3163,7 +3229,7 @@ std::string EmptyRouteHint(Context& c, const Settings& s) {
 // scan points. This covers wild/random spawns the static table does not list,
 // so verify has far less left to do.
 std::vector<Visit> BuildSnapshotSweepRoute(Context& c, Runtime& r, const WorldView& view,
-                                           int scene, double spacing) {
+                                           int scene, double coverage) {
     std::vector<Visit> route;
     try {
         auto* mapClass = r.Api().v1.il2cpp_object_get_class(view.map);
@@ -3175,6 +3241,7 @@ std::vector<Visit> BuildSnapshotSweepRoute(Context& c, Runtime& r, const WorldVi
         const Method* getPos = r.TryMethod(r.Api().v1.il2cpp_object_get_class(manager),
             "GetWorldMapCreatePos", "System.Boolean", {"System.Int32", "UnityEngine.Vector3&"});
         if (getPos == nullptr) return route;
+        std::vector<Vector3> positions;
         for (const char* typeName : {"FixedEnemies", "RandomEnemies"}) {
             int type{};
             try {
@@ -3194,27 +3261,73 @@ std::vector<Visit> BuildSnapshotSweepRoute(Context& c, Runtime& r, const WorldVi
                 if (c.stageOrdinary &&
                     NearBossPoint(c, scene, point.x, point.z))
                     continue;
-                bool duplicate = false;
-                for (const auto& visit : route) {
-                    const double dx = visit.x - point.x, dz = visit.z - point.z;
-                    if (dx * dx + dz * dz < spacing * spacing) { duplicate = true; break; }
-                }
-                if (duplicate) continue;
-                Visit visit;
-                visit.scene = scene;
-                visit.x = point.x;
-                visit.y = point.y;
-                visit.z = point.z;
-                visit.groups = 1;
-                visit.stage = Stage::Cluster;
-                route.push_back(visit);
-                if (route.size() >= 45) break;
+                if (!SnapshotTargetAllowed(c, r, scene, id, point))
+                    continue;
+                positions.push_back(point);
             }
-            if (route.size() >= 45) break;
+        }
+        if (coverage <= 0 || !std::isfinite(coverage) || positions.empty()) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "route snapshot sweep scene " + std::to_string(scene) +
+                    " coverage unavailable; positions=" +
+                    std::to_string(positions.size()));
+            return route;
+        }
+        const double radius = coverage * 0.85;
+        const double radius2 = radius * radius;
+        std::vector<char> covered(positions.size(), 0);
+        std::vector<Vector3> centers;
+        std::size_t coveredCount = 0;
+        const auto markCovered = [&](const Vector3& center) {
+            for (std::size_t i = 0; i < positions.size(); ++i) {
+                if (covered[i]) continue;
+                const double dx = positions[i].x - center.x;
+                const double dy = positions[i].y - center.y;
+                const double dz = positions[i].z - center.z;
+                if (dx * dx + dy * dy + dz * dz <= radius2) {
+                    covered[i] = 1;
+                    ++coveredCount;
+                }
+            }
+        };
+        centers.push_back(positions[0]);
+        markCovered(positions[0]);
+        while (coveredCount < positions.size()) {
+            double bestDistance = -1.0;
+            std::size_t best = 0;
+            for (std::size_t i = 0; i < positions.size(); ++i) {
+                if (covered[i]) continue;
+                double nearest = std::numeric_limits<double>::max();
+                for (const auto& center : centers) {
+                    const double dx = positions[i].x - center.x;
+                    const double dy = positions[i].y - center.y;
+                    const double dz = positions[i].z - center.z;
+                    nearest = std::min(nearest, dx * dx + dy * dy + dz * dz);
+                }
+                if (nearest > bestDistance) {
+                    bestDistance = nearest;
+                    best = i;
+                }
+            }
+            centers.push_back(positions[best]);
+            markCovered(positions[best]);
+        }
+        for (const auto& center : centers) {
+            Visit visit;
+            visit.scene = scene;
+            visit.x = center.x;
+            visit.y = center.y;
+            visit.z = center.z;
+            visit.groups = 1;
+            visit.stage = Stage::Cluster;
+            route.push_back(visit);
         }
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-            "route snapshot sweep scene " + std::to_string(scene) + " visits=" +
-                std::to_string(route.size()));
+            "route snapshot sweep scene " + std::to_string(scene) +
+                " positions=" + std::to_string(positions.size()) +
+                " coverage=" + std::to_string(coverage) +
+                " radius=" + std::to_string(radius) +
+                " visits=" + std::to_string(route.size()));
     } catch (...) {}
     return route;
 }
@@ -4691,6 +4804,8 @@ void StartStage(Context& c, Runtime& runtime, const Settings& s,
         }
         if (s.ordinary != 0 && s.aoiScale != 1.f && !c.aoiScaleApplied)
             ApplyAoiScale(c, runtime, s.aoiScale);
+        if (s.ordinary != 0 && s.aoiScan != 0)
+            ReadAoiCoverage(c, runtime);
     }
     c.route.clear();
     c.groupsDone = 0;
@@ -4702,7 +4817,8 @@ void StartStage(Context& c, Runtime& runtime, const Settings& s,
             WorldView view;
             std::string detail;
             if (OpenWorld(runtime, view, detail)) {
-                auto sweep = BuildSnapshotSweepRoute(c, runtime, view, scene, 120.0);
+                auto sweep = BuildSnapshotSweepRoute(c, runtime, view, scene,
+                    c.aoiCoverageRadius > 0 ? static_cast<double>(c.aoiCoverageRadius) : 0.0);
                 if (!sweep.empty()) {
                     c.route = std::move(sweep);
                     c.lastSource = 0;
@@ -6694,10 +6810,10 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 StringView(c.text.Text("settings.weekly", "Kill weekly chiefs")), &settings.weekly);
             // cluster radius hidden in AOI mode; kept in config for non-AOI routes
             std::uint32_t aoiScale = static_cast<std::uint32_t>(
-                std::clamp(std::lround(settings.aoiScale), 1L, 16L));
+                std::clamp(std::lround(settings.aoiScale), 1L, 18L));
             if (ui->input_uint32(ui->user,
                     StringView(c.text.Text("settings.aoi_scale", "AOI load scale")),
-                    &aoiScale, 1, 16) != 0)
+                    &aoiScale, 1, 18) != 0)
                 settings.aoiScale = static_cast<float>(aoiScale);
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.aoi_scan", "AOI scan without teleport")),
@@ -6842,7 +6958,7 @@ CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** out) noex
                 if (Valid(loaded)) {
                     context->settings = loaded;
                     context->settings.aoiScale = static_cast<float>(
-                        std::clamp(std::lround(context->settings.aoiScale), 1L, 16L));
+                        std::clamp(std::lround(context->settings.aoiScale), 1L, 18L));
                     context->settings.instantKill = 0;
                 }
             } catch (...) {}
