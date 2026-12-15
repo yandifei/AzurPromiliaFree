@@ -889,6 +889,7 @@ struct Context {
     bool aoiVisitGroupsValid{};
     int visitTargetPeak{};
     int aoiEmptyCenters{};
+    int aoiStaticPass{};
     int killNoProgressRounds{};
     int aoiRangeProbePhase{};
     Clock::time_point aoiRangeProbeAt{};
@@ -3030,7 +3031,7 @@ void RouteExhausted(Context& c, Runtime& runtime, const Settings& s,
         // server "active" flags can remain set, and that second pass only walks
         // empty coordinates.
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-            "ordinary sweep finished; remove second-pass verify");
+            "ordinary static sweep finished; no live-group replan");
         if (s.aoiScan != 0)
             Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                 "AOI sweep summary scene=" + std::to_string(c.routeScene) +
@@ -3045,10 +3046,10 @@ void RouteExhausted(Context& c, Runtime& runtime, const Settings& s,
 void NextVisit(Context& c, Runtime& runtime, const Settings& s,
                const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
     bool routeRewritten = false;
-    if (c.visitAoi && c.stageOrdinary && s.aoiScan != 0 && s.routeMode == 0 &&
-        !c.route.empty() && c.cursor < c.route.size()) {
-        routeRewritten = UpdateAoiRouteAfterVisit(c, runtime, s);
-    }
+    // Ordinary full-map AOI sweep: the route is fixed from the whole-map
+    // static positions. Do not rebuild it from live groups here; a lingering
+    // boss target used to make the first two centres alternate and starve the
+    // remaining centres.
     c.travel.active = false;
     c.presenceTargetValid.store(false);
     c.advanceNow.store(false);
@@ -3115,6 +3116,14 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
         c.sweepPositions.push_back({c.route[c.cursor].x, c.route[c.cursor].y, c.route[c.cursor].z});
         c.groupsDone += c.route[c.cursor].groups;
         ++c.cursor;
+    }
+    if (c.stageOrdinary && s.aoiScan != 0 && s.routeMode == 0 && !c.route.empty() &&
+        c.cursor >= c.route.size() && c.aoiStaticPass == 0) {
+        c.aoiStaticPass = 1;
+        c.cursor = 0;
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "AOI static sweep second pass scene=" + std::to_string(c.routeScene) +
+                " points=" + std::to_string(c.route.size()));
     }
     if (StartCurrent(c, s, player, now)) return;
     RouteExhausted(c, runtime, s, player, now);
@@ -4864,6 +4873,7 @@ void StartStage(Context& c, Runtime& runtime, const Settings& s,
     c.aoiPlannedCoverage = 0.0;
     c.aoiMeasuredCoverage = 0.0;
     c.aoiEmptyCenters = 0;
+    c.aoiStaticPass = 0;
     c.groupsDone = 0;
     c.cursor = 0;
     const Settings stageS = StageSettings(s, stage);
@@ -7984,6 +7994,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.33.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.34.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
