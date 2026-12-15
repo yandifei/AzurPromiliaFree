@@ -423,5 +423,6 @@ GetAOIVisibleRange=80, GetEnemyVisibleRange=30, GetEnemyInvisibleDist=5
   但只杀了 54 个。
 
 0.29.0 使用实时组过滤候选、每点重建路线、目标按 `hits` 轮转、每轮 8–12 个目标、
-最大轮数按目标峰值扩展到 40–400。AOI 范围仍以 `EntityManager` 当前已加载实体的
+最大轮数按目标峰值扩展到 40–400；0.30.0 已取消目标数和轮数两项限制，每轮提交 AOI
+内全部合法目标。AOI 范围仍以 `EntityManager` 当前已加载实体的
 `farthestXZ` 为准，不能用整图敌人组的最远距离代替。
