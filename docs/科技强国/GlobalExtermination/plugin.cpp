@@ -3012,14 +3012,10 @@ bool StartCurrent(Context& c, const Settings& s, const CabbirdUnityPlayerSnapsho
     c.storySuppressedId.store(0, std::memory_order_release);
     c.storySuppressFailedLoggedId = 0;
     while (c.cursor < c.route.size()) {
-        // 0.20.0 showed that AOI-only can load a boss entity but its strikes do
-        // not kill it. Boss visits must teleport the player so the server sees
-        // the presence; AOI center scan remains for non-boss visits only.
-        if (s.aoiScan != 0 && !c.route[c.cursor].boss) {
-            c.aoiPending = true;
-            c.phase = Phase::Travel;
-            return true;
-        }
+        // Ordinary set-cover visits now teleport the player as well. The
+        // server AOI follows the controlled character; moving only the local
+        // AOI window leaves server-side groups behind, which is why 0.36.0
+        // killed only 60 in the first map despite 2 planned centres.
         StartTravel(c, c.route[c.cursor], player, now);
         if (c.travel.active) {
             c.phase = Phase::Travel;
@@ -5546,6 +5542,13 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
             c.aoiTargetValid = true;
             c.aoiRefreshAt = now;
             c.visitBoss = visit.boss;
+            c.visitAoi = s.aoiScan != 0 && !visit.boss;
+            if (c.visitAoi) {
+                c.aoiLoadUntil = now + std::chrono::seconds(15);
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "AOI teleport visit center=" + std::to_string(visit.x) + "," +
+                        std::to_string(visit.z));
+            }
             c.visitStage = visit.stage;
             c.visitKillsStart = c.kills.load(std::memory_order_relaxed);
                 c.visitBossKillsStart = c.bossKills.load(std::memory_order_relaxed);
@@ -5554,6 +5557,7 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
             c.killedUuids.clear();
         } else {
             c.visitBoss = false;
+            c.visitAoi = false;
         }
         c.phase = Phase::Settle;
         c.settleAt = now + std::chrono::milliseconds(300);
@@ -5562,6 +5566,8 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
             // game play its CG, then strike the entity once it is in battle.
             c.settleDeadline = now + std::chrono::milliseconds(
                 static_cast<int>(30000));
+        } else if (c.visitAoi) {
+            c.settleDeadline = now + std::chrono::milliseconds(15000);
         } else {
             c.settleDeadline = now + std::chrono::milliseconds(4000);
         }
@@ -8178,6 +8184,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.36.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.37.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
