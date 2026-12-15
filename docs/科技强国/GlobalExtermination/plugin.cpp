@@ -3012,10 +3012,16 @@ bool StartCurrent(Context& c, const Settings& s, const CabbirdUnityPlayerSnapsho
     c.storySuppressedId.store(0, std::memory_order_release);
     c.storySuppressFailedLoggedId = 0;
     while (c.cursor < c.route.size()) {
-        // Ordinary set-cover visits now teleport the player as well. The
-        // server AOI follows the controlled character; moving only the local
-        // AOI window leaves server-side groups behind, which is why 0.36.0
-        // killed only 60 in the first map despite 2 planned centres.
+        // Ordinary visits move only the AOI window. This is the established
+        // design: the player stays put, the enlarged AOI window streams the
+        // remote enemies, and the damage pipeline handles them. Boss visits
+        // still teleport because their server presence and challenge trigger
+        // need the controlled character at the boss point.
+        if (s.aoiScan != 0 && !c.route[c.cursor].boss) {
+            c.aoiPending = true;
+            c.phase = Phase::Travel;
+            return true;
+        }
         StartTravel(c, c.route[c.cursor], player, now);
         if (c.travel.active) {
             c.phase = Phase::Travel;
@@ -3309,24 +3315,25 @@ std::vector<Visit> BuildAoiCenters(int scene, const std::vector<AoiCandidate>& c
             static_cast<float>(candidates[index].y),
             static_cast<float>(candidates[index].z)};
     };
+    centers.push_back(firstPoint(0));
+    markCovered(centers.back());
     while (coveredCount < candidates.size()) {
-        int bestNew = -1;
+        double bestDistance = -1.0;
         std::size_t best = 0;
         for (std::size_t i = 0; i < candidates.size(); ++i) {
-            int newCovered = 0;
-            for (std::size_t j = 0; j < candidates.size(); ++j) {
-                if (covered[j]) continue;
-                const double dx = candidates[j].x - candidates[i].x;
-                const double dy = candidates[j].y - candidates[i].y;
-                const double dz = candidates[j].z - candidates[i].z;
-                if (dx * dx + dy * dy + dz * dz <= radius2) ++newCovered;
+            if (covered[i]) continue;
+            double nearest = std::numeric_limits<double>::max();
+            for (const auto& center : centers) {
+                const double dx = candidates[i].x - center.x;
+                const double dy = candidates[i].y - center.y;
+                const double dz = candidates[i].z - center.z;
+                nearest = std::min(nearest, dx * dx + dy * dy + dz * dz);
             }
-            if (newCovered > bestNew) {
-                bestNew = newCovered;
+            if (nearest > bestDistance) {
+                bestDistance = nearest;
                 best = i;
             }
         }
-        if (bestNew <= 0) break;
         centers.push_back(firstPoint(best));
         markCovered(centers.back());
     }
@@ -5542,13 +5549,6 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
             c.aoiTargetValid = true;
             c.aoiRefreshAt = now;
             c.visitBoss = visit.boss;
-            c.visitAoi = s.aoiScan != 0 && !visit.boss;
-            if (c.visitAoi) {
-                c.aoiLoadUntil = now + std::chrono::seconds(15);
-                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                    "AOI teleport visit center=" + std::to_string(visit.x) + "," +
-                        std::to_string(visit.z));
-            }
             c.visitStage = visit.stage;
             c.visitKillsStart = c.kills.load(std::memory_order_relaxed);
                 c.visitBossKillsStart = c.bossKills.load(std::memory_order_relaxed);
@@ -5566,8 +5566,6 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
             // game play its CG, then strike the entity once it is in battle.
             c.settleDeadline = now + std::chrono::milliseconds(
                 static_cast<int>(30000));
-        } else if (c.visitAoi) {
-            c.settleDeadline = now + std::chrono::milliseconds(15000);
         } else {
             c.settleDeadline = now + std::chrono::milliseconds(4000);
         }
@@ -5873,6 +5871,8 @@ std::string AoiLoadedExtent(Context& c, Runtime& runtime, double x, double z) {
         if (CollectLiveEnemyGroups(runtime, x, z, groups, totalUnits, groupFarthest,
                 &groupError)) {
             int matched = 0;
+            int aliveUnits = 0;
+            for (const auto& group : groups) aliveUnits += group.aliveUnits;
             for (const auto& group : groups) {
                 for (const auto& candidate : c.aoiCandidates) {
                     if (candidate.objectId == group.objectId) { ++matched; break; }
@@ -5885,6 +5885,7 @@ std::string AoiLoadedExtent(Context& c, Runtime& runtime, double x, double z) {
             c.aoiVisitFarthest = std::max(c.aoiVisitFarthest, farthest);
             text += " groupMgrGroups=" + std::to_string(groups.size()) +
                 " groupMgrUnits=" + std::to_string(totalUnits) +
+                " groupMgrAlive=" + std::to_string(aliveUnits) +
                 " matchedCandidates=" + std::to_string(matched) +
                 " groupMgrFarthestXZ=" +
                 std::to_string(static_cast<int>(std::lround(groupFarthest)));
@@ -6490,13 +6491,19 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
         const double az = c.route.empty() ? 0.0 : c.route[c.cursor].z;
         const bool routeBoss = !c.route.empty() && c.route[c.cursor].boss;
         const int routePet = c.route.empty() ? 0 : c.route[c.cursor].petId;
+        const double centerDx = player.position[0] - ax;
+        const double centerDz = player.position[2] - az;
+        const double centerDistance = std::sqrt(centerDx * centerDx + centerDz * centerDz);
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "AOI target appeared routeBoss=" + std::to_string(routeBoss ? 1 : 0) +
                 " pet=" + std::to_string(routePet) +
                 " center=" + std::to_string(ax) + "," + std::to_string(az) +
                 " targets=" + std::to_string(targets) + " " +
                 AoiNearbySummary(c, runtime, ax, az) + " " +
-                AoiLoadedExtent(c, runtime, ax, az));
+                AoiLoadedExtent(c, runtime, ax, az) +
+                " player=" + std::to_string(player.position[0]) + "," +
+                std::to_string(player.position[2]) +
+                " centerDist=" + std::to_string(centerDistance));
     }
     if (targets > 0 && now >= c.aoiLoadUntil) {
         c.phase = Phase::Kill;
@@ -8184,6 +8191,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.37.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.37.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
