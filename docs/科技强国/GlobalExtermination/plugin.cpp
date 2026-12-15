@@ -890,6 +890,10 @@ struct Context {
     int visitTargetPeak{};
     int aoiEmptyCenters{};
     int killNoProgressRounds{};
+    int aoiRangeProbePhase{};
+    Clock::time_point aoiRangeProbeAt{};
+    float aoiRangeProbeOriginalScale{1.f};
+    double aoiRangeProbeCenter[3]{};
     Vector3 aoiTarget{};
     bool aoiTargetValid{};
     Clock::time_point aoiRefreshAt{};
@@ -1811,17 +1815,10 @@ int ReadAoiCoverage(Context& c, Runtime& r) {
             if (boxed != nullptr) scale = r.Value<float>(boxed);
         }
     } catch (...) {}
-    // GetCreateRange() returns each object's create check radius (56 in the
-    // current build), not the AOI window radius.  The game's enemy AOI window
-    // base was confirmed by the live 8x logs: loaded groups reached 1631 m
-    // from the AOI centre, matching a 200 m base * 8.  Keep using the
-    // create-range value in the log for diagnosis, but plan with the larger
-    // AOI window so the first route is not over-fragmented.
-    constexpr double kAoiWindowBase = 200.0;
-    const int createCoverage = static_cast<int>(std::lround(baseCoverage * scale));
-    const int windowCoverage =
-        static_cast<int>(std::lround(kAoiWindowBase * static_cast<double>(scale)));
-    const int coverage = std::max(createCoverage, windowCoverage);
+    // AOI actual range is being measured by the automatic AOI range probe.
+    // Until that probe returns the real scale-1 and scale-8 window, keep the
+    // known create-range value instead of guessing a window base.
+    const int coverage = static_cast<int>(std::lround(baseCoverage * scale));
     c.aoiCoverageRadius = coverage;
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
         "AOI create ranges important=" + std::to_string(c.aoiImportantRange) +
@@ -1829,8 +1826,6 @@ int ReadAoiCoverage(Context& c, Runtime& r) {
             " fly=" + std::to_string(c.aoiFlyRange) +
             " base=" + std::to_string(baseCoverage) +
             " scale=" + std::to_string(scale) +
-            " createCoverage=" + std::to_string(createCoverage) +
-            " windowCoverage=" + std::to_string(windowCoverage) +
             " coverage=" + std::to_string(c.aoiCoverageRadius) +
             " debugVisible=" + std::to_string(visibleImportant) + "/" +
                 std::to_string(visibleOther) + "/" + std::to_string(visibleFly) +
@@ -5589,7 +5584,7 @@ bool CollectLiveEnemyGroups(Runtime& runtime, double centerX, double centerZ,
                         if (boxed != nullptr) {
                             const Vector3 position =
                                 runtime.Value<Vector3>(boxed, "UnityEngine.Vector3");
-                            if (std::isfinite(position.x) && std::isfinite(position.z)) {
+                            if (alive && std::isfinite(position.x) && std::isfinite(position.z)) {
                                 entry.x = position.x;
                                 entry.z = position.z;
                                 const double dx = position.x - centerX;
@@ -5766,6 +5761,176 @@ std::string AoiLoadedExtent(Context& c, Runtime& runtime, double x, double z) {
         return text;
     } catch (...) {
         return "loaded=?";
+    }
+}
+
+std::string AoiDebugDesc(Runtime& runtime, const char* typeName) {
+    try {
+        auto* cls = runtime.Class("Lens.Gameplay.Modules.Azur.WorldAOIMgr");
+        const Method* method = cls
+            ? runtime.TryMethod(cls, "GetWorldAOIDebugDesc", "System.String",
+                {"Lens.Gameplay.Modules.Azur.EAOICheckType"}, true)
+            : nullptr;
+        if (method == nullptr) return "missing";
+        int type = runtime.Enum("Lens.Gameplay.Modules.Azur.EAOICheckType", typeName);
+        auto* boxed = runtime.Invoke(method, nullptr, {&type});
+        if (boxed == nullptr) return "null";
+        const auto value = runtime.View().ReadString(boxed, 512);
+        return value ? *value : "unreadable";
+    } catch (...) {
+        return "error";
+    }
+}
+
+void AoiRangeSummary(Context& c, Runtime& runtime, const CabbirdUnityPlayerSnapshotV1& player,
+                     float scale) {
+    try {
+        ReadAoiCoverage(c, runtime);
+        const double x = c.aoiRangeProbeCenter[0];
+        const double z = c.aoiRangeProbeCenter[2];
+        Access access(runtime, c.bossTable);
+        const auto infos = access.Monsters();
+        int loaded = 0;
+        double farthestLoaded = 0.0;
+        for (const auto& info : infos) {
+            const double dx = info.x - x;
+            const double dz = info.z - z;
+            farthestLoaded = std::max(farthestLoaded, std::sqrt(dx * dx + dz * dz));
+            ++loaded;
+        }
+        std::vector<LiveEnemyGroup> groups;
+        int units = 0;
+        double farthestGroup = 0.0;
+        std::string groupError;
+        const bool groupsOk = CollectLiveEnemyGroups(runtime, x, z, groups, units,
+            farthestGroup, &groupError);
+        int itemCount = -1;
+        int rangeCheckCount = -1;
+        try {
+            auto* cls = runtime.Class("Lens.Gameplay.Modules.Azur.WorldAOIMgr");
+            const Method* getAoi = cls
+                ? runtime.TryMethod(cls, "get_AOI", "@ref", {}, true) : nullptr;
+            Object* aoi = getAoi ? runtime.Invoke(getAoi) : nullptr;
+            if (aoi != nullptr) {
+                auto* aoiClass = runtime.Api().v1.il2cpp_object_get_class(aoi);
+                const auto readCount = [&](const char* methodName) {
+                    const Method* getDict = runtime.TryMethod(aoiClass, methodName, "@ref", {});
+                    Object* dict = getDict ? runtime.Invoke(getDict, aoi) : nullptr;
+                    if (dict == nullptr) return -1;
+                    const Method* count = runtime.TryMethod(
+                        runtime.Api().v1.il2cpp_object_get_class(dict), "get_Count",
+                        "System.Int32");
+                    if (count == nullptr) return -2;
+                    auto* boxed = runtime.Invoke(count, dict);
+                    return boxed ? runtime.Value<std::int32_t>(boxed) : -2;
+                };
+                itemCount = readCount("GetCreateItemDict");
+                rangeCheckCount = readCount("GetRangeCheckDict");
+            }
+        } catch (...) {}
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "AOI range probe scale=" + std::to_string(scale) +
+                " center=" + std::to_string(x) + "," + std::to_string(z) +
+                " player=" + std::to_string(player.position[0]) + "," +
+                std::to_string(player.position[1]) + "," +
+                std::to_string(player.position[2]) +
+                " loadedMonsters=" + std::to_string(loaded) +
+                " farthestLoadedXZ=" + std::to_string(static_cast<int>(std::lround(farthestLoaded))) +
+                " localGroups=" + std::to_string(groups.size()) +
+                " localUnits=" + std::to_string(units) +
+                " farthestGroupXZ=" + std::to_string(static_cast<int>(std::lround(farthestGroup))) +
+                " aiItems=" + std::to_string(itemCount) +
+                " rangeCheckItems=" + std::to_string(rangeCheckCount) +
+                " debugVisible=" + std::to_string(
+                    AoiRuntimeInt(c, runtime, "GetWorldAOIDebugVisibleRange", "OtherMonster")) +
+                " debugHeight=" + std::to_string(
+                    AoiRuntimeInt(c, runtime, "GetWorldAOIDebugVisibleHeight", "OtherMonster")) +
+                " desc=" + AoiDebugDesc(runtime, "OtherMonster") +
+                (groupsOk ? "" : " groupError=" + groupError));
+    } catch (const std::exception& error) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            std::string("AOI range probe summary exception: ") + error.what());
+    } catch (...) {}
+}
+
+bool SetAoiScaleRaw(Runtime& runtime, float scale) {
+    try {
+        auto* cls = runtime.Class("Lens.Gameplay.Modules.Azur.WorldAOIMgr");
+        const Method* set = cls
+            ? runtime.TryMethod(cls, "set_AOIRangeScale", "System.Void",
+                {"System.Single"}, true) : nullptr;
+        if (set == nullptr) return false;
+        float value = scale;
+        runtime.Invoke(set, nullptr, {&value});
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+float ReadAoiScaleRaw(Runtime& runtime) {
+    try {
+        auto* cls = runtime.Class("Lens.Gameplay.Modules.Azur.WorldAOIMgr");
+        const Method* get = cls
+            ? runtime.TryMethod(cls, "get_AOIRangeScale", "System.Single", {}, true) : nullptr;
+        if (get == nullptr) return 1.f;
+        auto* boxed = runtime.Invoke(get, nullptr);
+        return boxed ? runtime.Value<float>(boxed) : 1.f;
+    } catch (...) {
+        return 1.f;
+    }
+}
+
+void TickAoiRangeProbe(Context& c, Runtime& runtime,
+                       const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
+    if (c.aoiRangeProbePhase >= 3) return;
+    if (!PlayerValid(player)) return;
+    if (c.running.load(std::memory_order_acquire)) {
+        if (c.aoiRangeProbePhase == 1 || c.aoiRangeProbePhase == 2) {
+            if (!c.aoiScaleApplied) SetAoiScaleRaw(runtime, c.aoiRangeProbeOriginalScale);
+            c.aoiRangeProbePhase = 3;
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "AOI range probe aborted because the loop started");
+        }
+        return;
+    }
+    if (c.aoiRangeProbePhase == 0) {
+        c.aoiRangeProbeOriginalScale = ReadAoiScaleRaw(runtime);
+        c.aoiRangeProbeCenter[0] = player.position[0];
+        c.aoiRangeProbeCenter[1] = player.position[1];
+        c.aoiRangeProbeCenter[2] = player.position[2];
+        SetAoiScaleRaw(runtime, 1.f);
+        MoveAoi(c, runtime, c.aoiRangeProbeCenter[0], c.aoiRangeProbeCenter[1],
+            c.aoiRangeProbeCenter[2]);
+        c.aoiRangeProbePhase = 1;
+        c.aoiRangeProbeAt = now + std::chrono::seconds(8);
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "AOI range probe start scale=1 originalScale=" +
+                std::to_string(c.aoiRangeProbeOriginalScale) +
+                " center=" + std::to_string(c.aoiRangeProbeCenter[0]) + "," +
+                std::to_string(c.aoiRangeProbeCenter[1]) + "," +
+                std::to_string(c.aoiRangeProbeCenter[2]));
+        return;
+    }
+    if (now < c.aoiRangeProbeAt) return;
+    if (c.aoiRangeProbePhase == 1) {
+        AoiRangeSummary(c, runtime, player, 1.f);
+        SetAoiScaleRaw(runtime, 8.f);
+        MoveAoi(c, runtime, c.aoiRangeProbeCenter[0], c.aoiRangeProbeCenter[1],
+            c.aoiRangeProbeCenter[2]);
+        c.aoiRangeProbePhase = 2;
+        c.aoiRangeProbeAt = now + std::chrono::seconds(8);
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "AOI range probe switch to scale=8");
+        return;
+    }
+    if (c.aoiRangeProbePhase == 2) {
+        AoiRangeSummary(c, runtime, player, 8.f);
+        SetAoiScaleRaw(runtime, c.aoiRangeProbeOriginalScale);
+        MoveAoi(c, runtime, player.position[0], player.position[1], player.position[2]);
+        c.aoiRangeProbePhase = 3;
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "AOI range probe done; scale restored to " +
+                std::to_string(c.aoiRangeProbeOriginalScale));
     }
 }
 
@@ -7176,6 +7341,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             c.current = "waiting for the controlling hero";
             return Ok();
         }
+        TickAoiRangeProbe(c, runtime, player, now);
         switch (c.phase) {
             case Phase::Idle: break;
             case Phase::Scan: TickScan(c, runtime, settings, player, now); break;
@@ -7650,6 +7816,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.32.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.32.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
