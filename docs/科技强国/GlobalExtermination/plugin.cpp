@@ -911,6 +911,10 @@ struct Context {
     double presenceX{}, presenceZ{};
     std::uint64_t presenceTimestamp{};
     Clock::time_point presenceNext{};
+    bool presenceScanActive{};
+    std::uint64_t presenceScanRewritesStart{};
+    Clock::time_point presenceScanRetryAt{};
+    int presenceScanPulses{};
     bool benchActive{};
     bool benchDone{};
     int benchIndex{};
@@ -2869,6 +2873,7 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
                const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now);
 bool UpdateAoiRouteAfterVisit(Context& c, Runtime& runtime, const Settings& s);
 int CountRemainingCandidateGroups(Context& c, Runtime& runtime);
+void RestorePresenceScan(Context& c, Runtime& runtime);
 
 void StartTravel(Context& c, const Visit& visit, const CabbirdUnityPlayerSnapshotV1& player,
                  Clock::time_point now) {
@@ -3069,6 +3074,7 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
     // boss target used to make the first two centres alternate and starve the
     // remaining centres.
     c.travel.active = false;
+    RestorePresenceScan(c, runtime);
     c.presenceTargetValid.store(false);
     c.advanceNow.store(false);
     c.bossRefined = false;
@@ -5308,6 +5314,50 @@ void PulsePresence(Context& c, Runtime& r) {
     } catch (...) {}
 }
 
+// Ordinary AOI scanning uses the same no-teleport mechanism as
+// SpecialKiboMarkers: move only the server-side position carried by the game's
+// StateUpdate, and move the local AOI window at the same time. The player's
+// Transform and camera stay at the real position.
+void BeginPresenceScan(Context& c, Runtime& r, double x, double y, double z,
+                       Clock::time_point now) {
+    SetPresenceTarget(c, r, x, y, z);
+    c.presenceScanActive = true;
+    c.presenceScanRewritesStart = c.presenceRewrites.load(std::memory_order_relaxed);
+    c.presenceScanPulses = 0;
+    c.presenceScanRetryAt = now + std::chrono::seconds(1);
+    PulsePresence(c, r);
+    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+        "presence scan center=" + std::to_string(x) + "," + std::to_string(z) +
+            " hook=" + (c.presenceHookActive.load() ? "active" : "inactive"));
+}
+
+void MaintainPresenceScan(Context& c, Runtime& r, Clock::time_point now) {
+    if (!c.presenceScanActive) return;
+    if (c.presenceRewrites.load(std::memory_order_relaxed) != c.presenceScanRewritesStart) return;
+    if (now < c.presenceScanRetryAt) return;
+    if (c.presenceScanPulses >= 12) return;
+    ++c.presenceScanPulses;
+    c.presenceScanRetryAt = now + std::chrono::seconds(1);
+    PulsePresence(c, r);
+    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+        "presence scan retry=" + std::to_string(c.presenceScanPulses) +
+            " stateUpdates=" + std::to_string(c.stateUpdatePackets.load()) +
+            " rewrites=" + std::to_string(c.presenceRewrites.load()) +
+            " hook=" + (c.presenceHookActive.load() ? "active" : "inactive"));
+}
+
+void RestorePresenceScan(Context& c, Runtime& r) {
+    if (!c.presenceScanActive) return;
+    c.presenceScanActive = false;
+    c.presenceTargetValid.store(false, std::memory_order_release);
+    const auto written = c.presenceRewrites.load(std::memory_order_relaxed) -
+        c.presenceScanRewritesStart;
+    PulsePresence(c, r);
+    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+        "presence scan restore rewrites=" + std::to_string(written) +
+            " retries=" + std::to_string(c.presenceScanPulses));
+}
+
 void SendPresenceMove(Context& c, Runtime& r, double x, double y, double z,
                       double vx, double vz, std::uint64_t timestamp) {
     try {
@@ -5500,6 +5550,7 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
                 c.settleDeadline = now + std::chrono::milliseconds(visit.boss ? 15000 : 15000);
                 c.killRounds = 0;
                 c.emptyRounds = 0;
+                BeginPresenceScan(c, runtime, visit.x, visit.y, visit.z, now);
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                     "AOI visit boss=" + std::to_string(visit.boss ? 1 : 0) +
                         " pet=" + std::to_string(visit.petId) +
@@ -6316,6 +6367,9 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "presence diag calls=" + std::to_string(c.netSendCalls.load()) +
                 " stateUpdates=" + std::to_string(c.stateUpdatePackets.load()) +
+                " rewrites=" + std::to_string(c.presenceRewrites.load()) +
+                " targetValid=" + std::to_string(c.presenceTargetValid.load() ? 1 : 0) +
+                " scanActive=" + std::to_string(c.presenceScanActive ? 1 : 0) +
                 " count=" + std::to_string(c.diagCount.load()) +
                 " owner=" + std::to_string(c.diagOwner.load()) +
                 " uuid=" + std::to_string(c.diagUuid.load()) +
@@ -6326,6 +6380,7 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
                 " bytes=" + std::to_string(c.diagBytes.load()) +
                 " proto=" + std::to_string(c.diagProto.load()));
     }
+    MaintainPresenceScan(c, runtime, now);
     if (now < c.settleAt) return;
     if (BossRouteCategory(c)) {
         RefreshStoryState(c, runtime, now);
@@ -6652,6 +6707,7 @@ void SettleStruck(Context& c, Runtime& runtime, Clock::time_point now) {
 void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const Settings& s,
               const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
     HoldPresence(c, runtime, now);
+    MaintainPresenceScan(c, runtime, now);
     if (BossRouteCategory(c)) {
         RefreshStoryState(c, runtime, now);
         if (c.storyPlaying) {
@@ -7595,6 +7651,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
 
         if (c.stopCleanupRequested.exchange(false, std::memory_order_acq_rel)) {
             Runtime cleanup(*api, &c.cache);
+            RestorePresenceScan(c, cleanup);
             c.presenceTargetValid.store(false, std::memory_order_release);
             c.presenceActive = false;
             c.aoiTargetValid = false;
@@ -8006,6 +8063,7 @@ CabbirdStatusV1 CABBIRD_CALL CleanupTick(void* raw, const CabbirdIl2CppApiV2* ap
                             player.position[2]);
                     c.aoiMoved = false;
                 }
+                RestorePresenceScan(c, runtime);
             } catch (...) {}
             if (c.hooks != nullptr && c.deathHook.handle.id != 0) {
                 static_cast<void>(c.hooks->release(c.hooks->user, c.deathHook.handle));
@@ -8191,6 +8249,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.37.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.38.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }

@@ -609,3 +609,64 @@ enemy groups static match RandomEnemies total=68 live=60
 整图存活单位数 groupMgrAlive
 玩家到当前中心的距离 centerDist
 ```
+
+## 21. 0.37.1 实测：只移动本地 AOI 窗口不够
+
+0.37.1 在 16 倍、普通奇波、`AOI 中心扫描 不传送` 下的实测：
+
+```text
+scene 100: routes=3，passes=44+8+0，累计 52
+scene 101: routes=4，passes=20+70+0，累计 90
+两图累计 142
+```
+
+日志同时给出：
+
+```text
+scene 100 player=-220.01,-611.86
+center 207.20,168.60  centerDist 879m  targets=41 loaded=41 groupMgrAlive=883
+center -97.09,-970.79 centerDist 383m  targets=2  loaded=2  groupMgrAlive=866
+center -751.52,8.44   centerDist 798m  targets=2  loaded=2  groupMgrAlive=861
+
+scene 101 player=-250.18,1036.90
+center -65.95,247.50   centerDist 781m  targets=0 loaded=0 groupMgrAlive=1117
+center 1532.46,1482.41 centerDist 1799m targets=3 loaded=3 groupMgrAlive=1117
+center 254.35,1474.82  centerDist 597m  targets=3 loaded=3 groupMgrAlive=1146
+center 1056.67,229.55  centerDist 1493m targets=4 loaded=4 groupMgrAlive=1126
+```
+
+确认：
+
+- 路线中心数量不是瓶颈，3/4 个中心都执行了；
+- 目标过滤不是瓶颈，`groupMgrAlive` 还剩 861–1146；
+- 玩家到远端中心 383–1799m 时，远端中心只加载到 0–4 个目标；
+- 只移动客户端 AOI 窗口，服务端不会把远端实体同步下来。
+
+## 22. 0.38.0：复用 SpecialKiboMarkers 的无传送位置接管
+
+现成插件 SpecialKiboMarkers 已经验证：
+
+```text
+MoveNetwork.MarkDirty()
+ServiceProxy.RequestUpdate(StateUpdateService)
+  -> 游戏生成 StateUpdate
+  -> hook 改写 MoveItem.info.pos
+  -> 玩家 Transform 不动
+```
+
+它能在 6–9 秒内完成地图 100/101 的 72/97 个区域扫描。2026-12-16 23:46:53–23:47:03
+它扫描地图 101 期间，本插件已有的 `MainChannel.Send` hook 看到 `stateUpdates` 从
+11 增长到 110，说明强制发出的 StateUpdate 也经过本插件的 hook。
+
+0.38.0 因此对普通阶段的每个 AOI 中心执行：
+
+```text
+SetPresenceTarget(center)
+PulsePresence()               // MarkDirty + StateUpdateService.RequestUpdate
+MoveAoi(center)               // 本地 AOI 窗口
+等待 15 秒
+清除 target + PulsePresence()  // 发回真实位置
+```
+
+整个过程不改玩家 Transform；首领阶段仍然真实传送。位置接管的 hook 字段来自
+IL2CPP 运行时元数据，失败时使用 SpecialKiboMarkers 已验证的 profile 兜底。
