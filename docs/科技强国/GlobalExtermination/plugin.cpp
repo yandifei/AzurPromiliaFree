@@ -1671,16 +1671,29 @@ int ReadAoiCoverage(Context& c, Runtime& r) {
     c.aoiImportantRange = AoiCreateRange(c, r, "ImportantMonster");
     c.aoiOtherRange = AoiCreateRange(c, r, "OtherMonster");
     c.aoiFlyRange = AoiCreateRange(c, r, "FlyMonster");
-    int coverage = 0;
+    int baseCoverage = 0;
     for (const int value : {c.aoiImportantRange, c.aoiOtherRange, c.aoiFlyRange}) {
         if (value <= 0) continue;
-        coverage = coverage == 0 ? value : std::min(coverage, value);
+        baseCoverage = baseCoverage == 0 ? value : std::min(baseCoverage, value);
     }
+    float scale = 1.f;
+    try {
+        auto* cls = r.Class("Lens.Gameplay.Modules.Azur.WorldAOIMgr");
+        const Method* get = cls
+            ? r.TryMethod(cls, "get_AOIRangeScale", "System.Single", {}, true) : nullptr;
+        if (get != nullptr) {
+            auto* boxed = r.Invoke(get, nullptr);
+            if (boxed != nullptr) scale = r.Value<float>(boxed);
+        }
+    } catch (...) {}
+    const int coverage = static_cast<int>(std::lround(baseCoverage * scale));
     c.aoiCoverageRadius = coverage;
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
         "AOI create ranges important=" + std::to_string(c.aoiImportantRange) +
             " other=" + std::to_string(c.aoiOtherRange) +
             " fly=" + std::to_string(c.aoiFlyRange) +
+            " base=" + std::to_string(baseCoverage) +
+            " scale=" + std::to_string(scale) +
             " coverage=" + std::to_string(c.aoiCoverageRadius));
     return coverage;
 }
@@ -3273,7 +3286,9 @@ std::vector<Visit> BuildSnapshotSweepRoute(Context& c, Runtime& r, const WorldVi
                     std::to_string(positions.size()));
             return route;
         }
-        const double radius = coverage * 0.85;
+        // The game's actual AOI create range, already multiplied by the
+        // current AOI scale; do not apply a second conservative discount.
+        const double radius = coverage;
         const double radius2 = radius * radius;
         std::vector<char> covered(positions.size(), 0);
         std::vector<Vector3> centers;
