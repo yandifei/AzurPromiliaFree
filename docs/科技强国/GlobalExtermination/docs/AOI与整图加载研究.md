@@ -409,14 +409,15 @@ GetAOIVisibleRange=80, GetEnemyVisibleRange=30, GetEnemyInvisibleDist=5
 静态 648 个刷新组里只有一部分会变成当前活体，不能把 active 数量当奇波数。下一步路线
 要用实时敌人组来剔除空点，并验证远程动态对象缓存是否能提供整图同步的当前对象。
 
-## 15. 0.29.0：局部敌人组曾被误当整图路线源（0.31.0 更正）
+## 15. 0.29.0–0.33.0：敌人组列表的最终结论
 
 `EnemyGroupManager.GetAllCreateEnemyGroupUnits()` 在场景 100 有时返回 534 个组、938
-个单位；组 `get_ObjID()` 与静态对象 id 对齐（Fixed 471/478，Random 60/68）。当时据此
-误判它是整张场景的实时组。0.30.0 的开局日志证明：开局局部只有 15 组/19 单位，移动
-AOI 后局部才变成 324 组/533 单位，所以它是**当前 AOI 已创建组**。0.31.0 不再用它做
-整图路线候选，初始候选回到全部通过普通过滤的静态刷新组；它只用于诊断和落点范围内的
-空组剔除。
+个单位；组 `get_ObjID()` 与静态对象 id 对齐（Fixed 471/478，Random 60/68）。
+最终结论：它是**整图已创建敌人组**，不是 AOI 局部窗口；但创建有滞后，地图刚进入
+时只有 15 组/19 单位，稍后才变成 324 组/533 单位。0.32.11 在同一位置把它开到 1 倍
+和 8 倍，组数分别为 264/267、最远 1043m，超过 56m/448m AOI 窗口，直接否定了
+“AOI 局部组”的说法。0.29/0.30 的错误是拿开局不完整的已创建清单过滤整图候选；
+0.31.0 已恢复用整图静态刷新组做初始候选，组列表只用于落点范围内的空组剔除。
 
 游戏在路线外仍有大量没被旧循环处理的目标：
 
@@ -425,10 +426,9 @@ AOI 后局部才变成 324 组/533 单位，所以它是**当前 AOI 已创建�
 - 18:46–18:49 的一个 16 倍场景 100 测试里，单个点 `targets=265`、`loaded=307`，
   但只杀了 54 个。
 
-0.29.0 曾用局部组过滤候选；0.30.0 已取消每轮目标数和轮数两项限制，每轮提交当前 AOI
+0.29.0 曾用已创建组过滤候选；0.30.0 已取消每轮目标数和轮数两项限制，每轮提交当前 AOI
 内全部合法目标；0.31.0 修复“新芽山谷首图只有 1 个点”——初始路线恢复整图静态候选，
-并修复动态路线重建后游标被多 `++` 一次导致跳过/提前结束的 bug。AOI 范围仍以
-`EntityManager` 当前已加载实体的 `farthestXZ` 为准。
+并修复动态路线重建后游标被多 `++` 一次导致跳过/提前结束的 bug。
 
 ## 16. 0.32.0：曾按 1600m 规划，0.32.1 已撤回并改探针
 
@@ -439,9 +439,23 @@ scene 100 farthestXZ=1087 localFarthestXZ=1243
 scene 101 farthestXZ=1336/1489 localFarthestXZ=1631
 ```
 
-`GetCreateRange(OtherMonster)=56` 不是 AOI 窗口半径；8 倍曾测到局部组最远约 1.6km。
-但“基础 200m”没有直接从游戏 API 读出，不能作为定论。0.32.1 已撤回 200m 写死，
-改为自动探针：在玩家当前位置分别以 1 倍和 8 倍停留 8 秒，记录
-`GetWorldAOIDebugDesc/VisibleRange/Height`、`GetCreateItemDict`、`GetRangeCheckDict`、
-`EntityManager` 已加载实体最远距离和 `EnemyGroupManager` 局部组最远距离，再决定
-真实窗口。
+当时把 1.6km 的整图组/已加载实体距离当成 AOI 窗口，得到 200m 基础、8 倍 1600m 的
+错误推断。0.32.1 已撤回 200m 写死，随后探针证明：`GetCreateRange(OtherMonster)=56`
+就是敌人窗口的基础，8 倍为 448m；1.6km 只是整图已创建组或已加载实体的最远距离。
+
+## 17. 0.33.0：AOI 敌人窗口实测 56m / 448m
+
+用 `AzurWorld.get_AOI()` 取 `WorldAOIMgr`，遍历 `GetCreateItemDict()` 的
+`AOIItemBase`，按 `m_IsInRange` 过滤、按 `GetCheckType()==OtherMonster` 分组，读
+`m_Dist2D`。同一位置结果：
+
+```text
+1 倍：other=20，最大 m_Dist2D=55m
+8 倍：other=187，最大 m_Dist2D=447m
+56 * 8 = 448m
+```
+
+`GetWorldAOIDebugDesc(OtherMonster)` 的 count 20/187 与过滤数量一致；`GetPos` 会出现
+更大的值（1 倍 598）是因为字典中还有范围检查项/大包围盒，必须用 `m_IsInRange`。
+`EntityManager` 与 `EnemyGroupManager` 的整图距离在 1 倍/8 倍几乎相同（1043/1043、
+598/434），不能用于 AOI 覆盖。
