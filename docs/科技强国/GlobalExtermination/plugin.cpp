@@ -880,7 +880,6 @@ struct Context {
     int aoiFlyRange{};
     int aoiCoverageRadius{};
     std::vector<AoiCandidate> aoiCandidates;
-    std::vector<AoiCandidate> aoiStaticCandidates;
     double aoiPlannedCoverage{};
     double aoiMeasuredCoverage{};
     int aoiVisitGroups{};
@@ -2844,7 +2843,7 @@ bool SnapshotTargetAllowed(Context& c, Runtime& r, int scene, int objectId,
 
 void NextVisit(Context& c, Runtime& runtime, const Settings& s,
                const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now);
-void UpdateAoiRouteAfterVisit(Context& c, Runtime& runtime, const Settings& s);
+bool UpdateAoiRouteAfterVisit(Context& c, Runtime& runtime, const Settings& s);
 
 void StartTravel(Context& c, const Visit& visit, const CabbirdUnityPlayerSnapshotV1& player,
                  Clock::time_point now) {
@@ -3037,9 +3036,10 @@ void RouteExhausted(Context& c, Runtime& runtime, const Settings& s,
 
 void NextVisit(Context& c, Runtime& runtime, const Settings& s,
                const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
+    bool routeRewritten = false;
     if (c.visitAoi && c.stageOrdinary && s.aoiScan != 0 && s.routeMode == 0 &&
         !c.route.empty() && c.cursor < c.route.size()) {
-        UpdateAoiRouteAfterVisit(c, runtime, s);
+        routeRewritten = UpdateAoiRouteAfterVisit(c, runtime, s);
     }
     c.travel.active = false;
     c.presenceTargetValid.store(false);
@@ -3103,7 +3103,7 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
     c.struck.clear();
     c.killedIds.clear();
     c.killedUuids.clear();
-    if (c.cursor < c.route.size()) {
+    if (!routeRewritten && c.cursor < c.route.size()) {
         c.sweepPositions.push_back({c.route[c.cursor].x, c.route[c.cursor].y, c.route[c.cursor].z});
         c.groupsDone += c.route[c.cursor].groups;
         ++c.cursor;
@@ -3123,7 +3123,6 @@ void BeginNextRound(Context& c, const Settings& s, Clock::time_point now) {
     c.waitUntil = {};
     c.route.clear();
     c.aoiCandidates.clear();
-    c.aoiStaticCandidates.clear();
     c.aoiPlannedCoverage = 0.0;
     c.aoiMeasuredCoverage = 0.0;
     c.aoiEmptyCenters = 0;
@@ -3312,7 +3311,6 @@ std::vector<Visit> BuildSnapshotSweepRoute(Context& c, Runtime& r, const WorldVi
         if (getPos == nullptr) return route;
         std::vector<Vector3> positions;
         c.aoiCandidates.clear();
-        c.aoiStaticCandidates.clear();
         c.aoiMeasuredCoverage = 0.0;
         int objects = 0;
         int activeObjects = 0;
@@ -3352,14 +3350,11 @@ std::vector<Visit> BuildSnapshotSweepRoute(Context& c, Runtime& r, const WorldVi
                 if (!SnapshotTargetAllowed(c, r, scene, id, point))
                     continue;
                 const AoiCandidate candidate{id, point.x, point.y, point.z};
-                c.aoiStaticCandidates.push_back(candidate);
-                if (active && !complete) {
-                    positions.push_back(point);
-                    c.aoiCandidates.push_back(candidate);
-                }
+                positions.push_back(point);
+                c.aoiCandidates.push_back(candidate);
             }
         }
-        if (coverage <= 0 || !std::isfinite(coverage) || c.aoiStaticCandidates.empty()) {
+        if (coverage <= 0 || !std::isfinite(coverage) || c.aoiCandidates.empty()) {
             Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                 "route snapshot sweep scene " + std::to_string(scene) +
                     " coverage unavailable; positions=" +
@@ -3369,48 +3364,6 @@ std::vector<Visit> BuildSnapshotSweepRoute(Context& c, Runtime& r, const WorldVi
             return route;
         }
         c.aoiPlannedCoverage = coverage;
-        {
-            std::vector<LiveEnemyGroup> liveGroups;
-            int liveUnits = 0;
-            double liveFarthest = 0.0;
-            std::string liveError;
-            if (CollectLiveEnemyGroups(r, 0.0, 0.0, liveGroups, liveUnits,
-                    liveFarthest, &liveError)) {
-                std::set<int> liveIds;
-                for (const auto& group : liveGroups) {
-                    if (group.aliveUnits > 0) liveIds.insert(group.objectId);
-                }
-                std::vector<AoiCandidate> filtered;
-                filtered.reserve(c.aoiStaticCandidates.size());
-                for (const auto& candidate : c.aoiStaticCandidates) {
-                    if (liveIds.count(candidate.objectId) != 0)
-                        filtered.push_back(candidate);
-                }
-                if (!filtered.empty()) {
-                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                        "AOI live-group filter scene=" + std::to_string(scene) +
-                            " groups=" + std::to_string(liveGroups.size()) +
-                            " units=" + std::to_string(liveUnits) +
-                            " matched=" + std::to_string(filtered.size()) +
-                            " static=" + std::to_string(c.aoiStaticCandidates.size()));
-                    c.aoiCandidates = std::move(filtered);
-                } else if (liveGroups.empty()) {
-                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                        "AOI live-group filter scene=" + std::to_string(scene) +
-                            " groups=0; no live ordinary targets in this scene");
-                    c.aoiCandidates.clear();
-                } else {
-                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                        "AOI live-group filter scene=" + std::to_string(scene) +
-                            " groups=" + std::to_string(liveGroups.size()) +
-                            " matched=0; keep static candidates");
-                }
-            } else {
-                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                    "AOI live-group filter unavailable scene=" + std::to_string(scene) +
-                        " reason=" + liveError);
-            }
-        }
         route = BuildAoiCenters(scene, c.aoiCandidates, coverage);
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "route snapshot sweep scene " + std::to_string(scene) +
@@ -4900,7 +4853,6 @@ void StartStage(Context& c, Runtime& runtime, const Settings& s,
     }
     c.route.clear();
     c.aoiCandidates.clear();
-    c.aoiStaticCandidates.clear();
     c.aoiPlannedCoverage = 0.0;
     c.aoiMeasuredCoverage = 0.0;
     c.aoiEmptyCenters = 0;
@@ -4957,7 +4909,6 @@ void StartScene(Context& c, Runtime& runtime, const Settings& s,
     c.routeScene = scene;
     c.sweepPositions.clear();
     c.aoiCandidates.clear();
-    c.aoiStaticCandidates.clear();
     c.aoiPlannedCoverage = 0.0;
     c.aoiMeasuredCoverage = 0.0;
     c.aoiEmptyCenters = 0;
@@ -5656,8 +5607,8 @@ bool CollectLiveEnemyGroups(Runtime& runtime, double centerX, double centerZ,
     }
 }
 
-void UpdateAoiRouteAfterVisit(Context& c, Runtime& runtime, const Settings& s) {
-    if (c.route.empty() || c.cursor >= c.route.size()) return;
+bool UpdateAoiRouteAfterVisit(Context& c, Runtime& runtime, const Settings& s) {
+    if (c.route.empty() || c.cursor >= c.route.size()) return false;
     const Visit visited = c.route[c.cursor];
     const auto visitKills = c.kills.load(std::memory_order_relaxed) - c.visitKillsStart;
     std::vector<LiveEnemyGroup> remainingGroups;
@@ -5677,20 +5628,13 @@ void UpdateAoiRouteAfterVisit(Context& c, Runtime& runtime, const Settings& s) {
         c.cursor = 0;
         c.aoiCandidates.clear();
         (void)s;
-        return;
+        return true;
     }
     std::set<int> remainingIds;
     if (groupsOk) {
         for (const auto& group : remainingGroups) {
             if (group.aliveUnits > 0) remainingIds.insert(group.objectId);
         }
-        std::vector<AoiCandidate> liveCandidates;
-        liveCandidates.reserve(c.aoiStaticCandidates.size());
-        for (const auto& candidate : c.aoiStaticCandidates) {
-            if (remainingIds.count(candidate.objectId) != 0)
-                liveCandidates.push_back(candidate);
-        }
-        c.aoiCandidates = std::move(liveCandidates);
     }
     if (c.aoiVisitGroupsValid && c.aoiVisitFarthest > c.aoiMeasuredCoverage)
         c.aoiMeasuredCoverage = c.aoiVisitFarthest;
@@ -5747,6 +5691,7 @@ void UpdateAoiRouteAfterVisit(Context& c, Runtime& runtime, const Settings& s) {
             " removedByGroup=" + std::to_string(removedByGroup) +
             " routes=" + std::to_string(c.route.size()));
     (void)s;
+    return true;
 }
 
 std::string AoiLoadedExtent(Context& c, Runtime& runtime, double x, double z) {
@@ -5781,14 +5726,14 @@ std::string AoiLoadedExtent(Context& c, Runtime& runtime, double x, double z) {
             c.aoiVisitMatched = matched;
             c.aoiVisitGroupsValid = true;
             c.aoiVisitFarthest = std::max(c.aoiVisitFarthest, farthest);
-            text += " mapGroups=" + std::to_string(groups.size()) +
-                " mapUnits=" + std::to_string(totalUnits) +
+            text += " localGroups=" + std::to_string(groups.size()) +
+                " localUnits=" + std::to_string(totalUnits) +
                 " matchedCandidates=" + std::to_string(matched) +
-                " mapFarthestXZ=" +
+                " localFarthestXZ=" +
                 std::to_string(static_cast<int>(std::lround(groupFarthest)));
         } else {
             c.aoiVisitGroupsValid = false;
-            text += " mapGroups=unavailable(" + groupError + ")";
+            text += " localGroups=unavailable(" + groupError + ")";
         }
         return text;
     } catch (...) {
@@ -7677,6 +7622,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.30.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.31.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
