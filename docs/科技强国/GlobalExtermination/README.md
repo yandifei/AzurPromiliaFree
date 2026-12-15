@@ -4,7 +4,7 @@
 >
 > 灭杀首领模块：已完成（0.23.8；用户于 2026-12-15 宣布正式完结）
 >
-> 每周首领模块：开发中（0.23.9；柯瑞夏点位已记录，阿玛尔蒂亚待测试）
+> 每周首领模块：0.24.7 已接入 Story/CG 屏蔽与 BossField 探测，待用户实测确认
 
 > 刷了7天蝴蝶，每天睡6小时起来就刷，至今都没有抓到过一只特殊的蝴蝶，蛋也没孵出过，既然你不给我只能选择此等末路。
 
@@ -12,9 +12,11 @@
 
 Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每张地图独立完成三级清扫（聚簇 → 落单 → 补漏），清完再切下一张；特殊奇波一律不杀。
 
+> 当前完整功能、保护规则、阶段设计与待实现项见 [功能总览](docs/功能总览.md)。
+
 - 插件 id：`yandifei.global-extermination`
 - 作者：yandifei
-- 当前版本：0.24.6
+- 当前版本：0.24.7
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -29,9 +31,9 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 | 首领处理 | 首领刷新点单独精确传送，`StoryManager.PlayStory` 前置屏蔽首领剧情，再对首领实体 refine/连击；boss/小boss/每周boss 默认全关 |
 | 特殊排除 | 变体（`SpecialTypeParam` / `IsFlash` / `ColorfulId`）与保护物种（500220 星云伊欧、500313 绒心布里尼）在进入伤害管线前就被过滤 |
 | 自动切图 | 通过 `ProxyManager.RequestTransfer` 切到选中地图；失败 120 秒后重试 |
-| 刷新循环 | 第一只奇波被击杀的时刻 + 610 秒（可调）+ 0–10 秒随机抖动后重新扫描 |
+| 刷新循环 | 普通关闭自动 50 秒；普通开启使用界面“刷新等待秒”（610 秒）；从本轮开始计时，提前完成等到点，超时完成直接下一轮 |
 | 精确击杀数 | hook 游戏自己的死亡通知 `EntityManager.OnEntityDead`，只统计本插件打过的实体，一实体一次 |
-| AOI 加载倍率 | 整数输入 1–5（默认 1）；实验用，配合 AOI 中心扫描测试 |
+| AOI 加载倍率 | 整数输入 1–16（默认 1）；实验用，配合 AOI 中心扫描测试 |
 | 实验：AOI 中心扫描 | 不传送玩家，移动 AOI 加载窗口到每个点后灭杀（实验功能） |
 | 实验：快照创建实体 | 读取整图对象快照并尝试 `CreateEnemeyEntity` 实例化远处实体（采样验证，brief item 已能创建） |
 | 配置持久化 | 全部设置走 `cabbird.config` + `ConfigSaveQueue`，schema v2 |
@@ -43,7 +45,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 设置区：
 
 - 路线：全图路线 / 蝴蝶 蝙蝠路线（矩形选项卡，宿主 `button_selected`）
-- 全图路线显示：普通奇波 / 小boss / boss / 每周boss 开关、清扫地图、补漏开关、聚簇半径、boss 触发等待
+- 全图路线显示：普通奇波 / 小首领 / 首领 / 每周首领 开关、清扫地图、补漏（固定执行）、聚簇半径、boss 触发等待
 - 蝴蝶/蝙蝠路线不显示任何击杀开关、聚簇半径与 boss 触发等待；该路线固定只灭杀普通奇波，不含 boss
 - 参数：灭杀轮间隔 0.2–2 秒（默认 0.35）、单目标段数（默认 32）、刷新等待 60–900 秒（默认 610）、重扫间隔 5–120 秒（默认 10）；全图路线另有聚簇半径 40–200 米（默认 120）与 boss 触发等待 5–60 秒（默认 30）
 
@@ -148,12 +150,14 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 | 0.24.4 | 第二张图 live 对象仍 active 但挑战次数耗尽：改用 `TryGetBossRefreshCount` 并尝试 object/pet/config/spawner/dynamicRefreshPos 五路 bossId；记录 `m_refreshInfos` 字典 key 用于确认真正的 bossId；三模块两图共用同一检查 |
 | 0.24.5 | 真实 key 确认为 high=scene、low=TDEnemy.bossId（320xxx/400xxx）；新增第六路 `TDEnemy.bossId` 候选；普通奇波关闭时 50 秒/开启时界面 610 秒，从本轮开始计时；停止后重新开始不续旧倒计时；开始循环时尝试清空运行时日志；双图首领耗尽且普通关闭时停止并显示提示 |
 | 0.24.6 | 移除开始循环时自动截断 `cabbird-runtime.jsonl` 的逻辑：Cabbird 运行中持有日志句柄，自动截断会影响当前进程写日志；需要清日志时请退出游戏/Cabbird 后手动清 |
+| 0.24.7 | 将每周首领纳入 `BossRouteCategory`，使其也走 Story/CG 屏蔽与 BossField 探测；移除“杀完读取有效实体补漏”UI 开关，补漏固定执行 |
 
 首领模块结案：2026-12-15，用户宣布正式完结。最终版本 0.23.8。
 
 ## 相关文档
 
 - [首领战斗CG屏蔽：研究、实现与实测](docs/首领战斗CG屏蔽.md)
+- [功能总览](docs/功能总览.md)
 - [2026-12-15 新芽山谷全量首领测试](docs/测试日志/2026-12-15_boss_0.23.5_fullmap说明.md)
 - [2026-12-15 新芽山谷全量首领测试（0.23.6）](docs/测试日志/2026-12-15_boss_0.23.6说明.md)
 - [2026-12-15 弗利斯城邦炎鬃霸主测试](docs/测试日志/2026-12-15_boss_0.23.7_felice说明.md)
@@ -168,12 +172,6 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 - [灭杀首领模块开发](docs/灭杀首领模块开发.md)
 - [探针与数据结构](docs/探针与数据结构.md)
 - [开发记录](docs/开发记录.md)
-
-
-
-
-
-
 
 
 
