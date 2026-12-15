@@ -3313,25 +3313,24 @@ std::vector<Visit> BuildAoiCenters(int scene, const std::vector<AoiCandidate>& c
             static_cast<float>(candidates[index].y),
             static_cast<float>(candidates[index].z)};
     };
-    centers.push_back(firstPoint(0));
-    markCovered(centers.back());
     while (coveredCount < candidates.size()) {
-        double bestDistance = -1.0;
+        int bestNew = -1;
         std::size_t best = 0;
         for (std::size_t i = 0; i < candidates.size(); ++i) {
-            if (covered[i]) continue;
-            double nearest = std::numeric_limits<double>::max();
-            for (const auto& center : centers) {
-                const double dx = candidates[i].x - center.x;
-                const double dy = candidates[i].y - center.y;
-                const double dz = candidates[i].z - center.z;
-                nearest = std::min(nearest, dx * dx + dy * dy + dz * dz);
+            int newCovered = 0;
+            for (std::size_t j = 0; j < candidates.size(); ++j) {
+                if (covered[j]) continue;
+                const double dx = candidates[j].x - candidates[i].x;
+                const double dy = candidates[j].y - candidates[i].y;
+                const double dz = candidates[j].z - candidates[i].z;
+                if (dx * dx + dy * dy + dz * dz <= radius2) ++newCovered;
             }
-            if (nearest > bestDistance) {
-                bestDistance = nearest;
+            if (newCovered > bestNew) {
+                bestNew = newCovered;
                 best = i;
             }
         }
+        if (bestNew <= 0) break;
         centers.push_back(firstPoint(best));
         markCovered(centers.back());
     }
@@ -3443,6 +3442,45 @@ std::vector<Visit> BuildSnapshotSweepRoute(Context& c, Runtime& r, const WorldVi
                 " candidates=" + std::to_string(c.aoiCandidates.size()) +
                 " visits=" + std::to_string(route.size()) +
                 " maxNearest=" + std::to_string(maxNearest) +
+                " coverage=" + std::to_string(coverage));
+        std::vector<Vector3> fixedPoints;
+        for (const auto& point : c.points) {
+            if (point.scene != scene || point.kind != 'f') continue;
+            const Category category = c.bossTable.Of(point.petId);
+            if (category == Category::Protected || category == Category::Boss ||
+                category == Category::Weekly)
+                continue;
+            if (NearBossPoint(c, scene, point.x, point.z)) continue;
+            bool duplicate = false;
+            for (const auto& other : fixedPoints) {
+                const double dx = other.x - point.x;
+                const double dy = other.y - point.y;
+                const double dz = other.z - point.z;
+                if (dx * dx + dy * dy + dz * dz < 16.0) { duplicate = true; break; }
+            }
+            if (!duplicate)
+                fixedPoints.push_back(Vector3{static_cast<float>(point.x),
+                    static_cast<float>(point.y), static_cast<float>(point.z)});
+        }
+        int fixedMissed = 0;
+        double fixedMaxNearest = 0.0;
+        for (const auto& point : fixedPoints) {
+            double nearest = std::numeric_limits<double>::max();
+            for (const auto& center : route) {
+                const double dx = point.x - center.x;
+                const double dy = point.y - center.y;
+                const double dz = point.z - center.z;
+                nearest = std::min(nearest, dx * dx + dy * dy + dz * dz);
+            }
+            const double distance = route.empty() ? 0.0 : std::sqrt(nearest);
+            fixedMaxNearest = std::max(fixedMaxNearest, distance);
+            if (distance > coverage) ++fixedMissed;
+        }
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "AOI fixed coverage scene=" + std::to_string(scene) +
+                " fixed=" + std::to_string(fixedPoints.size()) +
+                " missed=" + std::to_string(fixedMissed) +
+                " maxNearest=" + std::to_string(fixedMaxNearest) +
                 " coverage=" + std::to_string(coverage));
     } catch (...) {}
     return route;
@@ -8140,6 +8178,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.35.6"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.36.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
