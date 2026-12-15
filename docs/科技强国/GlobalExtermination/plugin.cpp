@@ -896,6 +896,8 @@ struct Context {
     Clock::time_point aoiRangeProbeAt{};
     Clock::time_point aoiRangeProbeMoveLogAt{};
     Clock::time_point aoiRangeProbeRefreshAt{};
+    Clock::time_point aoiRangeProbePhaseStart{};
+    Clock::time_point aoiRangeProbeTraceAt{};
     float aoiRangeProbeOriginalScale{1.f};
     bool aoiRangeProbeFixedCenter{};
     double aoiRangeProbeCenter[3]{};
@@ -1010,6 +1012,7 @@ struct Context {
     bool probed{};
     Clock::time_point nextScan{};
     Clock::time_point settleAt{}, settleDeadline{}, nextKill{};
+    Clock::time_point aoiLoadUntil{};
     TravelState travel;
     SwitchState switching;
     Phase phase{Phase::Idle};
@@ -5440,10 +5443,11 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
                 c.aoiTargetValid = true;
                 c.aoiRefreshAt = now + std::chrono::milliseconds(500);
                 c.settleAt = now + std::chrono::milliseconds(500);
+                c.aoiLoadUntil = now + std::chrono::seconds(15);
                 // Boss visits get a longer window: the boss entity is created
                 // by the server, and this run checks whether moving only the
                 // AOI window is enough to make it appear and take damage.
-                c.settleDeadline = now + std::chrono::milliseconds(visit.boss ? 15000 : 5000);
+                c.settleDeadline = now + std::chrono::milliseconds(visit.boss ? 15000 : 15000);
                 c.killRounds = 0;
                 c.emptyRounds = 0;
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
@@ -5451,7 +5455,7 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
                         " pet=" + std::to_string(visit.petId) +
                         " center=" + std::to_string(visit.x) + "," +
                         std::to_string(visit.z) +
-                        " settleMs=" + std::to_string(visit.boss ? 15000 : 5000));
+                        " settleMs=" + std::to_string(15000));
                 c.phase = Phase::Settle;
                 return;
             }
@@ -6111,6 +6115,19 @@ bool ChooseAoiProbeWildCenter(Context& c, Runtime& runtime, Vector3& center, int
     return false;
 }
 
+void AoiRangeTrace(Context& c, Runtime& runtime, float scale) {
+    const auto now = Clock::now();
+    if (now < c.aoiRangeProbeTraceAt) return;
+    c.aoiRangeProbeTraceAt = now + std::chrono::seconds(1);
+    const auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(
+        now - c.aoiRangeProbePhaseStart).count();
+    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+        "AOI load trace scale=" + std::to_string(scale) +
+            " elapsed=" + std::to_string(elapsed) +
+            " " + AoiLoadedExtent(c, runtime, c.aoiRangeProbeCenter[0],
+                c.aoiRangeProbeCenter[2]));
+}
+
 void TickAoiRangeProbe(Context& c, Runtime& runtime, Clock::time_point now) {
     if (c.aoiRangeProbePhase >= 3) return;
     if (c.running.load(std::memory_order_acquire)) {
@@ -6131,6 +6148,10 @@ void TickAoiRangeProbe(Context& c, Runtime& runtime, Clock::time_point now) {
                 c.aoiRangeProbeCenter[2]);
         }
     }
+    if (c.aoiRangeProbePhase == 1)
+        AoiRangeTrace(c, runtime, 1.f);
+    else if (c.aoiRangeProbePhase == 2)
+        AoiRangeTrace(c, runtime, 16.f);
     if (c.aoiRangeProbePhase == 1 || c.aoiRangeProbePhase == 2) {
         const double dx = playerPosition.x - c.aoiRangeProbeCenter[0];
         const double dz = playerPosition.z - c.aoiRangeProbeCenter[2];
@@ -6152,14 +6173,20 @@ void TickAoiRangeProbe(Context& c, Runtime& runtime, Clock::time_point now) {
         c.aoiRangeProbeOriginalScale = ReadAoiScaleRaw(runtime);
         Vector3 probeCenter = playerPosition;
         int probeScene = 0;
-        c.aoiRangeProbeFixedCenter =
+        const bool wildPointFound =
             ChooseAoiProbeWildCenter(c, runtime, probeCenter, probeScene);
-        if (!c.aoiRangeProbeFixedCenter && probeScene != 100 && probeScene != 101) {
+        (void)wildPointFound;
+        if (probeScene != 100 && probeScene != 101) {
             // Stay idle until the character enters a wild map; do not measure
             // the town/hub AOI and consume the one-shot probe there.
             c.aoiRangeProbePhase = 0;
             return;
         }
+        // Measure around the actual controlled character. Moving the AOI
+        // centre without the player made m_Dist2D measure player distance, not
+        // the AOI radius.
+        c.aoiRangeProbeFixedCenter = false;
+        probeCenter = playerPosition;
         c.aoiRangeProbeCenter[0] = probeCenter.x;
         c.aoiRangeProbeCenter[1] = probeCenter.y;
         c.aoiRangeProbeCenter[2] = probeCenter.z;
@@ -6180,7 +6207,9 @@ void TickAoiRangeProbe(Context& c, Runtime& runtime, Clock::time_point now) {
         MoveAoi(c, runtime, c.aoiRangeProbeCenter[0], c.aoiRangeProbeCenter[1],
             c.aoiRangeProbeCenter[2]);
         c.aoiRangeProbePhase = 1;
-        c.aoiRangeProbeAt = now + std::chrono::seconds(8);
+        c.aoiRangeProbeAt = now + std::chrono::seconds(20);
+        c.aoiRangeProbePhaseStart = now;
+        c.aoiRangeProbeTraceAt = now;
         c.aoiRangeProbeRefreshAt = now + std::chrono::milliseconds(500);
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "AOI range probe start scale=1 originalScale=" +
@@ -6199,7 +6228,9 @@ void TickAoiRangeProbe(Context& c, Runtime& runtime, Clock::time_point now) {
         MoveAoi(c, runtime, c.aoiRangeProbeCenter[0], c.aoiRangeProbeCenter[1],
             c.aoiRangeProbeCenter[2]);
         c.aoiRangeProbePhase = 2;
-        c.aoiRangeProbeAt = now + std::chrono::seconds(8);
+        c.aoiRangeProbeAt = now + std::chrono::seconds(20);
+        c.aoiRangeProbePhaseStart = now;
+        c.aoiRangeProbeTraceAt = now;
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "AOI range probe switch to scale=16");
         return;
     }
@@ -6414,7 +6445,7 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
                 AoiNearbySummary(c, runtime, ax, az) + " " +
                 AoiLoadedExtent(c, runtime, ax, az));
     }
-    if (targets > 0) {
+    if (targets > 0 && now >= c.aoiLoadUntil) {
         c.phase = Phase::Kill;
         c.nextKill = now;
         c.killRounds = 0;
@@ -7559,10 +7590,6 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                 c.storyTableProbed = ProbeStoryTable(c, boot);
             }
         }
-        {
-            Runtime probeRuntime(*api, &c.cache);
-            TickAoiRangeProbe(c, probeRuntime, Clock::now());
-        }
         if (!c.running.load(std::memory_order_acquire)) return Ok();
         if (!c.auraError.empty()) {
             ReportError(c, c.auraError);
@@ -8104,6 +8131,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.35.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.35.4"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
