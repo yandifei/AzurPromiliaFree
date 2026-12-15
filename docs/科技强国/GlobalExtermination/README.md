@@ -10,13 +10,13 @@
 
 （插件管理页的 About 文案受宿主 i18n 规则限制不能用中文句号，原句末尾的句号在 `locales/zh-CN.json` 里改成了逗号，正文保持原意。）
 
-Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每张地图按“普通奇波 → 小首领 → 首领 → 每周首领”四阶段执行；普通阶段按服务器同步的有效对象规划 AOI 中心并一次清理，不再做二次全图补漏，清完再切下一张；特殊奇波一律不杀。
+Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每张地图按“普通奇波 → 小首领 → 首领 → 每周首领”四阶段执行；普通阶段从整图实时敌人组（EnemyGroupManager）取当前场景的敌人组 id 和位置，动态规划 AOI 中心并逐个落点清理，不再做二次全图补漏，清完再切下一张；特殊奇波一律不杀。
 
 > 当前完整功能、保护规则、阶段设计与待实现项见 [功能总览](docs/功能总览.md)。
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：yandifei
-- 当前版本：0.27.7
+- 当前版本：0.29.0
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -26,7 +26,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 | --- | --- |
 | 地图多选 | 「新芽山谷」「弗利斯城邦」两个勾选，默认只选新芽山谷；只扫选中的图，清完按选择顺序切图 |
 | 路线单选 | 选项卡样式：「全图路线」每张图按 普通奇波 → 小首领 → 首领 → 每周首领 四个阶段执行；「蝴蝶/蝙蝠路线」只走小浮蝶/浮蝶/幻蝶/小夜蝠/夜蝠/影蝠的固定刷新点（`kind=f`），按主区域过滤到雾叶密林，到点后周围已加载的普通奇波全部灭杀 |
-| 普通阶段 | 每张图独立：读取服务器同步且未完成的 FixedEnemies/RandomEnemies 对象，按 AOI 实际覆盖半径选中心，落点后灭掉全部已加载合法普通奇波；不再把整图剩余 active 对象当第二张路线逐点补漏；之后继续小首领/首领/每周首领阶段，全部阶段完成后才切下一张图 |
+| 普通阶段 | 每张图独立：以整图 FixedEnemies/RandomEnemies 为位置索引，用 `EnemyGroupManager.GetAllCreateEnemyGroupUnits()` 的实时组 id 过滤当前活体，按 AOI 覆盖半径动态生成中心；每个落点结束读取剩余实时组并重算路线；之后继续小首领/首领/每周首领阶段，全部阶段完成后才切下一张图 |
 | 全量灭除 | 落地后枚举已加载实体，把所有合法实体交给 `native_aura::Strike`，没有击杀半径限制 |
 | 首领处理 | 首领刷新点单独精确传送，`StoryManager.PlayStory` 前置屏蔽首领/每周剧情，再对首领实体 refine/连击；boss/小首领/每周首领默认全关；Chief kills 只计进入挑战后击杀的挑战首领 |
 | 普通阶段 | 普通奇波阶段包含同名野外小首领，作为普通点聚簇清理；排除 b 点挑战首领，不计 Chief kills，即使小首领/首领/每周首领开关关闭也清理野外同名小首领；普通阶段结束恢复 AOI 倍率、AOI 区域和角色坐标 |
@@ -34,7 +34,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 | 自动切图 | 通过 `ProxyManager.RequestTransfer` 切到选中地图；失败 120 秒后重试 |
 | 刷新循环 | 首领类统一 60 秒；普通开启使用界面“刷新等待秒”（610 秒）；以本轮第一只击杀到最后一只击杀的跨度判断，跨度达到周期就立即下一轮，否则等到第一只击杀 + 周期 |
 | 精确击杀数 | hook 游戏自己的死亡通知 `EntityManager.OnEntityDead`，只统计本插件打过的实体，一实体一次 |
-| AOI 动态点位 | 不再固定 45 点/120 米：读取 ImportantMonster/OtherMonster/FlyMonster 的 base create range（实测 56），乘以当前 AOIRangeScale 得到规划半径后再选点；8 倍约 448、16 倍约 896；候选位置只取服务器 active 且未 complete 的整图对象 |
+| AOI 动态点位 | 不再固定 45 点/120 米：候选位置来自当前场景实时敌人组（与静态对象 id 对齐），读取 base create range（实测 56）并乘当前 AOIRangeScale 得到规划半径，再与实际已加载最远距离取较大值；每个落点后动态重算，连续 5 个 0 击杀点截尾 |
 | AOI 加载倍率 | 整数输入 1–18（默认 6）；配合 AOI 中心扫描动态点位 |
 | 实验：AOI 中心扫描 | 不传送玩家，移动 AOI 加载窗口到每个点后灭杀（实验功能） |
 | 实验：快照创建实体 | 读取整图对象快照并尝试 `CreateEnemeyEntity` 实例化远处实体（采样验证，brief item 已能创建） |
@@ -54,8 +54,9 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 ## 数据来源
 
 1. **运行时清单（主）**：`AzurWorld.get_MapMgr()` → `MapManager.GetMapStore()` → `MapStore.m_specialPets`，坐标用 `AzurWorld.get_WorldMapMgr()` → `WorldMapMgr.GetWorldMapCreatePos(objId)`。当前场景带坐标条目 ≥ 20 时使用。
-2. **服务器同步整图对象（0.27.0 起，普通阶段 AOI 路线）**：`GetObjectsIdByType(FixedEnemies/RandomEnemies)` 取对象 id，`GetServerData(id).active && !complete` 只保留服务器当前有效对象，再用 `GetWorldMapCreatePos(id)` 取坐标。`MapStore.m_specialPets` 实测为空，只保存稀有野外奇波展示，不用于普通阶段规划。
+2. **实时敌人组（0.29.0 起，普通阶段 AOI 路线）**：`AzurWorld.get_EnemyGroupMgr()` → `GetAllCreateEnemyGroupUnits()` 读取整图已创建敌人组；组的 `get_ObjID()` 与 `GetObjectsIdByType(FixedEnemies/RandomEnemies)` 的对象 id 对应，位置来自静态对象坐标索引。当前场景实测 534 组 / 938 单位，覆盖 x=-751..737、z=-970..828，是整图实时来源。
 3. **静态点位表（普通阶段回退/小首领等）**：`assets/data/kibo_points.tsv`，场景 100/101 共 2032 行；全图路线只取固定刷新点 `f` 与首领刷新点 `b`，去掉野生漫游 `w` 和随机 `r`，4 米去重后再聚簇。
+4. **MapService 对象（0.27.0 起，位置索引）**：`GetObjectsIdByType(FixedEnemies/RandomEnemies)` + `GetServerData(id)` + `GetWorldMapCreatePos(id)` 用来建立整图静态位置索引；`MapStore.m_specialPets` 实测为空，只保存稀有野外奇波展示，不用于普通阶段规划。
 
 界面上的「来源」会显示本轮实际用的那条。0.1.0 修正了 0.0.0 把 `get_WorldMapMgr` 当成 store 管理器导致 `GetMapStore` 返回 null 的问题。
 
@@ -105,7 +106,9 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 
 ## 已知限制
 
-- **不能靠服务器 active 列表判定还有活怪**：已击杀对象的 active 标记可能滞留，0.26.1 的 94 个补漏点多数据只空走；0.27.0 已移除二次补漏，当前以“已加载并可被伤害管线命中”的实体为实际清理对象。
+- **实时敌人组才是活体来源**：0.29.0 用 `EnemyGroupManager.GetAllCreateEnemyGroupUnits()` 与静态对象 id 对齐；服务器 `active` 列表只用于位置索引，不再当活体清单。
+- **938 个实时单位需要按实际 AOI 窗口逐个落地**：当前实测整图 534 组 / 938 单位，远高于单轮 93–149 杀；不是“地图奇波少”，而是旧 40 轮击杀上限让大量目标没被处理，0.29.0 已改为轮转击杀和按目标量扩展轮数。
+- **“2 个点、10 秒全图”目前不成立**：8 倍/16 倍路线点数由实际 AOI 半径决定；0.29.0 先保证不漏组，再根据实测日志收点，不能在没有日志支持时硬编码 2 点。
 - 0.0.0 实测 `MapStore` 取到 null；0.1.0 已改用 `get_MapMgr`，仍待游戏内确认。取不到时自动用静态点位表。
 - 静态坐标来自数据导出，游戏版本更新后可能漂移；落地后以活体实体为准，扫不到就跳过，不会判死。
 - 0.0.0 实测传送判定过严（要求落点等于目标 0.25 m 内），游戏落地校正会导致每个点被判定失败；0.1.0 改为只看 `result_code`，并记录落点偏差。
@@ -169,6 +172,9 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 | 0.27.5 | 尝试读取 `GetCurMaxRange`，当前游戏内返回不可用 |
 | 0.27.6 | 增加 MapService 远程动态对象缓存 `GetCachedRemoteDynamicObjectsIdByType` 探针 |
 | 0.27.7 | 删除临时修改 AOI 倍率的启动探针，保留只读 MapManager/MapService/AOI 诊断 |
+| 0.28.0 | 增加 EnemyGroupManager 实时敌人组探针；普通阶段 AOI 路线改为每落点动态重算，并增加击杀轮转、按目标量扩展轮数、连续空点截尾 |
+| 0.28.1–0.28.9 | 修复 EnemyGroupManager 向量读取；补齐实时组 id 与静态对象匹配验证；路线候选改用实时组 id 过滤，保留整图静态位置作为刷新索引 |
+| 0.29.0 | 上线“整图实时敌人组路线”：当前场景 534 组 / 938 单位全部参与候选，动线每点更新，击杀轮转并处理 40 轮上限，双地图通用 |
 
 首领模块结案：2026-12-15，用户宣布正式完结。最终版本 0.23.8。
 
@@ -187,6 +193,7 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 - [2026-12-16 0.26.1 AOI 实际范围说明](docs/测试日志/2026-12-16_0.26.1_AOI实际范围说明.md)
 - [2026-12-16 0.27.0 移除补漏与有效对象规划](docs/测试日志/2026-12-16_0.27.0_移除补漏与有效对象规划.md)
 - [2026-12-16 0.27.7 8倍16倍对比与MapManager探针](docs/测试日志/2026-12-16_0.27.7_8倍16倍对比与MapManager探针.md)
+- [2026-12-16 0.29.0 实时群组路线与击杀轮转说明](docs/测试日志/2026-12-16_0.29.0_实时群组路线与击杀轮转说明.md)
 - [2026-12-15 两图小首领全量测试](docs/测试日志/2026-12-15_smallboss_full说明.md)
 - [2026-12-15 第二次两图小首领全量测试](docs/测试日志/2026-12-15_smallboss_second说明.md)
 - [2026-12-15 环影猴 0.24.1 测试](docs/测试日志/2026-12-15_smallboss_0.24.1_环影猴说明.md)
@@ -197,12 +204,6 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 - [灭杀首领模块开发](docs/灭杀首领模块开发.md)
 - [探针与数据结构](docs/探针与数据结构.md)
 - [开发记录](docs/开发记录.md)
-
-
-
-
-
-
 
 
 
