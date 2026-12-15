@@ -2250,7 +2250,9 @@ bool Enabled(const Settings& s, Category category) {
     }
 }
 double RoundCycleSeconds(const Settings& s) {
-    return s.ordinary != 0 ? static_cast<double>(s.respawnWait) : 50.0;
+    if (s.ordinary != 0) return static_cast<double>(s.respawnWait);
+    if (s.weekly != 0) return 60.0;
+    return 50.0;
 }
 bool Wanted(Access& access, const EntityInfo& info, const Settings& s) {
     (void)access;
@@ -2323,7 +2325,8 @@ constexpr BossCenterSeed kBossCenterSeeds[] = {
     {101, 500209, -312.970001, 223.320251, -200.250000}, // 森境鹿 (0.24.0 second smallboss last refine; unchanged)
     {101, 500715, 508.529999, 225.038864, -146.100006},  // 蓝晶刺 (not in second smallboss route; unchanged)
     {101, 500814, 551.700012, 232.709991, 115.099998},  // 炎鬃霸主 (0.23.7 second teleport target; same as first target)
-    {101, 500537, 347.399994, 210.023849, 435.089996},  // 柯瑞夏 (0.23.8 second teleport target)
+    {101, 500537, 346.876190, 209.735840, 431.594757},  // 柯瑞夏 (0.24.8 weekly last refine)
+    {101, 500364, 1339.641602, 171.327118, 1420.748657}, // 阿玛尔蒂亚 (0.24.8 weekly last refine)
     {100, 500231, -154.110001, 103.612999, -326.540009}, // 铁鬃霸主 (0.23.5 full test first target)
     {100, 500042, 92.285995, 133.337997, -477.743011},   // 角斗蜥 (0.23.6 second teleport target)
 };

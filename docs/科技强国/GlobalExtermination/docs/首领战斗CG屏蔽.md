@@ -627,4 +627,9 @@ spot end still-alive=0 gone=1                // 击杀成功
 0.23.7  0.23.6 第二轮测试后，按“第二次传送点”修正：
         角斗蜥 y 改为 92.285995, 133.337997, -477.743011
         森彩灵蝶第二次传送点与 seed 相同，数值不变
+
+0.24.7  每周首领取入 BossRouteCategory，复用 Story/CG hook 与 BossField 探测；
+        实测柯瑞夏 CG id=6110009、阿玛尔蒂亚 CG id=6110014 被 suppressed，
+        两位 weekly 均击杀、挑战次数扣减；BossField probe field=none。
+        实测每周刷新间隔 1 分钟，0.24.8 将 weekly 循环冷却设为 60 秒。
 ```
