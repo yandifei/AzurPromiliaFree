@@ -16,7 +16,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：yandifei
-- 当前版本：0.24.8
+- 当前版本：0.24.9
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -31,7 +31,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 | 首领处理 | 首领刷新点单独精确传送，`StoryManager.PlayStory` 前置屏蔽首领剧情，再对首领实体 refine/连击；boss/小boss/每周boss 默认全关 |
 | 特殊排除 | 变体（`SpecialTypeParam` / `IsFlash` / `ColorfulId`）与保护物种（500220 星云伊欧、500313 绒心布里尼）在进入伤害管线前就被过滤 |
 | 自动切图 | 通过 `ProxyManager.RequestTransfer` 切到选中地图；失败 120 秒后重试 |
-| 刷新循环 | 普通关闭且未启用每周：50 秒；普通关闭且启用每周：60 秒（每周首领刷新间隔 1 分钟）；普通开启：使用界面“刷新等待秒”（610 秒）；从本轮开始计时，提前完成等到点，超时完成直接下一轮 |
+| 刷新循环 | 首领类统一 60 秒；普通开启使用界面“刷新等待秒”（610 秒）；以本轮第一只击杀到最后一只击杀的跨度判断，跨度达到周期就立即下一轮，否则等到第一只击杀 + 周期 |
 | 精确击杀数 | hook 游戏自己的死亡通知 `EntityManager.OnEntityDead`，只统计本插件打过的实体，一实体一次 |
 | AOI 加载倍率 | 整数输入 1–16（默认 1）；实验用，配合 AOI 中心扫描测试 |
 | 实验：AOI 中心扫描 | 不传送玩家，移动 AOI 加载窗口到每个点后灭杀（实验功能） |
@@ -152,6 +152,7 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 | 0.24.6 | 移除开始循环时自动截断 `cabbird-runtime.jsonl` 的逻辑：Cabbird 运行中持有日志句柄，自动截断会影响当前进程写日志；需要清日志时请退出游戏/Cabbird 后手动清 |
 | 0.24.7 | 将每周首领纳入 `BossRouteCategory`，使其也走 Story/CG 屏蔽与 BossField 探测；移除“杀完读取有效实体补漏”UI 开关，补漏固定执行 |
 | 0.24.8 | 0.24.7 每周首领实测通过：柯瑞夏/阿玛尔蒂亚 CG 被屏蔽、挑战次数扣减；按实测最后 refine 更新两位每周首领 seed；每周首领循环冷却改为 60 秒 |
+| 0.24.9 | 修复 challenge bossId：先经 `MapBossRefreshInfo.GetEnemyIdByEnemyPackId` 解析 enemy pack，再读 `TDEnemy.bossId`；单图/双图停止改为按已选地图、已勾选首领类的真实次数；计时改为第一只击杀到最后一只击杀跨度判断，首领类 60 秒 |
 
 首领模块结案：2026-12-15，用户宣布正式完结。最终版本 0.23.8。
 
@@ -164,6 +165,7 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 - [2026-12-15 弗利斯城邦炎鬃霸主测试](docs/测试日志/2026-12-15_boss_0.23.7_felice说明.md)
 - [2026-12-15 每周首领柯瑞夏测试](docs/测试日志/2026-12-15_boss_0.23.8_weekly_柯瑞夏说明.md)
 - [2026-12-15 每周首领 0.24.7 实测](docs/测试日志/2026-12-15_weekly_0.24.7说明.md)
+- [2026-12-15 0.24.9 次数与停止说明](docs/测试日志/2026-12-15_0.24.9_次数与停止说明.md)
 - [2026-12-15 两图小首领全量测试](docs/测试日志/2026-12-15_smallboss_full说明.md)
 - [2026-12-15 第二次两图小首领全量测试](docs/测试日志/2026-12-15_smallboss_second说明.md)
 - [2026-12-15 环影猴 0.24.1 测试](docs/测试日志/2026-12-15_smallboss_0.24.1_环影猴说明.md)
@@ -174,8 +176,6 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 - [灭杀首领模块开发](docs/灭杀首领模块开发.md)
 - [探针与数据结构](docs/探针与数据结构.md)
 - [开发记录](docs/开发记录.md)
-
-
 
 
 

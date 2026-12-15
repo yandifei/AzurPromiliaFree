@@ -922,7 +922,9 @@ struct Context {
     std::atomic<int> groupsDone{};
 
     bool done[2]{};
+    bool bossRemain[2]{};
     Clock::time_point passStarted{};
+    Clock::time_point lastKillAt{};
     Clock::time_point roundStarted{};
     int loopStartScene{};
     bool passKilled{};
@@ -1005,10 +1007,12 @@ void __fastcall DeathDetour(std::int32_t id, bool server, const Method* method) 
                     c->otherKills.fetch_add(1, std::memory_order_relaxed);
                 }
                 if (found->second.boss) c->bossKills.fetch_add(1, std::memory_order_relaxed);
+                const auto killNow = Clock::now();
                 if (!c->passKilled) {
-                    c->passStarted = Clock::now();
+                    c->passStarted = killNow;
                     c->passKilled = true;
                 }
+                c->lastKillAt = killNow;
                 if (c->visitBoss && found->second.boss) {
                     c->advanceNow.store(true);
                     c->advanceAt = Clock::now() + std::chrono::seconds(8);
@@ -2251,8 +2255,7 @@ bool Enabled(const Settings& s, Category category) {
 }
 double RoundCycleSeconds(const Settings& s) {
     if (s.ordinary != 0) return static_cast<double>(s.respawnWait);
-    if (s.weekly != 0) return 60.0;
-    return 50.0;
+    return 60.0;
 }
 bool Wanted(Access& access, const EntityInfo& info, const Settings& s) {
     (void)access;
@@ -2783,7 +2786,8 @@ void BeginSwitch(Context& c, int scene, Clock::time_point now) {
     c.phase = Phase::Switch;
 }
 
-void FinishScene(Context& c, const Settings& s, Clock::time_point now);
+void FinishScene(Context& c, Runtime& runtime, const Settings& s, Clock::time_point now);
+bool SceneBossCountsRemaining(Context& c, Runtime& r, const Settings& s, int scene);
 std::string SceneName(Context& c, int scene);
 void SettleStruck(Context& c, Runtime& runtime, Clock::time_point now);
 bool EntityDead(Runtime& r, std::int32_t id);
@@ -2885,7 +2889,7 @@ void RouteExhausted(Context& c, Runtime& runtime, const Settings& s,
     c.verifying = false;
     c.route.clear();
     c.cursor = 0;
-    FinishScene(c, s, now);
+    FinishScene(c, runtime, s, now);
 }
 
 void NextVisit(Context& c, Runtime& runtime, const Settings& s,
@@ -2956,6 +2960,7 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
 
 void BeginNextRound(Context& c, const Settings& s, Clock::time_point now) {
     for (auto& done : c.done) done = false;
+    for (auto& remain : c.bossRemain) remain = false;
     c.sweepPositions.clear();
     c.roundStarted = now;
     c.waitUntil = {};
@@ -2964,6 +2969,8 @@ void BeginNextRound(Context& c, const Settings& s, Clock::time_point now) {
     c.cursor = 0;
     c.groupsDone = 0;
     c.passKilled = false;
+    c.lastKillAt = Clock::time_point{};
+    c.passStarted = now;
     c.deathCounted.clear();
     const auto selected = SelectedScenes(s);
     int target = c.loopStartScene;
@@ -2978,7 +2985,7 @@ void BeginNextRound(Context& c, const Settings& s, Clock::time_point now) {
     }
 }
 
-void FinishScene(Context& c, const Settings& s, Clock::time_point now) {
+void FinishScene(Context& c, Runtime& runtime, const Settings& s, Clock::time_point now) {
     const int index = SceneIndex(c.routeScene);
     if (index >= 0) c.done[index] = true;
     const std::string sceneName = SceneName(c, c.routeScene);
@@ -2988,6 +2995,11 @@ void FinishScene(Context& c, const Settings& s, Clock::time_point now) {
     c.travel.active = false;
     c.interactTried = false;
     ReleaseHold(c);
+    // Query real server counts while this scene is still the current map.
+    // The helper counts every selected boss object, including inactive ones,
+    // and never treats unknown data as exhausted.
+    if (index >= 0 && s.ordinary == 0)
+        c.bossRemain[index] = SceneBossCountsRemaining(c, runtime, s, c.routeScene);
     for (const int scene : SelectedScenes(s)) {
         const int other = SceneIndex(scene);
         if (other >= 0 && !c.done[other]) {
@@ -2995,18 +3007,41 @@ void FinishScene(Context& c, const Settings& s, Clock::time_point now) {
             return;
         }
     }
-    if (s.map100 != 0 && s.map101 != 0 && s.ordinary == 0 &&
-        (s.elite != 0 || s.boss != 0 || s.weekly != 0)) {
-        c.running.store(false, std::memory_order_release);
-        c.phase = Phase::Idle;
-        c.waitUntil = {};
-        c.current = "全部首领击杀，挑战次数耗尽";
-        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, c.current);
-        return;
+    if (s.ordinary == 0) {
+        bool anyRemaining = false;
+        for (const int scene : SelectedScenes(s)) {
+            const int other = SceneIndex(scene);
+            if (other >= 0 && c.bossRemain[other]) anyRemaining = true;
+        }
+        if (!anyRemaining) {
+            c.running.store(false, std::memory_order_release);
+            c.phase = Phase::Idle;
+            c.waitUntil = {};
+            c.current = "全部首领击杀，挑战次数耗尽";
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, c.current);
+            return;
+        }
     }
     if (c.roundStarted == Clock::time_point{}) c.roundStarted = now;
-    const auto cycleEnd = c.roundStarted +
-        std::chrono::milliseconds(static_cast<int>(RoundCycleSeconds(s) * 1000.0));
+    const auto cycle = std::chrono::milliseconds(
+        static_cast<int>(RoundCycleSeconds(s) * 1000.0));
+    // Boss challenges refresh on a 60s cycle, ordinary Kibo on the UI 610s
+    // cycle.  The cycle is anchored at the first kill and skipped when the
+    // first-to-last kill span already covers the whole cycle.
+    auto first = c.roundStarted;
+    auto last = now;
+    if (c.passKilled && c.passStarted != Clock::time_point{}) {
+        first = c.passStarted;
+        if (c.lastKillAt != Clock::time_point{}) last = c.lastKillAt;
+    }
+    const auto span = last > first ? last - first : Clock::duration::zero();
+    if (span >= cycle) {
+        BeginNextRound(c, s, now);
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "cycle span elapsed; starting next round");
+        return;
+    }
+    const auto cycleEnd = first + cycle;
     if (now < cycleEnd) {
         c.phase = Phase::Wait;
         c.waitUntil = cycleEnd;
@@ -3128,35 +3163,226 @@ std::vector<Visit> BuildBossRoute(Context& c, int scene, const Settings& s,
     return route;
 }
 
-int ReadEnemyBossId(Runtime& r, int enemyConfig) {
-    if (enemyConfig <= 0) return 0;
+Object* ResolveEnemyRow(Runtime& r, int enemyConfig) {
+    if (enemyConfig <= 0) return nullptr;
     try {
         auto* tableClass = r.Class("Azur.Gameplay.Table.TDEnemyTable");
-        if (tableClass == nullptr) return 0;
+        if (tableClass == nullptr) return nullptr;
         const Method* one = r.TryMethod(tableClass, "GetData",
             "Azur.Gameplay.Table.TDEnemy", {"System.Int32"});
         const Method* two = r.TryMethod(tableClass, "GetData",
             "Azur.Gameplay.Table.TDEnemy", {"System.Int32", "System.Int32"});
-        Object* row = nullptr;
-        if (one != nullptr) {
-            int idArg = enemyConfig;
-            row = r.Invoke(one, nullptr, {&idArg});
-        }
-        if (row == nullptr && two != nullptr) {
-            int idArg = enemyConfig;
-            int extra = 0;
-            row = r.Invoke(two, nullptr, {&idArg, &extra});
-        }
+        const auto getRow = [&](int id) -> Object* {
+            if (id <= 0) return nullptr;
+            Object* row = nullptr;
+            if (one != nullptr) {
+                int idArg = id;
+                row = r.Invoke(one, nullptr, {&idArg});
+            }
+            if (row == nullptr && two != nullptr) {
+                int idArg = id;
+                int extra = 0;
+                row = r.Invoke(two, nullptr, {&idArg, &extra});
+            }
+            return row;
+        };
+        // WorldMapObjCfgData.expandId is normally the enemy PACK id, not the
+        // TDEnemy row id. MapBossRefreshInfo owns the pack->enemy mapping.
+        int enemyId = 0;
+        try {
+            auto* mapClass = r.Class(
+                "Azur.Gameplay.World.Service.Map.MapBossRefreshInfo");
+            const Method* byPack = mapClass
+                ? r.TryMethod(mapClass, "GetEnemyIdByEnemyPackId",
+                    "System.Int32", {"System.Int32"}, true)
+                : nullptr;
+            if (byPack != nullptr) {
+                int packId = enemyConfig;
+                auto* boxed = r.Invoke(byPack, nullptr, {&packId});
+                if (boxed != nullptr) enemyId = r.Value<std::int32_t>(boxed);
+            }
+        } catch (...) {}
+        Object* row = enemyId > 0 ? getRow(enemyId) : nullptr;
+        if (row == nullptr) row = getRow(enemyConfig);
+        return row;
+    } catch (...) {}
+    return nullptr;
+}
+
+int ReadEnemyBossId(Runtime& r, int enemyConfig) {
+    try {
+        Object* row = ResolveEnemyRow(r, enemyConfig);
         if (row == nullptr) return 0;
         auto* rowClass = r.Api().v1.il2cpp_object_get_class(row);
         if (auto* field = r.TryField(rowClass, "bossId", "System.Int32"))
             return r.Read<std::int32_t>(row, field);
+        if (auto* field = r.TryField(rowClass, "bossId", "System.UInt32")) {
+            const auto value = r.Read<std::uint32_t>(row, field);
+            return value > 0x7fffffffU ? 0 : static_cast<std::int32_t>(value);
+        }
         if (auto* getter = r.TryMethod(rowClass, "get_bossId", "System.Int32")) {
             auto* boxed = r.Invoke(getter, row);
             if (boxed != nullptr) return r.Value<std::int32_t>(boxed);
         }
+        if (auto* getter = r.TryMethod(rowClass, "get_bossId", "System.UInt32")) {
+            auto* boxed = r.Invoke(getter, row);
+            if (boxed != nullptr) {
+                const auto value = r.Value<std::uint32_t>(boxed, "System.UInt32");
+                return value > 0x7fffffffU ? 0 : static_cast<std::int32_t>(value);
+            }
+        }
     } catch (...) {}
     return 0;
+}
+
+int ReadEnemyPetId(Runtime& r, int enemyConfig) {
+    try {
+        Object* row = ResolveEnemyRow(r, enemyConfig);
+        if (row == nullptr) return 0;
+        auto* rowClass = r.Api().v1.il2cpp_object_get_class(row);
+        if (auto* getter = r.TryMethod(rowClass, "get_petId", "System.Int32")) {
+            auto* boxed = r.Invoke(getter, row);
+            if (boxed != nullptr) return r.Value<std::int32_t>(boxed);
+        }
+        if (auto* field = r.TryField(rowClass, "petId", "System.Int32"))
+            return r.Read<std::int32_t>(row, field);
+    } catch (...) {}
+    return 0;
+}
+
+// Real server count check for stopping: enumerate all fixed-enemy objects of the
+// current scene (including inactive ones), resolve their enemy pet/category and
+// challenge bossId, and query MapBossRefreshInfo. Small-boss challenge counts
+// only come from catalog b points; daily/weekly bosses may also be extra
+// spawners ("boss" category), so those are classified by petId rather than by a
+// b-point match. Unknown data keeps looping rather than stopping early.
+bool SceneBossCountsRemaining(Context& c, Runtime& r, const Settings& s, int scene) {
+    if (s.elite == 0 && s.boss == 0 && s.weekly == 0) return false;
+    WorldView view;
+    std::string detail;
+    if (!OpenWorld(r, view, detail)) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "boss counts scene=" + std::to_string(scene) + " map unavailable; keep looping");
+        return true;
+    }
+    if (CurrentScene(r, view) != scene) return true;
+    try {
+        auto* mapClass = r.Api().v1.il2cpp_object_get_class(view.map);
+        const Method* getIds = r.TryMethod(mapClass, "GetObjectsIdByType", "@ref",
+            {"System.Int32", "Lens.Gameplay.Modules.Azur.EWorldObjectType"});
+        if (getIds == nullptr) return true;
+        int type = r.Enum("Lens.Gameplay.Modules.Azur.EWorldObjectType", "FixedEnemies");
+        int sceneArg = scene;
+        auto* list = r.Invoke(getIds, view.map, {&sceneArg, &type});
+        if (list == nullptr) return true;
+        std::vector<int> ids;
+        for (auto* item : r.Items(list)) ids.push_back(r.Value<std::int32_t>(item));
+        if (ids.empty()) {
+            if (const Method* getIdsAll = r.TryMethod(mapClass, "GetObjectsIdByType", "@ref",
+                    {"Lens.Gameplay.Modules.Azur.EWorldObjectType"})) {
+                auto* all = r.Invoke(getIdsAll, view.map, {&type});
+                if (all != nullptr)
+                    for (auto* item : r.Items(all)) ids.push_back(r.Value<std::int32_t>(item));
+            }
+        }
+        auto* worldTableClass = r.Class("Azur.Gameplay.Table.TDWorldmapTable");
+        const Method* getWorldRow = worldTableClass
+            ? r.TryMethod(worldTableClass, "GetData", "Azur.Gameplay.Table.TDWorldmap",
+                {"System.Int32", "System.Int32"}, true)
+            : nullptr;
+        if (getWorldRow == nullptr) return true;
+        const Method* tryCount = r.TryMethod(mapClass, "TryGetBossRefreshCount",
+            "System.Boolean",
+            {"System.Int32", "System.UInt32", "System.UInt32&"});
+        if (tryCount == nullptr) {
+            tryCount = r.TryMethod(mapClass, "TryGetBossRefreshCount", "System.Boolean",
+                {"System.Int32", "System.UInt32", "System.UInt32"});
+        }
+        if (tryCount == nullptr) return true;
+        int checked = 0, zero = 0, unknown = 0, remaining = 0;
+        for (const int id : ids) {
+            if (id <= 0) continue;
+            int idArg = id;
+            auto* row = r.Invoke(getWorldRow, nullptr, {&idArg, &sceneArg});
+            if (row == nullptr) continue;
+            auto* rowClass = r.Api().v1.il2cpp_object_get_class(row);
+            Vector3 point{};
+            if (const Method* getPos = r.TryMethod(rowClass, "get_Position",
+                    "UnityEngine.Vector3")) {
+                auto* boxed = r.Invoke(getPos, row);
+                if (boxed != nullptr) point = r.Value<Vector3>(boxed, "UnityEngine.Vector3");
+            }
+            int enemyConfig = 0;
+            if (const Method* getExpand = r.TryMethod(rowClass, "get_expandId",
+                    "System.Int32")) {
+                auto* boxed = r.Invoke(getExpand, row);
+                if (boxed != nullptr) enemyConfig = r.Value<std::int32_t>(boxed);
+            }
+            if ((point.x == 0 && point.y == 0 && point.z == 0) || enemyConfig <= 0)
+                continue;
+            const int petId = ReadEnemyPetId(r, enemyConfig);
+            Category category = petId > 0 ? c.bossTable.Of(petId) : Category::Ordinary;
+            double best = 1e9;
+            Category pointCategory = Category::Ordinary;
+            for (const auto& p : c.points) {
+                if (p.scene != scene || p.kind != 'b') continue;
+                const double dx = p.x - point.x, dz = p.z - point.z;
+                const double d = dx * dx + dz * dz;
+                if (d < best) {
+                    best = d;
+                    pointCategory = c.bossTable.Of(p.petId);
+                }
+            }
+            const bool nearBossPoint = best <= 81.0;
+            if (category == Category::Protected) continue;
+            // Small-boss challenge counts belong to world-map b points. The
+            // same-name wild Elite mobs are ordinary targets, not challenge
+            // counts, so require the b-point match for Elite.
+            if (category == Category::Elite && !nearBossPoint) continue;
+            if (category == Category::Elite && nearBossPoint) category = pointCategory;
+            if (category != Category::Elite && category != Category::Boss &&
+                category != Category::Weekly)
+                continue;
+            if (!Enabled(s, category)) continue;
+            ++checked;
+            if (enemyConfig <= 0) {
+                ++unknown;
+                remaining = 1;
+                continue;
+            }
+            const int enemyBossId = ReadEnemyBossId(r, enemyConfig);
+            if (enemyBossId <= 0) {
+                ++unknown;
+                remaining = 1;
+                continue;
+            }
+            std::uint32_t countValue = 0;
+            auto candidate = static_cast<std::uint32_t>(enemyBossId);
+            auto* boxed = r.Invoke(tryCount, view.map,
+                {&sceneArg, &candidate, &countValue});
+            const bool present = boxed ? r.Value<bool>(boxed) : false;
+            if (!present) {
+                ++unknown;
+                remaining = 1;
+                continue;
+            }
+            if (countValue == 0) {
+                ++zero;
+            } else {
+                remaining = 1;
+            }
+        }
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "boss counts scene=" + std::to_string(scene) + " checked=" +
+                std::to_string(checked) + " zero=" + std::to_string(zero) +
+                " unknown=" + std::to_string(unknown) +
+                " remaining=" + (remaining ? "1" : "0"));
+        return remaining != 0;
+    } catch (...) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "boss counts scene=" + std::to_string(scene) + " exception; keep looping");
+        return true;
+    }
 }
 
 void LogBossRefreshDictionary(Context& c, Runtime& r, const WorldView& view, int scene) {
@@ -4118,7 +4344,7 @@ void StartScene(Context& c, Runtime& runtime, const Settings& s,
             c.phase = Phase::Idle;
             return;
         }
-        FinishScene(c, s, now);
+    FinishScene(c, runtime, s, now);
         return;
     }
     c.current = "scene " + std::to_string(scene) + " routes " + std::to_string(c.route.size()) +
@@ -4975,6 +5201,7 @@ void SettleStruck(Context& c, Runtime& runtime, Clock::time_point now) {
                     c.passStarted = now;
                     c.passKilled = true;
                 }
+                c.lastKillAt = now;
                 if (it->second.uuid != 0) c.killedUuids.insert(it->second.uuid);
                 else c.killedIds.insert(it->first);
             }
@@ -4986,6 +5213,7 @@ void SettleStruck(Context& c, Runtime& runtime, Clock::time_point now) {
                 c.passStarted = now;
                 c.passKilled = true;
             }
+            c.lastKillAt = now;
             if (it->second.uuid != 0) c.killedUuids.insert(it->second.uuid);
             else c.killedIds.insert(it->first);
             it = c.struck.erase(it);
@@ -5832,9 +6060,11 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             }
             if (!running) {
                 for (auto& done : c.done) done = false;
+                for (auto& remain : c.bossRemain) remain = false;
                 c.sweepPositions.clear();
                 c.passStarted = Clock::now();
                 c.passKilled = false;
+                c.lastKillAt = Clock::time_point{};
                 c.deathCounted.clear();
                 c.planAAttempted = false;
                 c.planAItemPending = false;
