@@ -1,0 +1,845 @@
+// dump.cs generated from a Game-domain IL2CPP snapshot
+// module: GameAssembly.dll base=0x7FF9788A0000 size=0x12871000
+// method pointers: inside_module=218 outside_module=0
+// counters: images=175 classes=4 fields=81 methods=218 properties=0 contained_faults=0 thread_attached=1
+// walks requested: fields=1 methods=1 properties=0 interfaces=0 method_image_filter=(all images)
+
+// ===== image: mscorlib.dll (2087 classes)
+
+
+// ===== image: Unity.RenderPipelines.Azur.Runtime.dll (1323 classes)
+
+
+// ===== image: System.dll (1242 classes)
+
+
+// ===== image: UnityEngine.UIElementsModule.dll (1110 classes)
+
+
+// ===== image: System.Xml.dll (754 classes)
+
+
+// ===== image: UnityEngine.CoreModule.dll (997 classes)
+
+
+// ===== image: Unity.InputSystem.dll (640 classes)
+
+
+// ===== image: AstarPathfindingProject.dll (777 classes)
+
+
+// ===== image: Vuplex.WebView.dll (171 classes)
+
+
+// ===== image: System.Data.dll (241 classes)
+
+
+// ===== image: Newtonsoft.Json.dll (448 classes)
+
+
+// ===== image: AzurFrameworkRuntime.dll (661 classes)
+
+
+// ===== image: AlibabaCloud.SDK.Csas20230120.dll (696 classes)
+
+
+// ===== image: Proxima.dll (89 classes)
+
+
+// ===== image: System.Core.dll (728 classes)
+
+
+// ===== image: Unity.Mathematics.dll (95 classes)
+
+
+// ===== image: MagicaClothV2.dll (361 classes)
+
+
+// ===== image: MagicaCloth.dll (315 classes)
+
+
+// ===== image: UniTask.dll (510 classes)
+
+
+// ===== image: RootMotion.dll (234 classes)
+
+
+// ===== image: Unity.TextMeshPro.dll (177 classes)
+
+
+// ===== image: AK.Wwise.Unity.API.dll (194 classes)
+
+
+// ===== image: AzurShell.dll (340 classes)
+
+
+// ===== image: YooAsset.dll (404 classes)
+
+
+// ===== image: BestHTTP.dll (247 classes)
+
+
+// ===== image: Cinemachine.dll (244 classes)
+
+
+// ===== image: CriMw.CriWare.Runtime.dll (347 classes)
+
+
+// ===== image: ZString.dll (100 classes)
+
+
+// ===== image: UnityEngine.UI.dll (206 classes)
+
+
+// ===== image: BouncyCastle.Cryptography.dll (127 classes)
+
+
+// ===== image: Unity.RenderPipelines.Azur.Core.Runtime.dll (281 classes)
+
+
+// ===== image: Dreamteck.Splines.dll (152 classes)
+
+
+// ===== image: UnityEngine.TextCoreTextEngineModule.dll (68 classes)
+
+
+// ===== image: Lens.Framework.Animancer.dll (192 classes)
+
+
+// ===== image: Live2D.Cubism.dll (208 classes)
+
+
+// ===== image: AzurEngine.dll (268 classes)
+
+
+// ===== image: RenderHeads.AVProMovieCapture.Runtime.dll (117 classes)
+
+
+// ===== image: spine-csharp.dll (129 classes)
+
+
+// ===== image: Unity.Collections.dll (251 classes)
+
+
+// ===== image: AVProVideo.Runtime.dll (164 classes)
+
+
+// ===== image: UnityEngine.IMGUIModule.dll (54 classes)
+
+
+// ===== image: DOTween.dll (191 classes)
+
+
+// ===== image: proxima-websocket-sharp.dll (101 classes)
+
+
+// ===== image: Pathfinding.Ionic.Zip.Reduced.dll (87 classes)
+
+
+// ===== image: AzurCore.dll (143 classes)
+
+
+// ===== image: Protobuf-net.dll (119 classes)
+
+
+// ===== image: spine-unity.dll (104 classes)
+
+
+// ===== image: RuntimeInspector.Runtime.dll (116 classes)
+
+
+// ===== image: Unity.Splines.dll (107 classes)
+
+
+// ===== image: AzurPrecompile.dll (116 classes)
+
+
+// ===== image: UnityEngine.ParticleSystemModule.dll (94 classes)
+
+
+// ===== image: Drawing.dll (99 classes)
+
+
+// ===== image: Mono.Security.dll (110 classes)
+
+
+// ===== image: BurstAOT.dll (120 classes)
+
+
+// ===== image: UnityEngine.AnimationModule.dll (94 classes)
+
+
+// ===== image: UnityEngine.PhysicsModule.dll (69 classes)
+
+
+// ===== image: Unity.Timeline.dll (118 classes)
+
+
+// ===== image: UnityEngine.Physics2DModule.dll (59 classes)
+
+
+// ===== image: AzurAudio.Runtime.dll (99 classes)
+
+
+// ===== image: COSXML.dll (277 classes)
+
+
+// ===== image: Unity.SharpZipLib.dll (81 classes)
+
+
+// ===== image: com.bennykok.runtime-debug-action.dll (99 classes)
+
+
+// ===== image: UnityEngine.dll (1 classes)
+
+
+// ===== image: Aliyun.Credentials.dll (80 classes)
+
+
+// ===== image: System.Net.Http.dll (87 classes)
+
+
+// ===== image: Clipper2Lib.dll (55 classes)
+
+
+// ===== image: AK.Wwise.Unity.MonoBehaviour.dll (73 classes)
+
+
+// ===== image: Unity.2D.Animation.Runtime.dll (77 classes)
+
+
+// ===== image: UnityEngine.AndroidJNIModule.dll (16 classes)
+
+
+// ===== image: Unity.Burst.dll (64 classes)
+
+
+// ===== image: andywiecko.BurstTriangulator.dll (49 classes)
+
+
+// ===== image: NewAssembly.dll (38 classes)
+
+
+// ===== image: AlibabaCloud.OpenApiClient.dll (17 classes)
+
+
+// ===== image: Unity.ProBuilder.dll (36 classes)
+
+
+// ===== image: Poco.dll (42 classes)
+
+
+// ===== image: UnityEngine.TerrainModule.dll (26 classes)
+
+
+// ===== image: LitJson.dll (37 classes)
+
+
+// ===== image: System.Numerics.dll (20 classes)
+
+
+// ===== image: Sirenix.OdinInspector.Attributes.dll (7 classes)
+
+
+// ===== image: Streaming.Utils.dll (24 classes)
+
+
+// ===== image: System.Drawing.dll (11 classes)
+
+
+// ===== image: Ak.Wwise.Api.WAAPI.dll (80 classes)
+
+
+// ===== image: TaggedAlloc.dll (55 classes)
+
+
+// ===== image: UnityEngine.PropertiesModule.dll (105 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestModule.dll (18 classes)
+
+
+// ===== image: UnityEngine.AudioModule.dll (38 classes)
+
+
+// ===== image: BrgData.dll (54 classes)
+
+
+// ===== image: com.olegknyazev.softmask.dll (38 classes)
+
+
+// ===== image: AssetPerfCheck.Runtime.dll (60 classes)
+
+
+// ===== image: System.Xml.Linq.dll (38 classes)
+
+
+// ===== image: AzurEngine.QualityOverride.dll (26 classes)
+
+
+// ===== image: UnityEngine.AIModule.dll (21 classes)
+
+
+// ===== image: UnityEngine.TextCoreFontEngineModule.dll (24 classes)
+
+
+// ===== image: Dreamteck.Utilities.dll (16 classes)
+
+
+// ===== image: Assembly-CSharp-firstpass.dll (36 classes)
+
+
+// ===== image: XNode.dll (36 classes)
+
+
+// ===== image: Tea.dll (34 classes)
+
+
+// ===== image: UnityEngine.TilemapModule.dll (20 classes)
+
+
+// ===== image: Unity.Animation.Rigging.dll (40 classes)
+
+
+// ===== image: Unity.InputSystem.PS5.dll (28 classes)
+
+
+// ===== image: Azur.BackgroundDownload.dll (24 classes)
+
+
+// ===== image: UnityEngine.InputLegacyModule.dll (21 classes)
+
+
+// ===== image: _AVProVideo.Extensions.VideoPlayer.dll (12 classes)
+
+
+// ===== image: MJUnionSDK.dll (41 classes)
+
+
+// ===== image: UnityEngine.TextRenderingModule.dll (16 classes)
+
+
+// ===== image: UnityEngine.UIModule.dll (12 classes)
+
+
+// ===== image: AK.Wwise.Unity.Timeline.dll (24 classes)
+
+
+// ===== image: UnityEngine.NVIDIAModule.dll (27 classes)
+
+
+// ===== image: UnityEngine.XRModule.dll (31 classes)
+
+
+// ===== image: AlibabaCloud.TeaUtil.dll (14 classes)
+
+
+// ===== image: System.IO.Hashing.dll (23 classes)
+
+
+// ===== image: UnityWebSocket.Runtime.dll (21 classes)
+
+
+// ===== image: Animancer.FSM.dll (24 classes)
+
+
+// ===== image: NativeGallery.Runtime.dll (24 classes)
+
+
+// ===== image: AlibabaCloud.OpenApiUtil.dll (8 classes)
+
+
+// ===== image: UnityEngine.SharedInternalsModule.dll (31 classes)
+
+
+// ===== image: UnityEngine.VideoModule.dll (16 classes)
+
+
+// ===== image: AVProVideo.Extensions.UnityUI.dll (9 classes)
+
+
+// ===== image: UnityEngine.VFXModule.dll (14 classes)
+
+
+// ===== image: UnityEngine.AssetBundleModule.dll (6 classes)
+
+
+// ===== image: AK.Wwise.Unity.API.WwiseTypes.dll (30 classes)
+
+
+// ===== image: DOTweenPro.dll (13 classes)
+
+
+// ===== image: HlLOD.dll (21 classes)
+
+
+// ===== image: AzurEngine.WorldPartition.Abstractions.dll (25 classes)
+
+
+// ===== image: spine-timeline.dll (14 classes)
+
+
+// ===== image: UnityEngine.DirectorModule.dll (2 classes)
+
+
+// ===== image: AntiCheatExpert.dll (23 classes)
+
+
+// ===== image: UnityEngine.ImageConversionModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.SubsystemsModule.dll (14 classes)
+
+
+// ===== image: UnityEngine.ClothModule.dll (4 classes)
+
+
+// ===== image: AlibabaCloud.TeaXML.dll (6 classes)
+
+
+// ===== image: HybridCLR.Runtime.dll (11 classes)
+
+
+// ===== image: UnityEngine.InputModule.dll (7 classes)
+
+
+// ===== image: UnityEngine.UnityAnalyticsModule.dll (11 classes)
+
+
+// ===== image: UnityEngine.GridModule.dll (5 classes)
+
+
+// ===== image: AlibabaCloud.GatewaySpi.dll (7 classes)
+
+
+// ===== image: UnityEngine.JSONSerializeModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.VehiclesModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.SpriteMaskModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestTextureModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.VRModule.dll (4 classes)
+
+
+// ===== image: NReco.Csv.dll (9 classes)
+
+
+// ===== image: UnityEngine.ScreenCaptureModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.SpriteShapeModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.TerrainPhysicsModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.WindModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.StreamingModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestAssetBundleModule.dll (2 classes)
+
+
+// ===== image: AzurEngine.Events.dll (18 classes)
+
+
+// ===== image: PackageTools.dll (12 classes)
+
+
+// ===== image: System.Runtime.CompilerServices.Unsafe.dll (6 classes)
+
+
+// ===== image: UniTask.YooAsset.dll (7 classes)
+
+
+// ===== image: Unity.Formats.Fbx.Runtime.dll (9 classes)
+
+
+// ===== image: Unity.MemoryProfiler.dll (12 classes)
+
+
+// ===== image: System.Configuration.dll (15 classes)
+
+
+// ===== image: Unity.RenderPipeline.Azur.ShaderLibrary.dll (16 classes)
+
+
+// ===== image: AlibabaCloud.EndpointUtil.dll (2 classes)
+
+
+// ===== image: AssetsLoader.dll (8 classes)
+
+
+// ===== image: CriMw.CriWare.Vp9.Runtime.dll (7 classes)
+
+
+// ===== image: PerfdogExtension.dll (7 classes)
+
+
+// ===== image: System.Runtime.Serialization.dll (5 classes)
+
+
+// ===== image: Unity.Profiling.Core.dll (10 classes)
+
+
+// ===== image: AnimationCurveManipulationRuntime.dll (7 classes)
+
+
+// ===== image: OverdrawForURP.dll (7 classes)
+
+
+// ===== image: Unity.InternalAPIEngineBridge.001.dll (3 classes)
+
+
+// ===== image: AVProVideo.Extensions.Timeline.dll (3 classes)
+
+
+// ===== image: AVProVideo.Extensions.VisualEffectGraph.dll (3 classes)
+
+
+// ===== image: Unity.Collections.LowLevel.ILSupport.dll (2 classes)
+
+
+// ===== image: Unity.Burst.Unsafe.dll (3 classes)
+
+
+// ===== image: __Generated (5 classes)
+
+
+// ===== image: AzurLoader.dll (133 classes)
+
+
+// ===== image: AzurProto.dll (2134 classes)
+
+
+// ===== image: AzurFramework.dll (146 classes)
+
+
+// ===== image: Assembly-CSharp.dll (27793 classes)
+
+public class Lens.Gameplay.UI.MapStore : Lens.Gameplay.UI.BaseStore
+{
+    private static readonly System.Collections.Generic.Dictionary<System.String,Lens.Gameplay.UI.EMapStoreEvent> s_luaEventMap; // 0x0 (no instance offset)
+    private readonly System.Collections.Generic.Dictionary<System.Int32,Lens.Gameplay.UI.MapStore.LuaMapStoreEventHandle> m_luaEventHandles; // 0x18
+    private System.Int32 m_luaEventHandleId; // 0x20
+    public System.Collections.Generic.Dictionary<System.UInt32,System.Collections.Generic.Dictionary<System.UInt32,Lens.Gameplay.UI.MapPointItem>> m_markInfoDic; // 0x28
+    public System.Collections.Generic.Dictionary<System.UInt32,System.Collections.Generic.Dictionary<System.UInt32,System.Int32>> m_discoveredObjs; // 0x30
+    public System.Collections.Generic.Dictionary<System.UInt32,System.Boolean> m_dicTracing; // 0x38
+    public System.Collections.Generic.List<Lens.Gameplay.UI.MythicalPetData> m_mythicalPets; // 0x40
+    public System.Collections.Generic.List<Protocal.Cs.WorldSpecialMonster> m_specialPets; // 0x48
+    private readonly System.Collections.Generic.Dictionary<System.UInt32,Protocal.Cs.ActiveDoorScene> m_activeDoorScenes; // 0x50
+    private System.Collections.Generic.List<Protocal.Cs.WorldSpecialMonster> m_specialPets_sunc; // 0x58
+    public Lens.Gameplay.UI.MapAbbysNode m_mapAbbysNode; // 0x60
+    protected System.Boolean unlockAllArea; // 0x68
+    private Lens.Gameplay.UI.NodeTargetInfo curTargetInfo; // 0x70
+    private readonly System.Collections.Generic.List<Lens.Gameplay.UI.NodeTargetInfo> exploreNodeTargetInfos; // 0x78
+    private readonly System.Collections.Generic.List<Lens.Gameplay.UI.NodeTargetInfo> battleExploreTraceInfos; // 0x80
+    private readonly System.Collections.Generic.HashSet<System.Int32> battleExploreTraceBlockedPlayableIds; // 0x88
+    private System.Single battleExploreExpireAtRealtime; // 0x90
+    private System.Int32 battleExploreExpireTimerId; // 0x94
+    private System.Int32 battleExploreTraceRequestSerial; // 0x98
+    private System.Boolean isBattleExploreTraceBlockedByFlightChase; // 0x9C
+    private System.Boolean isBattleExploreTraceBlockEventRegistered; // 0x9D
+    private System.Collections.Generic.HashSet<System.Int32> m_unlockBorthPoint; // 0xA0
+    private System.Int32 curTraceCollectionId; // 0xA8
+    private System.Int32 m_CollectionTraceQuerySerial; // 0xAC
+    private const System.String TraceCollectionIdPrefsKeySuffix; // 0x0 (no instance offset)
+    private System.Int32 filterType; // 0xB0
+    private System.Collections.Generic.Dictionary<System.Int32,System.Boolean> collectionDict; // 0xB8
+    private Lens.Gameplay.UI.KiboTrackNodeInfo trackKiboNode; // 0xC0
+    private Lens.Gameplay.UI.KiboTrackNodeInfo previewKiboNode; // 0xC8
+    private System.Int32 popTrackKiboNodeId; // 0xD0
+    private System.Boolean m_isValidatingTrackedKiboState; // 0xD4
+    private System.Boolean catalogKiboTracking; // 0xD5
+    private System.Boolean isShowMapLvChangeTips; // 0xD6
+    private const System.Int32 BattleExploreSearchTypeAll; // 0x0 (no instance offset)
+    private const System.Int32 BattleExploreSearchTypePetEgg; // 0x0 (no instance offset)
+    private const System.Int32 BattleExploreSearchTypeSpecialKibo; // 0x0 (no instance offset)
+    private const System.Int32 BattleExplorePetEggFilterMarkId; // 0x0 (no instance offset)
+    private const System.Int32 BattleExploreSpecialKiboFilterMarkId; // 0x0 (no instance offset)
+    public System.Collections.Generic.List<Lens.Gameplay.UI.ManyKiboAppearData> m_manyKiboAppears; // 0xD8
+    private System.Single m_manyKiboExpireAtRealtime; // 0xE0
+    private System.Int32 m_manyKiboExpireTimerId; // 0xE4
+    private System.Int32 m_manyKiboPreStartTimerId; // 0xE8
+    private System.Int32 m_manyKiboExpireRequestSerial; // 0xEC
+    private readonly System.Collections.Generic.Dictionary<System.UInt64,System.Int32> m_pendingManyKiboCatchWorldMapIds; // 0xF0
+    private readonly System.Collections.Generic.Dictionary<System.Int32,System.Int32> m_pendingManyKiboCatchCountByWorldMapId; // 0xF8
+    private readonly System.Collections.Generic.Dictionary<System.UInt64,System.Int32> m_manyKiboCatchServerAtRegister; // 0x100
+    private const System.String MythicalPetExploreTipMapGameKey; // 0x0 (no instance offset)
+    private const System.String MythicalPetExploreTipUnlockPrefsKey; // 0x0 (no instance offset)
+    private const System.String MythicalPetExploreTipCyclePrefsKey; // 0x0 (no instance offset)
+    private const System.String MythicalPetExploreTipUnlockCustomOptionKey; // 0x0 (no instance offset)
+    private const System.String MythicalPetExploreTipCycleCustomOptionKey; // 0x0 (no instance offset)
+    private const System.Int32 MythicalPetExploreTipUnlockedValue; // 0x0 (no instance offset)
+    private const System.String MythicalPetExploreTipUnlockedOptionValue; // 0x0 (no instance offset)
+    private static System.Collections.Generic.HashSet<System.Int32> s_mythicalPetExploreTipMaps; // 0x8 (no instance offset)
+    private readonly System.Collections.Generic.Dictionary<System.Int32,System.Boolean> m_mythicalPetTipUnlockCache; // 0x108
+    private readonly System.Collections.Generic.Dictionary<System.Int32,System.String> m_mythicalPetTipCycleCache; // 0x110
+    private System.Boolean m_mythicalPetTipEventsRegistered; // 0x118
+    private System.Boolean m_mythicalPetTipCustomOptionsSynced; // 0x119
+    private System.Void TryStartNavPointTraceGuide(System.UInt32); // RVA: 0x348D7A0 Offset: 0x348D7A0 VA: 0x7FF97BD2D7A0 Token: 0x601BFCB
+    private System.Void EndNavPointTraceGuide(); // RVA: 0x347E1C0 Offset: 0x347E1C0 VA: 0x7FF97BD1E1C0 Token: 0x601BFCC
+    public System.Void ReqWorldMapMarkDel(System.UInt32[], System.Int32, Azur.Gameplay.Core.Net.OnNetMsgCallback); // RVA: 0x3485140 Offset: 0x3485140 VA: 0x7FF97BD25140 Token: 0x601BFCD
+    public System.Void ReqWorldMapMarkAdd(Protocal.Cs.MapMarkInfo, System.Action<Protocal.Cs.MapMarkInfo>, System.Action); // RVA: 0x3484F40 Offset: 0x3484F40 VA: 0x7FF97BD24F40 Token: 0x601BFCE
+    public System.Void rsp_worldMapMarkListSync(Protocal.Cs.CSWorldMapMark); // RVA: 0x348FA80 Offset: 0x348FA80 VA: 0x7FF97BD2FA80 Token: 0x601BFCF
+    public System.Void req_worldMapMarkAdd(Protocal.Cs.MapMarkInfo, System.Action<Protocal.Cs.MapMarkInfo>); // RVA: 0x348F750 Offset: 0x348F750 VA: 0x7FF97BD2F750 Token: 0x601BFD0
+    public System.Void ReqUpdateWorldMapMark(Protocal.Cs.WorldMapMarkUpdate, System.Action<Protocal.Cs.WorldMapMarkUpdate>); // RVA: 0x3484DB0 Offset: 0x3484DB0 VA: 0x7FF97BD24DB0 Token: 0x601BFD1
+    public System.Void ReqWorldMapMarkTracePointSet(System.UInt32, System.Action); // RVA: 0x3485400 Offset: 0x3485400 VA: 0x7FF97BD25400 Token: 0x601BFD2
+    public System.Void req_worldMapMarkTracePointSet(System.UInt32, System.Action); // RVA: 0x348F8C0 Offset: 0x348F8C0 VA: 0x7FF97BD2F8C0 Token: 0x601BFD3
+    public System.Void ReqWorldMapMarkTraceDel(System.UInt32, System.Action); // RVA: 0x3485370 Offset: 0x3485370 VA: 0x7FF97BD25370 Token: 0x601BFD4
+    public System.Void req_worldMapMarkTraceDel(System.UInt32, System.Action); // RVA: 0x348F7E0 Offset: 0x348F7E0 VA: 0x7FF97BD2F7E0 Token: 0x601BFD5
+    private System.Void ClearLuaEventHandles(); // RVA: 0x347C180 Offset: 0x347C180 VA: 0x7FF97BD1C180 Token: 0x601BFD6
+    private static System.Void InvokeLuaMapStoreEvent(XLua.LuaFunction, XLua.LuaTable, Lens.Gameplay.UI.EMapStoreEvent, Azur.Gameplay.Core.VarList); // RVA: 0x3481920 Offset: 0x3481920 VA: 0x7FF97BD21920 Token: 0x601BFD7
+    public System.Int32 listenCallFunc(System.String, XLua.LuaFunction, XLua.LuaTable); // RVA: 0x348F2A0 Offset: 0x348F2A0 VA: 0x7FF97BD2F2A0 Token: 0x601BFD8
+    public System.Void unListenCallFunc(System.Int32); // RVA: 0x348FEE0 Offset: 0x348FEE0 VA: 0x7FF97BD2FEE0 Token: 0x601BFD9
+    public Lens.Gameplay.UI.MapPointItem GetMark(System.UInt32, System.UInt32); // RVA: 0x347FC30 Offset: 0x347FC30 VA: 0x7FF97BD1FC30 Token: 0x601BFDA
+    public System.Collections.Generic.Dictionary<System.UInt32,Lens.Gameplay.UI.MapPointItem> GetMarkByMapId(System.UInt32); // RVA: 0x347F9E0 Offset: 0x347F9E0 VA: 0x7FF97BD1F9E0 Token: 0x601BFDB
+    public System.Collections.Generic.Dictionary<System.UInt32,Lens.Gameplay.UI.MapPointItem> GetMarkByMapAreaId(System.Int32); // RVA: 0x347F5A0 Offset: 0x347F5A0 VA: 0x7FF97BD1F5A0 Token: 0x601BFDC
+    public Lens.Gameplay.UI.MapPointItem GetMarkByMapAreaInfo(System.Int32, System.UInt32); // RVA: 0x347F900 Offset: 0x347F900 VA: 0x7FF97BD1F900 Token: 0x601BFDD
+    public System.Collections.Generic.List<Lens.Gameplay.UI.MapPointItem> GetMarkListByMapId(System.UInt32); // RVA: 0x347FB60 Offset: 0x347FB60 VA: 0x7FF97BD1FB60 Token: 0x601BFDE
+    public System.Collections.Generic.Dictionary<System.UInt32,Lens.Gameplay.UI.MapPointItem> getMarkBymapId(System.UInt32); // RVA: 0x348EE10 Offset: 0x348EE10 VA: 0x7FF97BD2EE10 Token: 0x601BFDF
+    public System.Collections.Generic.List<Lens.Gameplay.UI.MapPointItem> getMarkListBymapId(System.UInt32); // RVA: 0x348EF00 Offset: 0x348EF00 VA: 0x7FF97BD2EF00 Token: 0x601BFE0
+    public Lens.Gameplay.UI.MapPointItem GetMarkByMapInfo(System.UInt32, System.UInt32); // RVA: 0x347FA90 Offset: 0x347FA90 VA: 0x7FF97BD1FA90 Token: 0x601BFE1
+    public Lens.Gameplay.UI.MapPointItem getMarkBymapInfo(System.UInt32, System.UInt32); // RVA: 0x348EE80 Offset: 0x348EE80 VA: 0x7FF97BD2EE80 Token: 0x601BFE2
+    public Lens.Gameplay.UI.MapPointItem GetNavPointInfo(System.UInt32); // RVA: 0x34801A0 Offset: 0x34801A0 VA: 0x7FF97BD201A0 Token: 0x601BFE3
+    public System.Collections.Generic.List<Lens.Gameplay.UI.MapPointItem> GetSelfNodeInfo(System.UInt32); // RVA: 0x3480330 Offset: 0x3480330 VA: 0x7FF97BD20330 Token: 0x601BFE4
+    public System.Boolean GetTracing(System.UInt32); // RVA: 0x3480610 Offset: 0x3480610 VA: 0x7FF97BD20610 Token: 0x601BFE5
+    public System.Boolean getTracing(System.UInt32); // RVA: 0x348F060 Offset: 0x348F060 VA: 0x7FF97BD2F060 Token: 0x601BFE6
+    public Lens.Gameplay.UI.NodeTargetInfo GetCurNodeTargetTracing(); // RVA: 0x347EF40 Offset: 0x347EF40 VA: 0x7FF97BD1EF40 Token: 0x601BFE7
+    public Lens.Gameplay.UI.NodeTargetInfo getCurNodeTargetTracing(); // RVA: 0x348ED80 Offset: 0x348ED80 VA: 0x7FF97BD2ED80 Token: 0x601BFE8
+    public System.Boolean GetUnlockAreaStatus(); // RVA: 0x3480720 Offset: 0x3480720 VA: 0x7FF97BD20720 Token: 0x601BFE9
+    public System.Boolean getUnlockAreaStatus(); // RVA: 0x348F0D0 Offset: 0x348F0D0 VA: 0x7FF97BD2F0D0 Token: 0x601BFEA
+    public System.Void SetUnlockAreaStatus(); // RVA: 0x3487E60 Offset: 0x3487E60 VA: 0x7FF97BD27E60 Token: 0x601BFEB
+    public System.Void setUnlockAllArea(); // RVA: 0x348FE60 Offset: 0x348FE60 VA: 0x7FF97BD2FE60 Token: 0x601BFEC
+    public System.Boolean getShowMapLvChangeTips(); // RVA: 0x1112F90 Offset: 0x1112F90 VA: 0x7FF9799B2F90 Token: 0x601BFED
+    public System.Void setShowMapLvChangeTips(System.Boolean); // RVA: 0x115DAA0 Offset: 0x115DAA0 VA: 0x7FF9799FDAA0 Token: 0x601BFEE
+    public System.Void disposeNodeTarget(); // RVA: 0x348ECE0 Offset: 0x348ECE0 VA: 0x7FF97BD2ECE0 Token: 0x601BFEF
+    public System.Void disposeExploreNodeTarget(); // RVA: 0x348EBA0 Offset: 0x348EBA0 VA: 0x7FF97BD2EBA0 Token: 0x601BFF0
+    public System.Void removeDeepGuide(); // RVA: 0x348F700 Offset: 0x348F700 VA: 0x7FF97BD2F700 Token: 0x601BFF1
+    public System.Boolean CheckObjDiscovered(System.UInt32, System.UInt32); // RVA: 0x347BCC0 Offset: 0x347BCC0 VA: 0x7FF97BD1BCC0 Token: 0x601BFF2
+    public System.Boolean HasSpecialMonsterNew(System.UInt32, System.UInt32, System.UInt32); // RVA: 0x3480A10 Offset: 0x3480A10 VA: 0x7FF97BD20A10 Token: 0x601BFF3
+    public System.Boolean HasSpecialMonster(System.UInt32, System.UInt32, System.UInt32); // RVA: 0x3480B60 Offset: 0x3480B60 VA: 0x7FF97BD20B60 Token: 0x601BFF4
+    private System.Boolean HasSpecialMonsterInCurrentWorld(System.UInt32, System.UInt32, System.UInt32); // RVA: 0x34808D0 Offset: 0x34808D0 VA: 0x7FF97BD208D0 Token: 0x601BFF5
+    public System.Boolean hasSpecialMonster(System.UInt32, System.UInt32, System.UInt32); // RVA: 0x348F210 Offset: 0x348F210 VA: 0x7FF97BD2F210 Token: 0x601BFF6
+    public System.Boolean IsTransPointUnlock(System.Int32); // RVA: 0x3482990 Offset: 0x3482990 VA: 0x7FF97BD22990 Token: 0x601BFF7
+    private System.Boolean ClosestUnlockPoint(System.Collections.Generic.IReadOnlyList<System.Int32>, UnityEngine.Vector3, System.Single, System.Int32&); // RVA: 0x347CE30 Offset: 0x347CE30 VA: 0x7FF97BD1CE30 Token: 0x601BFF8
+    public System.Boolean GetClosestUnlockPoint(System.Int32, UnityEngine.Vector3, System.Single, System.Int32&); // RVA: 0x347ED30 Offset: 0x347ED30 VA: 0x7FF97BD1ED30 Token: 0x601BFF9
+    public System.Boolean GetClosestUnlockStarPoint(System.Int32, UnityEngine.Vector3, System.Single, System.Int32&); // RVA: 0x347EE40 Offset: 0x347EE40 VA: 0x7FF97BD1EE40 Token: 0x601BFFA
+    public System.Collections.Generic.List<Protocal.Cs.WorldSpecialMonster> get_specialMonsters(); // RVA: 0x348F1C0 Offset: 0x348F1C0 VA: 0x7FF97BD2F1C0 Token: 0x601BFFB
+    public System.Collections.Generic.IReadOnlyCollection<Protocal.Cs.ActiveDoorScene> get_activeDoorScenes(); // RVA: 0x348F150 Offset: 0x348F150 VA: 0x7FF97BD2F150 Token: 0x601BFFC
+    public Protocal.Cs.ActiveDoorScene GetActiveDoorSceneBySceneId(System.Int32); // RVA: 0x347EA20 Offset: 0x347EA20 VA: 0x7FF97BD1EA20 Token: 0x601BFFD
+    private static System.String GetTraceCollectionIdPrefsKey(); // RVA: 0x3480530 Offset: 0x3480530 VA: 0x7FF97BD20530 Token: 0x601BFFE
+    public static System.Boolean IsValidMapMarkId(System.UInt32); // RVA: 0x3482B40 Offset: 0x3482B40 VA: 0x7FF97BD22B40 Token: 0x601BFFF
+    public virtual System.Void Initialize(); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FF9799CEC30 Token: 0x601C000
+    public System.Void SyncMarkInfos(Protocal.Cs.CSWorldMapMark); // RVA: 0x3488CB0 Offset: 0x3488CB0 VA: 0x7FF97BD28CB0 Token: 0x601C001
+    public System.Void SyncMarkInfosSpecial(Protocal.Cs.CSWorldMapMark); // RVA: 0x3488B50 Offset: 0x3488B50 VA: 0x7FF97BD28B50 Token: 0x601C002
+    public System.Void UpsertSpecialMonsterFromMail(System.UInt32, System.UInt32, System.UInt32, System.UInt32, UnityEngine.Vector3); // RVA: 0x348DC00 Offset: 0x348DC00 VA: 0x7FF97BD2DC00 Token: 0x601C003
+    private System.Void PreserveMailSpecialMonsterData(System.Collections.Generic.List<Protocal.Cs.WorldSpecialMonster>); // RVA: 0x3483A00 Offset: 0x3483A00 VA: 0x7FF97BD23A00 Token: 0x601C004
+    private Protocal.Cs.WorldSpecialMonster GetLocalMailSpecialMonster(System.UInt32, System.UInt32, System.UInt32); // RVA: 0x347F220 Offset: 0x347F220 VA: 0x7FF97BD1F220 Token: 0x601C005
+    public System.Void upsertSpecialMonsterFromMail(System.UInt32, System.UInt32, System.UInt32, System.UInt32, UnityEngine.Vector3); // RVA: 0x3490000 Offset: 0x3490000 VA: 0x7FF97BD30000 Token: 0x601C006
+    private static System.Boolean IsSpecialMonsterExpired(Protocal.Cs.WorldSpecialMonster); // RVA: 0x3482610 Offset: 0x3482610 VA: 0x7FF97BD22610 Token: 0x601C007
+    private static System.Void SetSpecialMonsterPos(Protocal.Cs.WorldSpecialMonster, UnityEngine.Vector3); // RVA: 0x3487A50 Offset: 0x3487A50 VA: 0x7FF97BD27A50 Token: 0x601C008
+    public System.Void SyncWorldMapMarkDel(System.UInt32, System.UInt32); // RVA: 0x348AD60 Offset: 0x348AD60 VA: 0x7FF97BD2AD60 Token: 0x601C009
+    public System.Void SyncWorldMapMarkAdd(Protocal.Cs.MapMarkInfo); // RVA: 0x348AA30 Offset: 0x348AA30 VA: 0x7FF97BD2AA30 Token: 0x601C00A
+    public System.Void SyncWorldMapMarkTracePointSet(System.UInt32); // RVA: 0x348B1E0 Offset: 0x348B1E0 VA: 0x7FF97BD2B1E0 Token: 0x601C00B
+    public System.Void SyncWorldMapMarkTraceDel(System.UInt32); // RVA: 0x348B020 Offset: 0x348B020 VA: 0x7FF97BD2B020 Token: 0x601C00C
+    public System.Void SetMapCollectionTrace(System.Int32); // RVA: 0x3486B30 Offset: 0x3486B30 VA: 0x7FF97BD26B30 Token: 0x601C00D
+    public System.Void DisposeCollectionTrace(); // RVA: 0x347DB50 Offset: 0x347DB50 VA: 0x7FF97BD1DB50 Token: 0x601C00E
+    public System.Void SetNodeTargetTracing(System.UInt32, Lens.Gameplay.UI.MapNodeBase); // RVA: 0x111D730 Offset: 0x111D730 VA: 0x7FF9799BD730 Token: 0x601C00F
+    public System.Void setNodeTargetTracing(System.UInt32, Lens.Gameplay.UI.MapNodeBase); // RVA: 0x348FCF0 Offset: 0x348FCF0 VA: 0x7FF97BD2FCF0 Token: 0x601C010
+    public System.Void SetNodeTargetTracingRaw(System.UInt32, System.Int32, System.Int32, UnityEngine.Vector3, System.String, System.String, System.String, System.String, System.Int32, System.Int32, System.Int32); // RVA: 0x34873D0 Offset: 0x34873D0 VA: 0x7FF97BD273D0 Token: 0x601C011
+    public System.Void setNodeTargetTracingRaw(System.UInt32, System.Int32, System.Int32, UnityEngine.Vector3, System.String, System.String, System.String, System.String, System.Int32, System.Int32, System.Int32); // RVA: 0x348FB90 Offset: 0x348FB90 VA: 0x7FF97BD2FB90 Token: 0x601C012
+    public System.Void RefreshStpNpcNodeTargetTracing(); // RVA: 0x3483D60 Offset: 0x3483D60 VA: 0x7FF97BD23D60 Token: 0x601C013
+    private static System.Boolean TryRefreshStpNpcTracePos(Lens.Gameplay.UI.NodeTargetInfo); // RVA: 0x348D2B0 Offset: 0x348D2B0 VA: 0x7FF97BD2D2B0 Token: 0x601C014
+    private static System.Boolean IsStpNpcTraceNodeType(System.Int32); // RVA: 0x3482700 Offset: 0x3482700 VA: 0x7FF97BD22700 Token: 0x601C015
+    private static System.Boolean IsStpNpcTracePosValid(UnityEngine.Vector3); // RVA: 0x3482770 Offset: 0x3482770 VA: 0x7FF97BD22770 Token: 0x601C016
+    public System.Void ClearNodeTargetTracing(); // RVA: 0x347C790 Offset: 0x347C790 VA: 0x7FF97BD1C790 Token: 0x601C017
+    public System.Void DisposeNodeTarget(); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FF9799CEC30 Token: 0x601C018
+    public System.Boolean IsCurNodeTargetTracingWorldMapId(System.Int32); // RVA: 0x3481E00 Offset: 0x3481E00 VA: 0x7FF97BD21E00 Token: 0x601C019
+    public System.Boolean TryHandleTrackedKiboObjectInactive(System.Int32); // RVA: 0x348CE50 Offset: 0x348CE50 VA: 0x7FF97BD2CE50 Token: 0x601C01A
+    public System.Boolean TryHandleTrackedCollectionObjectInactive(System.Int32); // RVA: 0x348CD50 Offset: 0x348CD50 VA: 0x7FF97BD2CD50 Token: 0x601C01B
+    public System.Boolean TryDisposeNodeTargetIfTracingWorldMapId(System.Int32, System.Int32); // RVA: 0x348C530 Offset: 0x348C530 VA: 0x7FF97BD2C530 Token: 0x601C01C
+    public System.Void SetObjDiscovered(System.UInt32, System.UInt32); // RVA: 0x34878D0 Offset: 0x34878D0 VA: 0x7FF97BD278D0 Token: 0x601C01D
+    public System.Void SetMythicalPet(Lens.Gameplay.UI.MythicalPetData); // RVA: 0x3487190 Offset: 0x3487190 VA: 0x7FF97BD27190 Token: 0x601C01E
+    public System.Void SetMythicalPetEntity(Lens.Gameplay.Modules.BigWorld.WorldEntity); // RVA: 0x3486FC0 Offset: 0x3486FC0 VA: 0x7FF97BD26FC0 Token: 0x601C01F
+    public System.Void SyncUnlockMapPoint(Protocal.Cs.CSRepeatedUint32); // RVA: 0x348A8A0 Offset: 0x348A8A0 VA: 0x7FF97BD2A8A0 Token: 0x601C020
+    public virtual System.Void Clear(); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FF9799CEC30 Token: 0x601C021
+    public System.Void setObjDiscovered(System.UInt32, System.UInt32); // RVA: 0x348FD70 Offset: 0x348FD70 VA: 0x7FF97BD2FD70 Token: 0x601C022
+    public System.Void refreshCollectionItem(System.Int32); // RVA: 0x348F5B0 Offset: 0x348F5B0 VA: 0x7FF97BD2F5B0 Token: 0x601C023
+    public System.Boolean checkObjDiscovered(System.UInt32, System.UInt32); // RVA: 0x348EA80 Offset: 0x348EA80 VA: 0x7FF97BD2EA80 Token: 0x601C024
+    public System.Int32 GetFilterType(); // RVA: 0x347F040 Offset: 0x347F040 VA: 0x7FF97BD1F040 Token: 0x601C025
+    public System.Int32 GetCurTraceCollectionId(); // RVA: 0x347EFA0 Offset: 0x347EFA0 VA: 0x7FF97BD1EFA0 Token: 0x601C026
+    public System.Collections.Generic.IReadOnlyList<Lens.Gameplay.UI.NodeTargetInfo> GetExploreNodeTargetTracings(); // RVA: 0x347EFF0 Offset: 0x347EFF0 VA: 0x7FF97BD1EFF0 Token: 0x601C027
+    public Lens.Gameplay.UI.NodeTargetInfo FindExploreNodeTargetTracing(System.Int32, System.Int32); // RVA: 0x347E280 Offset: 0x347E280 VA: 0x7FF97BD1E280 Token: 0x601C028
+    public System.Boolean IsExploreNodeTargetTracing(System.Int32, System.Int32); // RVA: 0x3481FA0 Offset: 0x3481FA0 VA: 0x7FF97BD21FA0 Token: 0x601C029
+    public System.Collections.Generic.IReadOnlyList<Lens.Gameplay.UI.NodeTargetInfo> GetBattleExploreTraceInfos(); // RVA: 0x347ECE0 Offset: 0x347ECE0 VA: 0x7FF97BD1ECE0 Token: 0x601C02A
+    public System.Boolean TryGetTraceDisplayPosition(Lens.Gameplay.UI.NodeTargetInfo, UnityEngine.Vector3&); // RVA: 0x348CA70 Offset: 0x348CA70 VA: 0x7FF97BD2CA70 Token: 0x601C02B
+    private System.Boolean TryGetSpecialPetEnemyIndex(Lens.Gameplay.UI.NodeTargetInfo, System.Int32, System.Int32&); // RVA: 0x348C800 Offset: 0x348C800 VA: 0x7FF97BD2C800 Token: 0x601C02C
+    public System.Boolean IsBattleExploreTraceBlockedByFlightChase(); // RVA: 0x3481BD0 Offset: 0x3481BD0 VA: 0x7FF97BD21BD0 Token: 0x601C02D
+    private System.Void RegisterBattleExploreTraceBlockEvents(); // RVA: 0x3483E80 Offset: 0x3483E80 VA: 0x7FF97BD23E80 Token: 0x601C02E
+    private System.Void OnPlayableStartedForBattleExploreTraceBlock(Azur.Gameplay.WorldPlayable.EPlayableEvent, Azur.Gameplay.Core.VarList); // RVA: 0x3483850 Offset: 0x3483850 VA: 0x7FF97BD23850 Token: 0x601C02F
+    private System.Void OnFlightChaseStartForBattleExploreTraceBlock(Azur.Gameplay.WorldPlayable.EPlayableEvent, Azur.Gameplay.Core.VarList); // RVA: 0x34833F0 Offset: 0x34833F0 VA: 0x7FF97BD233F0 Token: 0x601C030
+    private System.Void OnFlightChaseEndForBattleExploreTraceBlock(Azur.Gameplay.WorldPlayable.EPlayableEvent, Azur.Gameplay.Core.VarList); // RVA: 0x3483330 Offset: 0x3483330 VA: 0x7FF97BD23330 Token: 0x601C031
+    private System.Void RefreshBattleExploreTraceBlockState(); // RVA: 0x3483BC0 Offset: 0x3483BC0 VA: 0x7FF97BD23BC0 Token: 0x601C032
+    public System.Collections.Generic.Dictionary<System.Int32,System.Boolean> GetMapCollectionDict(); // RVA: 0x347F550 Offset: 0x347F550 VA: 0x7FF97BD1F550 Token: 0x601C033
+    public Lens.Gameplay.UI.KiboTrackNodeInfo GetTrackKiboNode(); // RVA: 0x34806C0 Offset: 0x34806C0 VA: 0x7FF97BD206C0 Token: 0x601C034
+    public System.Boolean IsCatalogKiboTracking(); // RVA: 0x1112F90 Offset: 0x1112F90 VA: 0x7FF9799B2F90 Token: 0x601C035
+    public System.Boolean IsTrackedKiboClearedInGroup(System.Int32, System.UInt32, System.Int32); // RVA: 0x3482870 Offset: 0x3482870 VA: 0x7FF97BD22870 Token: 0x601C036
+    private static System.Boolean IsKiboGroupEmptyLocally(System.Int32); // RVA: 0x3482090 Offset: 0x3482090 VA: 0x7FF97BD22090 Token: 0x601C037
+    private System.Void ValidateTrackedKiboState(); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FF9799CEC30 Token: 0x601C038
+    public System.Void SetFilterType(System.Int32); // RVA: 0x3486AD0 Offset: 0x3486AD0 VA: 0x7FF97BD26AD0 Token: 0x601C039
+    public System.Void RemoveDeepGuide(); // RVA: 0x34849C0 Offset: 0x34849C0 VA: 0x7FF97BD249C0 Token: 0x601C03A
+    public static System.Boolean IsIndependentItemTraceType(System.Int32); // RVA: 0x1199750 Offset: 0x1199750 VA: 0x7FF979A39750 Token: 0x601C03B
+    private static System.Int32 GetItemTraceGroupType(System.Int32); // RVA: 0x115C7D0 Offset: 0x115C7D0 VA: 0x7FF9799FC7D0 Token: 0x601C03C
+    public System.Void SetExploreNodeTargetTracing(System.UInt32, Lens.Gameplay.UI.MapNodeBase); // RVA: 0x3486780 Offset: 0x3486780 VA: 0x7FF97BD26780 Token: 0x601C03D
+    public System.Void DisposeExploreNodeTarget(); // RVA: 0x347E050 Offset: 0x347E050 VA: 0x7FF97BD1E050 Token: 0x601C03E
+    public System.Boolean CancelExploreNodeTargetTracing(System.Int32, System.Int32); // RVA: 0x347BAA0 Offset: 0x347BAA0 VA: 0x7FF97BD1BAA0 Token: 0x601C03F
+    public System.Boolean DisposeExploreNodeTargetByNode(System.Int32, System.Int32); // RVA: 0x347DCC0 Offset: 0x347DCC0 VA: 0x7FF97BD1DCC0 Token: 0x601C040
+    public System.Boolean DisposeExploreNodeTargetByWorldMapId(System.Int32, System.Int32); // RVA: 0x347DE80 Offset: 0x347DE80 VA: 0x7FF97BD1DE80 Token: 0x601C041
+    public System.Void TickExploreNodeTargetProximity(UnityEngine.Vector3); // RVA: 0x348B4B0 Offset: 0x348B4B0 VA: 0x7FF97BD2B4B0 Token: 0x601C042
+    private static System.Boolean IsExploreNodeTargetInCurrentWorld(Lens.Gameplay.UI.NodeTargetInfo, System.Int32); // RVA: 0x3481EA0 Offset: 0x3481EA0 VA: 0x7FF97BD21EA0 Token: 0x601C043
+    private System.Void UpsertExploreNodeTarget(Lens.Gameplay.UI.NodeTargetInfo); // RVA: 0x1124FC0 Offset: 0x1124FC0 VA: 0x7FF9799C4FC0 Token: 0x601C044
+    public System.Void DisposeBattleExploreTrace(); // RVA: 0x347DA20 Offset: 0x347DA20 VA: 0x7FF97BD1DA20 Token: 0x601C045
+    public System.Void RemoveBattleExploreTraceForCaughtMonster(Lens.Gameplay.Modules.BigWorld.MonsterEntity); // RVA: 0x3484770 Offset: 0x3484770 VA: 0x7FF97BD24770 Token: 0x601C046
+    public System.Boolean RemoveBattleExploreTraceByWorldMapId(System.Int32); // RVA: 0x3484570 Offset: 0x3484570 VA: 0x7FF97BD24570 Token: 0x601C047
+    public System.Boolean IsBattleExploreWorldMapTargetActive(System.Int32, System.Int32, System.Int32); // RVA: 0x3481C20 Offset: 0x3481C20 VA: 0x7FF97BD21C20 Token: 0x601C048
+    private static System.Boolean HasActiveSpecialPetAtWorldMap(System.Int32); // RVA: 0x3480770 Offset: 0x3480770 VA: 0x7FF97BD20770 Token: 0x601C049
+    public System.Boolean TryRemoveInvalidBattleExploreTraceForWorldMapId(System.Int32); // RVA: 0x348D580 Offset: 0x348D580 VA: 0x7FF97BD2D580 Token: 0x601C04A
+    public Lens.Gameplay.UI.KiboTrackNodeInfo GetPreviewKiboNode(); // RVA: 0x1115180 Offset: 0x1115180 VA: 0x7FF9799B5180 Token: 0x601C04B
+    public System.Void SetPreviewKiboNode(Lens.Gameplay.UI.MapKiboNode); // RVA: 0x1124FC0 Offset: 0x1124FC0 VA: 0x7FF9799C4FC0 Token: 0x601C04C
+    public System.Void ClearPreviewKiboNode(); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FF9799CEC30 Token: 0x601C04D
+    public System.Void SetTrackKiboNode(Lens.Gameplay.UI.MapKiboNode, System.Boolean); // RVA: 0x11AAF90 Offset: 0x11AAF90 VA: 0x7FF979A4AF90 Token: 0x601C04E
+    public System.Void ClearTrackKiboNode(); // RVA: 0x347C930 Offset: 0x347C930 VA: 0x7FF97BD1C930 Token: 0x601C04F
+    public System.Void ResetKiboTrackBeforeServerRequest(); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FF9799CEC30 Token: 0x601C050
+    public System.Void RefreshCollectionItem(System.Int32); // RVA: 0x3483C40 Offset: 0x3483C40 VA: 0x7FF97BD23C40 Token: 0x601C051
+    public System.Void SetMapDetectorTrace(System.Int32); // RVA: 0x3486DF0 Offset: 0x3486DF0 VA: 0x7FF97BD26DF0 Token: 0x601C052
+    public Lens.Gameplay.UI.MapNodeBase SetMapDetectorTraceWithNode(System.Int32, System.Int32); // RVA: 0x3486C90 Offset: 0x3486C90 VA: 0x7FF97BD26C90 Token: 0x601C053
+    public System.Void TraceAreaDetectorType(System.Int32, System.Int32); // RVA: 0x348B7A0 Offset: 0x348B7A0 VA: 0x7FF97BD2B7A0 Token: 0x601C054
+    public System.Boolean CheckHaveUnCompleteExploreNode(System.Int32); // RVA: 0x347BBF0 Offset: 0x347BBF0 VA: 0x7FF97BD1BBF0 Token: 0x601C055
+    private static System.Boolean IsCollectionNodeTraceable(Lens.Gameplay.UI.MapNodeBase); // RVA: 0x3481D60 Offset: 0x3481D60 VA: 0x7FF97BD21D60 Token: 0x601C056
+    private static Lens.Gameplay.UI.MapNodeBase FindNearestCollectionNode(System.Collections.Generic.IReadOnlyList<Lens.Gameplay.UI.MapNodeBase>, UnityEngine.Vector3); // RVA: 0x347E630 Offset: 0x347E630 VA: 0x7FF97BD1E630 Token: 0x601C057
+    public System.Void TraceNearestCollection(System.Int32); // RVA: 0x348B890 Offset: 0x348B890 VA: 0x7FF97BD2B890 Token: 0x601C058
+    private System.Void ApplyTraceNearestCollection(System.Int32, System.Int32, System.Int32, System.Collections.Generic.List<Lens.Gameplay.UI.MapNodeBase>); // RVA: 0x347ACA0 Offset: 0x347ACA0 VA: 0x7FF97BD1ACA0 Token: 0x601C059
+    public System.Void CheckTraceNearestCollect(); // RVA: 0x347BFA0 Offset: 0x347BFA0 VA: 0x7FF97BD1BFA0 Token: 0x601C05A
+    public System.Boolean TryCommitCollectionTrace(System.Int32, System.Int32, System.Collections.Generic.List<Lens.Gameplay.UI.MapNodeBase>); // RVA: 0x348BA40 Offset: 0x348BA40 VA: 0x7FF97BD2BA40 Token: 0x601C05B
+    public System.Void CheckTraceCollectionIdInStart(); // RVA: 0x347BDB0 Offset: 0x347BDB0 VA: 0x7FF97BD1BDB0 Token: 0x601C05C
+    private System.Void ApplyCheckTraceCollectionIdInStart(System.Int32, System.Int32, System.Int32, System.Collections.Generic.List<Lens.Gameplay.UI.MapNodeBase>); // RVA: 0x347A630 Offset: 0x347A630 VA: 0x7FF97BD1A630 Token: 0x601C05D
+    public System.Void TryTickBattleExploreTraceExpiry(); // RVA: 0x348D950 Offset: 0x348D950 VA: 0x7FF97BD2D950 Token: 0x601C05E
+    private System.Void ClearBattleExploreExpiryTimer(); // RVA: 0x347C0F0 Offset: 0x347C0F0 VA: 0x7FF97BD1C0F0 Token: 0x601C05F
+    private System.Void ResetBattleExploreExpiryTimer(System.Single); // RVA: 0x1155D90 Offset: 0x1155D90 VA: 0x7FF9799F5D90 Token: 0x601C060
+    public System.Void StartBattleExploreMarkTrace(System.Int32, System.Single, System.Single); // RVA: 0x3487EB0 Offset: 0x3487EB0 VA: 0x7FF97BD27EB0 Token: 0x601C061
+    public System.Void StartBattleExploreMarkTrace(System.Int32, System.Single, System.Single, System.Int32); // RVA: 0x13EA9F0 Offset: 0x13EA9F0 VA: 0x7FF979C8A9F0 Token: 0x601C062
+    private static System.Boolean IsValidBattleExploreSearchType(System.Int32); // RVA: 0x3482AE0 Offset: 0x3482AE0 VA: 0x7FF97BD22AE0 Token: 0x601C063
+    private static System.Boolean TryGetBattleExploreFilterMarkId(System.Int32, System.Int32&); // RVA: 0x348C5F0 Offset: 0x348C5F0 VA: 0x7FF97BD2C5F0 Token: 0x601C064
+    private static System.Boolean TryGetBattleExploreResultFilterMark(Protocal.Cs.WorldObjSearchResult, Azur.Gameplay.Table.TDWorldFilterMark, Azur.Gameplay.Table.TDWorldFilterMark&); // RVA: 0x348C6A0 Offset: 0x348C6A0 VA: 0x7FF97BD2C6A0 Token: 0x601C065
+    private static Protocal.Cs.CSWorldObjSearchReq BuildBattleExploreSearchReq(System.Int32, System.Single, System.Int32); // RVA: 0x347B2B0 Offset: 0x347B2B0 VA: 0x7FF97BD1B2B0 Token: 0x601C066
+    private System.Void ApplyBattleExploreSearchResults(Azur.Gameplay.Table.TDWorldFilterMark, System.Int32, System.Single, System.Single, Protocal.Cs.SCWorldObjSearchRsp); // RVA: 0x347A070 Offset: 0x347A070 VA: 0x7FF97BD1A070 Token: 0x601C067
+    private Lens.Gameplay.UI.NodeTargetInfo BuildBattleExploreTraceInfoFromServerResult(System.Int32, System.Int32, Azur.Gameplay.Table.TDWorldFilterMark, Protocal.Cs.WorldObjSearchResult); // RVA: 0x347B3F0 Offset: 0x347B3F0 VA: 0x7FF97BD1B3F0 Token: 0x601C068
+    private static System.Void InitBattleExploreTraceInfo(Lens.Gameplay.UI.NodeTargetInfo, System.Single, System.Single); // RVA: 0x3480DD0 Offset: 0x3480DD0 VA: 0x7FF97BD20DD0 Token: 0x601C069
+    private System.Void DispatchBattleExploreTraceNoTarget(System.Single); // RVA: 0x347D8D0 Offset: 0x347D8D0 VA: 0x7FF97BD1D8D0 Token: 0x601C06A
+    public System.Void SyncAffixBossMapNodesForSceneAsync(System.Int32, System.Action); // RVA: 0x111D730 Offset: 0x111D730 VA: 0x7FF9799BD730 Token: 0x601C06B
+    public System.Void SyncKiboEggMapNodesForSceneAsync(System.Int32, System.Action); // RVA: 0x111D730 Offset: 0x111D730 VA: 0x7FF9799BD730 Token: 0x601C06C
+    private System.Void InitManyKiboAppearState(); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FF9799CEC30 Token: 0x601C06D
+    private System.Void OnKiboAreaServerDataChanged(Lens.Gameplay.KiboArea.EKiboAreaEvent, Azur.Gameplay.Core.VarList); // RVA: 0x3483680 Offset: 0x3483680 VA: 0x7FF97BD23680 Token: 0x601C06E
+    private System.Void OnKiboAreaDataRefresh(Lens.Gameplay.KiboArea.EKiboAreaEvent, Azur.Gameplay.Core.VarList); // RVA: 0x111D730 Offset: 0x111D730 VA: 0x7FF9799BD730 Token: 0x601C06F
+    public System.Void SyncManyKiboAppearForScene(System.Int32); // RVA: 0x3488A20 Offset: 0x3488A20 VA: 0x7FF97BD28A20 Token: 0x601C070
+    public System.Void SyncManyKiboAppearForSceneAsync(System.Int32, System.Action); // RVA: 0x111D730 Offset: 0x111D730 VA: 0x7FF9799BD730 Token: 0x601C071
+    private System.Void AppendCurrentSceneManyKiboFromWorldObjects(); // RVA: 0x34795D0 Offset: 0x34795D0 VA: 0x7FF97BD195D0 Token: 0x601C072
+    private System.Void RequestManyKiboDynamicObjectIds(System.Int32, System.Action<System.Collections.Generic.List<System.Int32>>); // RVA: 0x3485590 Offset: 0x3485590 VA: 0x7FF97BD25590 Token: 0x601C073
+    private System.Void AppendManyKiboAppearFromDynamicObjectIds(System.Int32, System.Collections.Generic.List<System.Int32>); // RVA: 0x111D730 Offset: 0x111D730 VA: 0x7FF9799BD730 Token: 0x601C074
+    private Lens.Gameplay.UI.ManyKiboAppearData CreateManyKiboAppearFromDynamicObject(System.Int32, System.Int32, System.Boolean); // RVA: 0x347D3D0 Offset: 0x347D3D0 VA: 0x7FF97BD1D3D0 Token: 0x601C075
+    private static Azur.Gameplay.Table.TDKiboAreaRule FindKiboAreaRuleByAreaId(System.Int32); // RVA: 0x347E370 Offset: 0x347E370 VA: 0x7FF97BD1E370 Token: 0x601C076
+    private System.Void ResyncCachedManyKiboAppearScenes(); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FF9799CEC30 Token: 0x601C077
+    private System.Void ResetManyKiboPreStartTimerFromManager(); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FF9799CEC30 Token: 0x601C078
+    private System.Void AppendManyKiboAppearForScene(System.Int32); // RVA: 0x1152110 Offset: 0x1152110 VA: 0x7FF9799F2110 Token: 0x601C079
+    public Lens.Gameplay.UI.ManyKiboAppearData GetActiveManyKiboAppear(System.Int32); // RVA: 0x1117800 Offset: 0x1117800 VA: 0x7FF9799B7800 Token: 0x601C07A
+    public Lens.Gameplay.UI.ManyKiboAppearData GetInRangeActiveManyKiboAppear(System.Int32, UnityEngine.Vector3); // RVA: 0x14405A0 Offset: 0x14405A0 VA: 0x7FF979CE05A0 Token: 0x601C07B
+    private Lens.Gameplay.UI.ManyKiboAppearData GetManyKiboAppearByCatchTarget(System.UInt64); // RVA: 0x113F480 Offset: 0x113F480 VA: 0x7FF9799DF480 Token: 0x601C07C
+    public System.Boolean RegisterManyKiboCatchTarget(System.UInt64); // RVA: 0x112FEF0 Offset: 0x112FEF0 VA: 0x7FF9799CFEF0 Token: 0x601C07D
+    public System.Void CancelManyKiboCatchTarget(System.UInt64); // RVA: 0x347BB80 Offset: 0x347BB80 VA: 0x7FF97BD1BB80 Token: 0x601C07E
+    public System.Void CommitManyKiboCatchProgress(System.UInt64); // RVA: 0x347D360 Offset: 0x347D360 VA: 0x7FF97BD1D360 Token: 0x601C07F
+    public System.Void CommitAllPendingManyKiboCatchProgress(); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FF9799CEC30 Token: 0x601C080
+    public System.Void ClearManyKiboCatchProgress(); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FF9799CEC30 Token: 0x601C081
+    private System.Void ReleasePendingManyKiboCatch(System.UInt64, System.Boolean); // RVA: 0x11AAF90 Offset: 0x11AAF90 VA: 0x7FF979A4AF90 Token: 0x601C082
+    private System.Boolean TryPatchManyKiboAppearStarCatchCount(System.Int32); // RVA: 0x114AA70 Offset: 0x114AA70 VA: 0x7FF9799EAA70 Token: 0x601C083
+    private System.Void TryCommitManyKiboCatchDisplayStep(System.UInt64, System.Int32); // RVA: 0x11279A0 Offset: 0x11279A0 VA: 0x7FF9799C79A0 Token: 0x601C084
+    private System.Boolean ApplyManyKiboStarCatchFromServer(System.Int32); // RVA: 0x114AA70 Offset: 0x114AA70 VA: 0x7FF9799EAA70 Token: 0x601C085
+    public System.Void RemoveExpiredManyKiboAppears(); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FF9799CEC30 Token: 0x601C086
+    private System.Void ClearManyKiboAppearData(); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FF9799CEC30 Token: 0x601C087
+    private System.Void ClearManyKiboExpireTimer(); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FF9799CEC30 Token: 0x601C088
+    private System.Void ClearManyKiboPreStartTimer(); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FF9799CEC30 Token: 0x601C089
+    private System.Void ResetManyKiboExpireTimerFromData(); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FF9799CEC30 Token: 0x601C08A
+    private static System.Boolean IsManyKiboBigMapNodeVisible(Lens.Gameplay.KiboArea.KiboAreaData); // RVA: 0x3482160 Offset: 0x3482160 VA: 0x7FF97BD22160 Token: 0x601C08B
+    private System.Void InitMythicalPetExploreTipState(); // RVA: 0x34812C0 Offset: 0x34812C0 VA: 0x7FF97BD212C0 Token: 0x601C08C
+    private System.Void ClearMythicalPetExploreTipState(); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FF9799CEC30 Token: 0x601C08D
+    private System.Void RegisterMythicalPetExploreTipEvents(); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FF9799CEC30 Token: 0x601C08E
+    private System.Void UnregisterMythicalPetExploreTipEvents(); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FF9799CEC30 Token: 0x601C08F
+    private System.Void OnMythicalPetExploreTipSpecialMonsterRemoved(Azur.Gameplay.GameEvent.EWorldEvent, Azur.Gameplay.Core.VarList); // RVA: 0x3483700 Offset: 0x3483700 VA: 0x7FF97BD23700 Token: 0x601C090
+    public System.Void TryMarkMythicalPetExploreTipProcessedByMonster(Lens.Gameplay.Modules.BigWorld.MonsterEntity); // RVA: 0x348CF10 Offset: 0x348CF10 VA: 0x7FF97BD2CF10 Token: 0x601C091
+    public System.Boolean CanShowMythicalPetExploreTip(System.Int32); // RVA: 0x114AA70 Offset: 0x114AA70 VA: 0x7FF9799EAA70 Token: 0x601C092
+    public static System.Boolean IsMythicalPetExploreTipMap(System.Int32); // RVA: 0x3482270 Offset: 0x3482270 VA: 0x7FF97BD22270 Token: 0x601C093
+    private System.Boolean IsMythicalPetExploreTipUnlocked(System.Int32); // RVA: 0x114AA70 Offset: 0x114AA70 VA: 0x7FF9799EAA70 Token: 0x601C094
+    private System.String GetMythicalPetExploreTipProcessedCycle(System.Int32); // RVA: 0x1117800 Offset: 0x1117800 VA: 0x7FF9799B7800 Token: 0x601C095
+    private System.Void MarkMythicalPetExploreTipProcessed(System.Int32); // RVA: 0x1152110 Offset: 0x1152110 VA: 0x7FF9799F2110 Token: 0x601C096
+    public System.Void SyncMythicalPetExploreTipCustomOptions(Protocal.Cs.ClientCustomOptions); // RVA: 0x1124FC0 Offset: 0x1124FC0 VA: 0x7FF9799C4FC0 Token: 0x601C097
+    private System.Void MigrateLegacyMythicalPetExploreTipState(System.Int32, System.Boolean, System.Boolean, Protocal.Cs.ClientCustomOptions&); // RVA: 0x143B900 Offset: 0x143B900 VA: 0x7FF979CDB900 Token: 0x601C098
+    private static System.Void SaveMythicalPetExploreTipCustomOptions(System.Int32, System.String); // RVA: 0x3486650 Offset: 0x3486650 VA: 0x7FF97BD26650 Token: 0x601C099
+    private static System.Void AddMythicalPetExploreTipCustomOption(Protocal.Cs.ClientCustomOptions, System.String, System.String); // RVA: 0x34793E0 Offset: 0x34793E0 VA: 0x7FF97BD193E0 Token: 0x601C09A
+    private static System.String BuildMythicalPetExploreTipCycleKey(); // RVA: 0x347B840 Offset: 0x347B840 VA: 0x7FF97BD1B840 Token: 0x601C09B
+    private static System.String GetMythicalPetExploreTipUnlockPrefsKey(System.Int32); // RVA: 0x34800C0 Offset: 0x34800C0 VA: 0x7FF97BD200C0 Token: 0x601C09C
+    private static System.String GetMythicalPetExploreTipCyclePrefsKey(System.Int32); // RVA: 0x347FE90 Offset: 0x347FE90 VA: 0x7FF97BD1FE90 Token: 0x601C09D
+    private static System.String GetMythicalPetExploreTipUnlockCustomOptionKey(System.Int32); // RVA: 0x3480040 Offset: 0x3480040 VA: 0x7FF97BD20040 Token: 0x601C09E
+    private static System.String GetMythicalPetExploreTipCycleCustomOptionKey(System.Int32); // RVA: 0x347FE10 Offset: 0x347FE10 VA: 0x7FF97BD1FE10 Token: 0x601C09F
+    public System.Void .ctor(); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FF9799CEC30 Token: 0x601C0A0
+    private static System.Void .cctor(); // RVA: 0x348E2F0 Offset: 0x348E2F0 VA: 0x7FF97BD2E2F0 Token: 0x601C0A1
+}
+
+public class LuaMapStoreEventHandle : System.Object
+{
+    public Lens.Gameplay.UI.EMapStoreEvent evtType; // 0x10
+    public Azur.Gameplay.Core.Event.IEventDispatcher.Listener<Lens.Gameplay.UI.EMapStoreEvent> listener; // 0x18
+    public XLua.LuaFunction luaFunc; // 0x20
+    public System.Void Dispose(); // RVA: 0x3475B70 Offset: 0x3475B70 VA: 0x7FF97BD15B70 Token: 0x601C0A2
+    public System.Void .ctor(); // RVA: 0x3475BF0 Offset: 0x3475BF0 VA: 0x7FF97BD15BF0 Token: 0x601C0A3
+}
+
+public class Lens.Gameplay.UI.MapStoreEvent : Azur.Gameplay.Core.Event.EventAdapter`1
+{
+    public System.Void .ctor(); // RVA: 0x3479380 Offset: 0x3479380 VA: 0x7FF97BD19380 Token: 0x601C0BC
+}
+
+public struct Lens.Gameplay.UI.EMapStoreEvent : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Lens.Gameplay.UI.EMapStoreEvent setTarget; // 0x0 (no instance offset)
+    public const Lens.Gameplay.UI.EMapStoreEvent setMapMark; // 0x0 (no instance offset)
+    public const Lens.Gameplay.UI.EMapStoreEvent refreshTracing; // 0x0 (no instance offset)
+    public const Lens.Gameplay.UI.EMapStoreEvent refreshNodeTrace; // 0x0 (no instance offset)
+    public const Lens.Gameplay.UI.EMapStoreEvent refreshSpecialPetNode; // 0x0 (no instance offset)
+    public const Lens.Gameplay.UI.EMapStoreEvent refreshMythicalPet; // 0x0 (no instance offset)
+    public const Lens.Gameplay.UI.EMapStoreEvent refreshTrackPet; // 0x0 (no instance offset)
+    public const Lens.Gameplay.UI.EMapStoreEvent refreshCollection; // 0x0 (no instance offset)
+    public const Lens.Gameplay.UI.EMapStoreEvent refreshCollectionTrace; // 0x0 (no instance offset)
+    public const Lens.Gameplay.UI.EMapStoreEvent refreshCollectionTraceItem; // 0x0 (no instance offset)
+    public const Lens.Gameplay.UI.EMapStoreEvent refreshExploreNodeTrace; // 0x0 (no instance offset)
+    public const Lens.Gameplay.UI.EMapStoreEvent refreshByTypeNodes; // 0x0 (no instance offset)
+    public const Lens.Gameplay.UI.EMapStoreEvent refreshPlayableRewardNode; // 0x0 (no instance offset)
+    public const Lens.Gameplay.UI.EMapStoreEvent refreshBossNode; // 0x0 (no instance offset)
+    public const Lens.Gameplay.UI.EMapStoreEvent refreshBossFirstChestNode; // 0x0 (no instance offset)
+    public const Lens.Gameplay.UI.EMapStoreEvent refreshManyKiboAppear; // 0x0 (no instance offset)
+    public const Lens.Gameplay.UI.EMapStoreEvent refreshManyKiboAppearProgress; // 0x0 (no instance offset)
+    public const Lens.Gameplay.UI.EMapStoreEvent refreshBossRefreshInfo; // 0x0 (no instance offset)
+    public const Lens.Gameplay.UI.EMapStoreEvent refreshMythicalPetExploreTip; // 0x0 (no instance offset)
+}
+
+
+// ===== image: ThirdPart.dll (25 classes)
+

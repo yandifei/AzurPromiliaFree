@@ -16,7 +16,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：yandifei
-- 当前版本：0.27.0
+- 当前版本：0.27.7
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -162,6 +162,13 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 | 0.26.0 | AOI 点位改为按实际 AOI create range 动态覆盖规划，移除固定 45 点/120 米上限；倍率上限改为 18；普通阶段快照点/verify 只保留普通与野外同名小首领目标，AOI 模式恢复补漏检查 |
 | 0.26.1 | 修正 AOI 范围未乘 AOIRangeScale 的 bug：0.26.0 的 8/16 倍都按 base=56 计算导致 284 个点；现在覆盖半径=base*scale（8 倍 448、16 倍 896），点位随倍率显著变化 |
 | 0.27.0 | 移除普通阶段二次全图补漏（verify），落点清完直接进入下一阶段；AOI 路线候选改为服务器 active 且未 complete 的整图对象；新增 AOI debug visible range、create/ignore count、m_LoadDist 与实际加载最远距离探针日志 |
+| 0.27.1 | 增加 MapManager/MapStore/MapNodeBase 的 IL2CPP dump 与运行时 mapnode 探针 |
+| 0.27.2 | 增加 `GetMapNodeListByType` 分类计数与 MapService `GetDynamicObjects/GetAllInActiveObj` 探针 |
+| 0.27.3 | 修正 AOI RangeGetter 读取返回类型，读取 `GetAOIVisibleRange/GetEnemyVisibleRange/GetEnemyInvisibleDist` |
+| 0.27.4 | 一次性读取 1/6/8/16/18 倍下的 RangeGetter 值，确认它们不随 AOIRangeScale 变化 |
+| 0.27.5 | 尝试读取 `GetCurMaxRange`，当前游戏内返回不可用 |
+| 0.27.6 | 增加 MapService 远程动态对象缓存 `GetCachedRemoteDynamicObjectsIdByType` 探针 |
+| 0.27.7 | 删除临时修改 AOI 倍率的启动探针，保留只读 MapManager/MapService/AOI 诊断 |
 
 首领模块结案：2026-12-15，用户宣布正式完结。最终版本 0.23.8。
 
@@ -179,6 +186,7 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 - [2026-12-16 0.26.0 动态 AOI 规划说明](docs/测试日志/2026-12-16_0.26.0_动态AOI规划说明.md)
 - [2026-12-16 0.26.1 AOI 实际范围说明](docs/测试日志/2026-12-16_0.26.1_AOI实际范围说明.md)
 - [2026-12-16 0.27.0 移除补漏与有效对象规划](docs/测试日志/2026-12-16_0.27.0_移除补漏与有效对象规划.md)
+- [2026-12-16 0.27.7 8倍16倍对比与MapManager探针](docs/测试日志/2026-12-16_0.27.7_8倍16倍对比与MapManager探针.md)
 - [2026-12-15 两图小首领全量测试](docs/测试日志/2026-12-15_smallboss_full说明.md)
 - [2026-12-15 第二次两图小首领全量测试](docs/测试日志/2026-12-15_smallboss_second说明.md)
 - [2026-12-15 环影猴 0.24.1 测试](docs/测试日志/2026-12-15_smallboss_0.24.1_环影猴说明.md)
@@ -189,8 +197,6 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 - [灭杀首领模块开发](docs/灭杀首领模块开发.md)
 - [探针与数据结构](docs/探针与数据结构.md)
 - [开发记录](docs/开发记录.md)
-
-
 
 
 

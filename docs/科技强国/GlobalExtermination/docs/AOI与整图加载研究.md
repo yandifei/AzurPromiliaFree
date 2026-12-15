@@ -362,3 +362,49 @@ verify route from map snapshot visits=94
 因此当前设计是“每条路线只走一遍”。是否能只留 2 个点取决于 8 倍下真实加载范围；
 `GetCreateRange(OtherMonster)=56`、`coverage=base*scale` 只是当前规划公式，实际加载
 范围以 `farthestXZ` 和 `debugVisible/loadDist` 日志为准。
+
+## 14. 0.27.1–0.27.7 的新实测
+
+### 14.1 8/16 倍路线产出
+
+场景 101：
+
+```text
+8x:  14 点 -> 93 杀（第一轮）
+     13 点 -> 127 杀（第二轮；界面累计 220）
+16x: 5 点 -> 149 杀（重新开始的一轮）
+```
+
+两个 8 倍轮次里只有 5 个点有击杀，其余 8–9 个点是空点；16 倍 5 个点里 4 个有击杀。
+路线点数随倍率从 13–14 降到 5，但单轮击杀并不是随倍率成倍增长。
+
+### 14.2 MapManager 没有普通敌人节点
+
+场景 101 探针得到：
+
+```text
+GetAllNpcNode=59, GetAllCollectionNode=17,
+GetAllSpecialPetNode=0, GetAllMythicalPetNode=0,
+GetAllEnemyNode/GetAllMonsterNode missing,
+kiboHabitat/kiboGroup/specialPet 等 mapSievingType 分类 count=0,
+MapStore.m_specialPets=0
+```
+
+因此“用 MapManager 节点列出整图普通奇波活体”在当前版本不可实现；MapManager 只提供
+UI 地图节点。普通奇波整图对象仍来自 MapService 的 FixedEnemies/RandomEnemies。
+
+### 14.3 AOI 范围 API 不直接给出倍率结果
+
+```text
+GetCreateRange(OtherMonster)=56
+GetAOIVisibleRange=80, GetEnemyVisibleRange=30, GetEnemyInvisibleDist=5
+```
+
+这些值在 1/6/8/16/18 倍下都不变，说明它们是基础配置，不是 AOIRangeScale 后的最终
+流式半径。`coverage=base*scale` 仍是规划公式，下一步必须用
+`EnemyGroupManager.GetAllCreateEnemyGroupUnits()` 的实际组位置距离来测真实范围。
+
+### 14.4 下一步
+
+静态 648 个刷新组里只有一部分会变成当前活体，不能把 active 数量当奇波数。下一步路线
+要用实时敌人组来剔除空点，并验证远程动态对象缓存是否能提供整图同步的当前对象。
