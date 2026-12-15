@@ -826,6 +826,16 @@ struct Context {
     std::atomic_bool deathHookActive{};
     CabbirdUnityMethodHookInfoV1 presenceHook{sizeof(CabbirdUnityMethodHookInfoV1)};
     std::atomic_bool presenceHookActive{};
+    CabbirdUnityMethodHookInfoV1 storyHook{sizeof(CabbirdUnityMethodHookInfoV1)};
+    std::atomic_bool storyHookActive{};
+    std::atomic_bool storySuppressArmed{};
+    std::atomic<std::int64_t> storySuppressUntilMs{};
+    std::atomic<std::int32_t> storySuppressAttemptedId{};
+    std::atomic<std::int32_t> storySuppressedId{};
+    std::atomic<std::uintptr_t> pendingStoryDelegate{};
+    std::atomic<std::int32_t> pendingStoryId{};
+    std::atomic<std::uint64_t> storySuppressCount{};
+    int storySuppressFailedLoggedId{};
     std::atomic_bool presenceTargetValid{};
     std::atomic_bool advanceNow{};
     Clock::time_point advanceAt{};
@@ -926,6 +936,8 @@ struct Context {
     int storyPageId{};
     bool storyPageReady{};
     bool storyPageCanSkip{};
+    bool storyTableProbed{};
+    Clock::time_point storyTableProbeAt{};
     bool bossRefined{};
     Clock::time_point bossRefineAt{};
     Stage visitStage{Stage::Lone};
@@ -1320,6 +1332,188 @@ void __fastcall PresenceChannelDetour(void* self, void* message,
         if (original != nullptr) original(self, message, method);
     } catch (...) {}
     if (leased) static_cast<void>(c->hooks->end_callback(c->hooks->user, lease));
+}
+
+void Log(Context& c, std::uint32_t level, const std::string& message);
+
+struct StorySuppressRequest {
+    Context* context{};
+    void* delegate{};
+    int storyId{};
+    bool suppressed{};
+};
+
+CabbirdStatusV1 CABBIRD_CALL SuppressStoryHookCallback(void* user,
+                                                       const CabbirdIl2CppApiV2* api) {
+    auto* request = static_cast<StorySuppressRequest*>(user);
+    if (request == nullptr || request->context == nullptr || api == nullptr ||
+        request->delegate == nullptr)
+        return Status(CABBIRD_STATUS_V1_INVALID_ARGUMENT);
+    auto* c = request->context;
+    try {
+        Runtime runtime(*api, &c->cache);
+        auto* delegate = static_cast<Object*>(request->delegate);
+        auto* delegateClass = runtime.Api().v1.il2cpp_object_get_class(delegate);
+        const Method* invoke = runtime.TryMethod(delegateClass, "Invoke", "System.Void",
+            {"System.Boolean", "Lens.Gameplay.Story.StoryRealEndCallbackParam"});
+        if (invoke == nullptr) {
+            c->storySuppressAttemptedId.store(request->storyId, std::memory_order_release);
+            return Status(CABBIRD_STATUS_V1_NOT_FOUND);
+        }
+        CabbirdIl2CppGCHandleV1 handle = api->v1.il2cpp_gchandle_new(delegate, false);
+        if (handle == nullptr) {
+            c->storySuppressAttemptedId.store(request->storyId, std::memory_order_release);
+            return Status(CABBIRD_STATUS_V1_FAILED);
+        }
+        c->pendingStoryDelegate.store(reinterpret_cast<std::uintptr_t>(handle),
+            std::memory_order_release);
+        c->pendingStoryId.store(request->storyId, std::memory_order_release);
+        c->storySuppressAttemptedId.store(request->storyId, std::memory_order_release);
+        request->suppressed = true;
+        return Ok();
+    } catch (...) {
+        c->storySuppressAttemptedId.store(request->storyId, std::memory_order_release);
+        return Status(CABBIRD_STATUS_V1_FAILED);
+    }
+}
+
+// StoryManager.PlayStory has ten managed arguments. The hook is armed only
+// while a boss target has been found and its intro story has not fired yet.
+// When it fires, the story is not started; its end callback is kept alive and
+// invoked on the next plugin tick. That makes the encounter flow continue as
+// if the story had ended, without ever opening the timeline story page.
+void __fastcall StoryPlayDetour(void* self, std::int32_t storyId, void* onRealEnd, bool flag3,
+    void* loadCb, void* beginCb, void* endCb, void* playParam, bool flag8, void* startCb,
+    void* canStartCb, const Method* method) noexcept {
+    auto* c = g_context.load(std::memory_order_acquire);
+    if (c == nullptr) return;
+    using Fn = void(__fastcall*)(void*, std::int32_t, void*, bool, void*, void*, void*, void*,
+        bool, void*, void*, const Method*);
+    const auto original = reinterpret_cast<Fn>(c->storyHook.original);
+    CabbirdGenerationHandleV1 lease{};
+    const bool leased = c->hooks != nullptr &&
+        Succeeded(c->hooks->begin_callback(c->hooks->user, c->storyHook.handle, &lease));
+    if (!leased) {
+        try {
+            if (original != nullptr)
+                original(self, storyId, onRealEnd, flag3, loadCb, beginCb, endCb, playParam,
+                    flag8, startCb, canStartCb, method);
+        } catch (...) {}
+        return;
+    }
+    bool suppressed = false;
+    if (c->storyHookActive.load(std::memory_order_acquire) &&
+        c->storySuppressArmed.load(std::memory_order_acquire) && onRealEnd != nullptr &&
+        storyId > 0 && c->hooks != nullptr && c->hooks->with_runtime != nullptr) {
+        const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+            Clock::now().time_since_epoch()).count();
+        const auto until = c->storySuppressUntilMs.load(std::memory_order_acquire);
+        if (until == 0 || nowMs <= until) {
+            c->storySuppressAttemptedId.store(storyId, std::memory_order_release);
+            StorySuppressRequest request;
+            request.context = c;
+            request.delegate = onRealEnd;
+            request.storyId = storyId;
+            CabbirdStatusV1 status = Status(CABBIRD_STATUS_V1_FAILED);
+            try {
+                status = c->hooks->with_runtime(c->hooks->user, lease,
+                    SuppressStoryHookCallback, &request);
+            } catch (...) {}
+            if (Succeeded(status) && request.suppressed) suppressed = true;
+        }
+    }
+    c->storySuppressArmed.store(false, std::memory_order_release);
+    if (!suppressed) {
+        try {
+            if (original != nullptr)
+                original(self, storyId, onRealEnd, flag3, loadCb, beginCb, endCb, playParam,
+                    flag8, startCb, canStartCb, method);
+        } catch (...) {}
+    }
+    static_cast<void>(c->hooks->end_callback(c->hooks->user, lease));
+}
+
+bool InstallStoryHook(Context& c, Runtime& r) {
+    if (c.hooks == nullptr || c.storyHook.handle.id != 0) return c.storyHookActive.load();
+    if (c.hooks->with_runtime == nullptr) return false;
+    try {
+        auto* cls = r.Class("Lens.Gameplay.Story.StoryManager");
+        const Method* method = r.TryMethod(cls, "PlayStory", "System.Void",
+            {"System.Int32",
+             "System.Action<System.Boolean,Lens.Gameplay.Story.StoryRealEndCallbackParam>",
+             "System.Boolean",
+             "System.Action<Lens.Gameplay.Story.StoryReturnParam>",
+             "System.Action<Lens.Gameplay.Story.StoryReturnParam>",
+             "System.Action<Lens.Gameplay.Story.StoryReturnParam>",
+             "Lens.Gameplay.Story.StoryCallPlayParam",
+             "System.Boolean",
+             "System.Action<System.Boolean>",
+             "System.Func<System.Boolean>"});
+        if (method == nullptr) return false;
+        CabbirdStringViewV1 args[]{
+            StringView("System.Int32"),
+            StringView("System.Action<System.Boolean,Lens.Gameplay.Story.StoryRealEndCallbackParam>"),
+            StringView("System.Boolean"),
+            StringView("System.Action<Lens.Gameplay.Story.StoryReturnParam>"),
+            StringView("System.Action<Lens.Gameplay.Story.StoryReturnParam>"),
+            StringView("System.Action<Lens.Gameplay.Story.StoryReturnParam>"),
+            StringView("Lens.Gameplay.Story.StoryCallPlayParam"),
+            StringView("System.Boolean"),
+            StringView("System.Action<System.Boolean>"),
+            StringView("System.Func<System.Boolean>")};
+        CabbirdUnityMethodHookRequestV1 request{sizeof(request)};
+        request.method = {sizeof(request.method), CABBIRD_UNITY_METHOD_V1_INSTANCE,
+            StringView("GameAssembly.dll"), StringView("Lens.Gameplay.Story.StoryManager"),
+            StringView("PlayStory"), StringView("System.Void"), args, 10};
+        request.detour = reinterpret_cast<void*>(&StoryPlayDetour);
+        request.passthrough = &c.storyHook.original;
+        request.label = StringView("global-extermination-story");
+        c.storyHook = CabbirdUnityMethodHookInfoV1{sizeof(CabbirdUnityMethodHookInfoV1)};
+        if (!Succeeded(c.hooks->create(c.hooks->user, &request, &c.storyHook))) return false;
+        c.storyHookActive.store(true);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+void ProcessSuppressedStory(Context& c, Runtime& r, const CabbirdIl2CppApiV2* api) {
+    const auto handleRaw = c.pendingStoryDelegate.exchange(0, std::memory_order_acq_rel);
+    const int storyId = c.pendingStoryId.exchange(0, std::memory_order_acq_rel);
+    if (handleRaw == 0) return;
+    auto handle = reinterpret_cast<CabbirdIl2CppGCHandleV1>(handleRaw);
+    try {
+        if (api == nullptr) return;
+        auto* delegate = static_cast<Object*>(api->v1.il2cpp_gchandle_get_target(handle));
+        if (delegate == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "boss story suppress callback missing");
+        } else {
+            Object* param = r.New("Lens.Gameplay.Story.StoryRealEndCallbackParam");
+            auto* delegateClass = r.Api().v1.il2cpp_object_get_class(delegate);
+            const Method* invoke = r.TryMethod(delegateClass, "Invoke", "System.Void",
+                {"System.Boolean", "Lens.Gameplay.Story.StoryRealEndCallbackParam"});
+            if (invoke == nullptr) {
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "boss story suppress invoke missing");
+            } else {
+                bool success = true;
+                Object* paramObject = param;
+                r.Invoke(invoke, delegate, {&success, &paramObject});
+                c.storySuppressedId.store(storyId, std::memory_order_release);
+                c.storySuppressCount.fetch_add(1, std::memory_order_relaxed);
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "boss story suppressed id=" + std::to_string(storyId));
+            }
+        }
+    } catch (const std::exception& error) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            std::string("boss story suppress callback failed: ") + error.what());
+    } catch (...) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "boss story suppress callback failed");
+    }
+    if (api != nullptr && api->v1.il2cpp_gchandle_free != nullptr)
+        api->v1.il2cpp_gchandle_free(handle);
 }
 
 bool InstallPresenceHook(Context& c, Runtime& r) {
@@ -2596,6 +2790,11 @@ bool StartCurrent(Context& c, const Settings& s, const CabbirdUnityPlayerSnapsho
     c.storyPageId = 0;
     c.storyPageReady = false;
     c.storyPageCanSkip = false;
+    c.storySuppressArmed.store(false, std::memory_order_release);
+    c.storySuppressUntilMs.store(0, std::memory_order_release);
+    c.storySuppressAttemptedId.store(0, std::memory_order_release);
+    c.storySuppressedId.store(0, std::memory_order_release);
+    c.storySuppressFailedLoggedId = 0;
     while (c.cursor < c.route.size()) {
         // 0.20.0 showed that AOI-only can load a boss entity but its strikes do
         // not kill it. Boss visits must teleport the player so the server sees
@@ -2677,6 +2876,11 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
     c.storyPageId = 0;
     c.storyPageReady = false;
     c.storyPageCanSkip = false;
+    c.storySuppressArmed.store(false, std::memory_order_release);
+    c.storySuppressUntilMs.store(0, std::memory_order_release);
+    c.storySuppressAttemptedId.store(0, std::memory_order_release);
+    c.storySuppressedId.store(0, std::memory_order_release);
+    c.storySuppressFailedLoggedId = 0;
     ReleaseHold(c);
     SettleStruck(c, runtime, now);
     const auto visitKills = c.kills.load(std::memory_order_relaxed) - c.visitKillsStart;
@@ -3469,6 +3673,66 @@ void RefreshStoryState(Context& c, Runtime& r, Clock::time_point now) {
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, text);
 }
 
+bool ProbeStoryTable(Context& c, Runtime& r) {
+    try {
+        auto* tableClass = r.Class("Azur.Gameplay.Table.TDStoryTable");
+        if (tableClass == nullptr) return false;
+        const Method* get = r.TryMethod(tableClass, "GetData", "Azur.Gameplay.Table.TDStory",
+            {"System.Int32"}, true);
+        if (get == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "story probe: TDStoryTable.GetData missing");
+            return false;
+        }
+        int rows = 0;
+        for (const int id : {6110003, 6110004, 6110005}) {
+            int arg = id;
+            auto* row = r.Invoke(get, nullptr, {&arg});
+            if (row == nullptr) continue;
+            ++rows;
+            auto* rowClass = r.Api().v1.il2cpp_object_get_class(row);
+            const auto readInt = [&](const char* name) {
+                if (const Method* m = r.TryMethod(rowClass, name, "System.Int32")) {
+                    auto* boxed = r.Invoke(m, row);
+                    if (boxed != nullptr) return r.Value<std::int32_t>(boxed);
+                }
+                return -9999;
+            };
+            std::string storyName = "?";
+            if (const Method* nameMethod = r.TryMethod(rowClass, "get_storyName", "@ref")) {
+                Object* textObject = r.Invoke(nameMethod, row);
+                if (textObject != nullptr) {
+                    const auto text = r.View().ReadString(textObject, 128);
+                    if (text) storyName = *text;
+                }
+            }
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "story probe id=" + std::to_string(id) +
+                    " rowId=" + std::to_string(readInt("get_id")) +
+                    " type=" + std::to_string(readInt("get_storyType")) +
+                    " isSkip=" + std::to_string(readInt("get_isSkip")) +
+                    " isRepeat=" + std::to_string(readInt("get_isRepeat")) +
+                    " hideStoryUI=" + std::to_string(readInt("get_hideStoryUI")) +
+                    " hideHud=" + std::to_string(readInt("get_hideHud")) +
+                    " isAuto=" + std::to_string(readInt("get_isAuto")) +
+                    " prepareType=" + std::to_string(readInt("get_prepareType")) +
+                    " mapId=" + std::to_string(readInt("get_mapId")) +
+                    " name=" + storyName);
+        }
+        if (rows > 0) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "story probe rows=" + std::to_string(rows));
+            return true;
+        }
+        return false;
+    } catch (const std::exception& error) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            std::string("story probe exception: ") + error.what());
+        return false;
+    } catch (...) {
+        return false;
+    }
+}
+
 // Boss category entry probe. WorldInteractObject.GetInteractType() and
 // GetWorldPosition() are dumped in docs/IL2CPP导出/probe_InteractType.txt and
 // probe_WorldInteractObject.txt. Only an explicit enterBossField interact is
@@ -4254,6 +4518,17 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
     const double routeY = c.route.empty() ? player.position[1] : c.route[c.cursor].y;
     const double routeZ = c.route.empty() ? player.position[2] : c.route[c.cursor].z;
     const bool bossCategory = c.visitBoss && BossRouteCategory(c);
+    if (bossCategory && targets > 0 && c.storyHookActive.load(std::memory_order_acquire)) {
+        const int attempted = c.storySuppressAttemptedId.load(std::memory_order_acquire);
+        if (attempted == 0 && !c.storySuppressArmed.load(std::memory_order_acquire)) {
+            c.storySuppressArmed.store(true, std::memory_order_release);
+            const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                now.time_since_epoch()).count();
+            c.storySuppressUntilMs.store(nowMs + 15000, std::memory_order_release);
+            c.storySuppressAttemptedId.store(-1, std::memory_order_release);
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "boss story suppress armed");
+        }
+    }
     if (c.visitBoss && targets > 0 && !c.bossTargetLogged) {
         const EntityInfo* nearest = nullptr;
         double nearestDistance = 1e18;
@@ -5137,6 +5412,9 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                     const bool presence = InstallPresenceHook(c, probe);
                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                         presence ? "presence hook active" : "presence hook unavailable");
+                    const bool story = InstallStoryHook(c, probe);
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        story ? "boss story hook active" : "boss story hook unavailable");
                 }
             } catch (...) {
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING, "PROBE failed");
@@ -5157,6 +5435,27 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             }
             Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                 "loop stopped: presence cleared, AOI restored");
+        }
+        if (c.pendingStoryDelegate.load(std::memory_order_acquire) != 0) {
+            Runtime storyRuntime(*api, &c.cache);
+            ProcessSuppressedStory(c, storyRuntime, api);
+        }
+        const int attemptedStory =
+            c.storySuppressAttemptedId.load(std::memory_order_acquire);
+        const int suppressedStory = c.storySuppressedId.load(std::memory_order_acquire);
+        if (attemptedStory > 0 && suppressedStory != attemptedStory &&
+            attemptedStory != c.storySuppressFailedLoggedId) {
+            c.storySuppressFailedLoggedId = attemptedStory;
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "boss story suppress failed id=" + std::to_string(attemptedStory));
+        }
+        if (!c.storyTableProbed) {
+            Runtime boot(*api, &c.cache);
+            const auto bootNow = Clock::now();
+            if (bootNow >= c.storyTableProbeAt) {
+                c.storyTableProbeAt = bootNow + std::chrono::seconds(5);
+                c.storyTableProbed = ProbeStoryTable(c, boot);
+            }
         }
         if (!c.running.load(std::memory_order_acquire)) return Ok();
         if (!c.auraError.empty()) {
@@ -5188,7 +5487,8 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         if (c.running.load(std::memory_order_acquire)) TickAoiBenchmark(c, runtime, settings, now);
         if (c.hooks != nullptr &&
             (!c.deathHookActive.load(std::memory_order_acquire) ||
-             !c.presenceHookActive.load(std::memory_order_acquire)) &&
+             !c.presenceHookActive.load(std::memory_order_acquire) ||
+             !c.storyHookActive.load(std::memory_order_acquire)) &&
             now >= c.hookRetryAt) {
             c.hookRetryAt = now + std::chrono::seconds(5);
             Runtime hookRuntime(*api, &c.cache);
@@ -5197,6 +5497,9 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             if (!c.presenceHookActive.load(std::memory_order_acquire) &&
                 InstallPresenceHook(c, hookRuntime))
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "presence hook active (retry)");
+            if (!c.storyHookActive.load(std::memory_order_acquire) &&
+                InstallStoryHook(c, hookRuntime))
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "boss story hook active (retry)");
         }
         // A map transfer unloads the controlling hero for a while, so the
         // switch and the respawn wait do not need a readable player.
@@ -5491,6 +5794,8 @@ CabbirdStatusV1 CABBIRD_CALL CleanupTick(void* raw, const CabbirdIl2CppApiV2* ap
         if (api != nullptr) {
             try {
                 Runtime runtime(*api, &c.cache);
+                if (c.pendingStoryDelegate.load(std::memory_order_acquire) != 0)
+                    ProcessSuppressedStory(c, runtime, api);
                 RestoreAoiScale(c, runtime);
                 if (c.aoiMoved) {
                     const auto player = ReadPlayer(c.player);
@@ -5511,6 +5816,14 @@ CabbirdStatusV1 CABBIRD_CALL CleanupTick(void* raw, const CabbirdIl2CppApiV2* ap
                 c.presenceHookActive.store(false);
                 c.presenceTargetValid.store(false);
             }
+            if (c.hooks != nullptr && c.storyHook.handle.id != 0) {
+                static_cast<void>(c.hooks->release(c.hooks->user, c.storyHook.handle));
+                c.storyHook = CabbirdUnityMethodHookInfoV1{sizeof(CabbirdUnityMethodHookInfoV1)};
+                c.storyHookActive.store(false);
+            }
+            const auto pending = c.pendingStoryDelegate.exchange(0, std::memory_order_acq_rel);
+            if (pending != 0 && api->v1.il2cpp_gchandle_free != nullptr)
+                api->v1.il2cpp_gchandle_free(reinterpret_cast<CabbirdIl2CppGCHandleV1>(pending));
             try { c.aura.Stop(*api); }
             catch (const std::exception& error) { ReportError(c, error.what()); }
             catch (...) { ReportError(c, "aura cleanup failed"); }
@@ -5677,4 +5990,3 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         StringView("yandifei"), StringView("0.19.36"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
