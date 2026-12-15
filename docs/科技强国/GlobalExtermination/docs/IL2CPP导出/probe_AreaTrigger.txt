@@ -1,0 +1,851 @@
+// dump.cs generated from a Game-domain IL2CPP snapshot
+// module: GameAssembly.dll base=0x7FF9788A0000 size=0x12871000
+// method pointers: inside_module=187 outside_module=0
+// counters: images=175 classes=17 fields=66 methods=187 properties=0 contained_faults=0 thread_attached=1
+// walks requested: fields=1 methods=1 properties=0 interfaces=0 method_image_filter=(all images)
+
+// ===== image: mscorlib.dll (2087 classes)
+
+
+// ===== image: Unity.RenderPipelines.Azur.Runtime.dll (1323 classes)
+
+
+// ===== image: System.dll (1242 classes)
+
+
+// ===== image: UnityEngine.UIElementsModule.dll (1110 classes)
+
+
+// ===== image: System.Xml.dll (754 classes)
+
+
+// ===== image: UnityEngine.CoreModule.dll (997 classes)
+
+
+// ===== image: Unity.InputSystem.dll (640 classes)
+
+
+// ===== image: AstarPathfindingProject.dll (777 classes)
+
+
+// ===== image: Vuplex.WebView.dll (171 classes)
+
+
+// ===== image: System.Data.dll (241 classes)
+
+
+// ===== image: Newtonsoft.Json.dll (448 classes)
+
+
+// ===== image: AzurFrameworkRuntime.dll (661 classes)
+
+
+// ===== image: AlibabaCloud.SDK.Csas20230120.dll (696 classes)
+
+
+// ===== image: Proxima.dll (89 classes)
+
+
+// ===== image: System.Core.dll (728 classes)
+
+
+// ===== image: Unity.Mathematics.dll (95 classes)
+
+
+// ===== image: MagicaClothV2.dll (361 classes)
+
+
+// ===== image: MagicaCloth.dll (315 classes)
+
+
+// ===== image: UniTask.dll (510 classes)
+
+
+// ===== image: RootMotion.dll (234 classes)
+
+
+// ===== image: Unity.TextMeshPro.dll (177 classes)
+
+
+// ===== image: AK.Wwise.Unity.API.dll (194 classes)
+
+
+// ===== image: AzurShell.dll (340 classes)
+
+
+// ===== image: YooAsset.dll (404 classes)
+
+
+// ===== image: BestHTTP.dll (247 classes)
+
+
+// ===== image: Cinemachine.dll (244 classes)
+
+
+// ===== image: CriMw.CriWare.Runtime.dll (347 classes)
+
+
+// ===== image: ZString.dll (100 classes)
+
+
+// ===== image: UnityEngine.UI.dll (206 classes)
+
+
+// ===== image: BouncyCastle.Cryptography.dll (127 classes)
+
+
+// ===== image: Unity.RenderPipelines.Azur.Core.Runtime.dll (281 classes)
+
+
+// ===== image: Dreamteck.Splines.dll (152 classes)
+
+
+// ===== image: UnityEngine.TextCoreTextEngineModule.dll (68 classes)
+
+
+// ===== image: Lens.Framework.Animancer.dll (192 classes)
+
+
+// ===== image: Live2D.Cubism.dll (208 classes)
+
+
+// ===== image: AzurEngine.dll (268 classes)
+
+
+// ===== image: RenderHeads.AVProMovieCapture.Runtime.dll (117 classes)
+
+
+// ===== image: spine-csharp.dll (129 classes)
+
+
+// ===== image: Unity.Collections.dll (251 classes)
+
+
+// ===== image: AVProVideo.Runtime.dll (164 classes)
+
+
+// ===== image: UnityEngine.IMGUIModule.dll (54 classes)
+
+
+// ===== image: DOTween.dll (191 classes)
+
+
+// ===== image: proxima-websocket-sharp.dll (101 classes)
+
+
+// ===== image: Pathfinding.Ionic.Zip.Reduced.dll (87 classes)
+
+
+// ===== image: AzurCore.dll (143 classes)
+
+
+// ===== image: Protobuf-net.dll (119 classes)
+
+
+// ===== image: spine-unity.dll (104 classes)
+
+
+// ===== image: RuntimeInspector.Runtime.dll (116 classes)
+
+
+// ===== image: Unity.Splines.dll (107 classes)
+
+
+// ===== image: AzurPrecompile.dll (116 classes)
+
+
+// ===== image: UnityEngine.ParticleSystemModule.dll (94 classes)
+
+
+// ===== image: Drawing.dll (99 classes)
+
+
+// ===== image: Mono.Security.dll (110 classes)
+
+
+// ===== image: BurstAOT.dll (120 classes)
+
+
+// ===== image: UnityEngine.AnimationModule.dll (94 classes)
+
+
+// ===== image: UnityEngine.PhysicsModule.dll (69 classes)
+
+
+// ===== image: Unity.Timeline.dll (118 classes)
+
+
+// ===== image: UnityEngine.Physics2DModule.dll (59 classes)
+
+
+// ===== image: AzurAudio.Runtime.dll (99 classes)
+
+
+// ===== image: COSXML.dll (277 classes)
+
+
+// ===== image: Unity.SharpZipLib.dll (81 classes)
+
+
+// ===== image: com.bennykok.runtime-debug-action.dll (99 classes)
+
+
+// ===== image: UnityEngine.dll (1 classes)
+
+
+// ===== image: Aliyun.Credentials.dll (80 classes)
+
+
+// ===== image: System.Net.Http.dll (87 classes)
+
+
+// ===== image: Clipper2Lib.dll (55 classes)
+
+
+// ===== image: AK.Wwise.Unity.MonoBehaviour.dll (73 classes)
+
+
+// ===== image: Unity.2D.Animation.Runtime.dll (77 classes)
+
+
+// ===== image: UnityEngine.AndroidJNIModule.dll (16 classes)
+
+
+// ===== image: Unity.Burst.dll (64 classes)
+
+
+// ===== image: andywiecko.BurstTriangulator.dll (49 classes)
+
+
+// ===== image: NewAssembly.dll (38 classes)
+
+
+// ===== image: AlibabaCloud.OpenApiClient.dll (17 classes)
+
+
+// ===== image: Unity.ProBuilder.dll (36 classes)
+
+
+// ===== image: Poco.dll (42 classes)
+
+
+// ===== image: UnityEngine.TerrainModule.dll (26 classes)
+
+
+// ===== image: LitJson.dll (37 classes)
+
+
+// ===== image: System.Numerics.dll (20 classes)
+
+
+// ===== image: Sirenix.OdinInspector.Attributes.dll (7 classes)
+
+
+// ===== image: Streaming.Utils.dll (24 classes)
+
+
+// ===== image: System.Drawing.dll (11 classes)
+
+
+// ===== image: Ak.Wwise.Api.WAAPI.dll (80 classes)
+
+
+// ===== image: TaggedAlloc.dll (55 classes)
+
+
+// ===== image: UnityEngine.PropertiesModule.dll (105 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestModule.dll (18 classes)
+
+
+// ===== image: UnityEngine.AudioModule.dll (38 classes)
+
+
+// ===== image: BrgData.dll (54 classes)
+
+
+// ===== image: com.olegknyazev.softmask.dll (38 classes)
+
+
+// ===== image: AssetPerfCheck.Runtime.dll (60 classes)
+
+
+// ===== image: System.Xml.Linq.dll (38 classes)
+
+
+// ===== image: AzurEngine.QualityOverride.dll (26 classes)
+
+
+// ===== image: UnityEngine.AIModule.dll (21 classes)
+
+
+// ===== image: UnityEngine.TextCoreFontEngineModule.dll (24 classes)
+
+
+// ===== image: Dreamteck.Utilities.dll (16 classes)
+
+
+// ===== image: Assembly-CSharp-firstpass.dll (36 classes)
+
+
+// ===== image: XNode.dll (36 classes)
+
+
+// ===== image: Tea.dll (34 classes)
+
+
+// ===== image: UnityEngine.TilemapModule.dll (20 classes)
+
+
+// ===== image: Unity.Animation.Rigging.dll (40 classes)
+
+
+// ===== image: Unity.InputSystem.PS5.dll (28 classes)
+
+
+// ===== image: Azur.BackgroundDownload.dll (24 classes)
+
+
+// ===== image: UnityEngine.InputLegacyModule.dll (21 classes)
+
+
+// ===== image: _AVProVideo.Extensions.VideoPlayer.dll (12 classes)
+
+
+// ===== image: MJUnionSDK.dll (41 classes)
+
+
+// ===== image: UnityEngine.TextRenderingModule.dll (16 classes)
+
+
+// ===== image: UnityEngine.UIModule.dll (12 classes)
+
+
+// ===== image: AK.Wwise.Unity.Timeline.dll (24 classes)
+
+
+// ===== image: UnityEngine.NVIDIAModule.dll (27 classes)
+
+
+// ===== image: UnityEngine.XRModule.dll (31 classes)
+
+
+// ===== image: AlibabaCloud.TeaUtil.dll (14 classes)
+
+
+// ===== image: System.IO.Hashing.dll (23 classes)
+
+
+// ===== image: UnityWebSocket.Runtime.dll (21 classes)
+
+
+// ===== image: Animancer.FSM.dll (24 classes)
+
+
+// ===== image: NativeGallery.Runtime.dll (24 classes)
+
+
+// ===== image: AlibabaCloud.OpenApiUtil.dll (8 classes)
+
+
+// ===== image: UnityEngine.SharedInternalsModule.dll (31 classes)
+
+
+// ===== image: UnityEngine.VideoModule.dll (16 classes)
+
+
+// ===== image: AVProVideo.Extensions.UnityUI.dll (9 classes)
+
+
+// ===== image: UnityEngine.VFXModule.dll (14 classes)
+
+
+// ===== image: UnityEngine.AssetBundleModule.dll (6 classes)
+
+
+// ===== image: AK.Wwise.Unity.API.WwiseTypes.dll (30 classes)
+
+
+// ===== image: DOTweenPro.dll (13 classes)
+
+
+// ===== image: HlLOD.dll (21 classes)
+
+
+// ===== image: AzurEngine.WorldPartition.Abstractions.dll (25 classes)
+
+
+// ===== image: spine-timeline.dll (14 classes)
+
+
+// ===== image: UnityEngine.DirectorModule.dll (2 classes)
+
+
+// ===== image: AntiCheatExpert.dll (23 classes)
+
+
+// ===== image: UnityEngine.ImageConversionModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.SubsystemsModule.dll (14 classes)
+
+
+// ===== image: UnityEngine.ClothModule.dll (4 classes)
+
+
+// ===== image: AlibabaCloud.TeaXML.dll (6 classes)
+
+
+// ===== image: HybridCLR.Runtime.dll (11 classes)
+
+
+// ===== image: UnityEngine.InputModule.dll (7 classes)
+
+
+// ===== image: UnityEngine.UnityAnalyticsModule.dll (11 classes)
+
+
+// ===== image: UnityEngine.GridModule.dll (5 classes)
+
+
+// ===== image: AlibabaCloud.GatewaySpi.dll (7 classes)
+
+
+// ===== image: UnityEngine.JSONSerializeModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.VehiclesModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.SpriteMaskModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestTextureModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.VRModule.dll (4 classes)
+
+
+// ===== image: NReco.Csv.dll (9 classes)
+
+
+// ===== image: UnityEngine.ScreenCaptureModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.SpriteShapeModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.TerrainPhysicsModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.WindModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.StreamingModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestAssetBundleModule.dll (2 classes)
+
+
+// ===== image: AzurEngine.Events.dll (18 classes)
+
+
+// ===== image: PackageTools.dll (12 classes)
+
+
+// ===== image: System.Runtime.CompilerServices.Unsafe.dll (6 classes)
+
+
+// ===== image: UniTask.YooAsset.dll (7 classes)
+
+
+// ===== image: Unity.Formats.Fbx.Runtime.dll (9 classes)
+
+
+// ===== image: Unity.MemoryProfiler.dll (12 classes)
+
+
+// ===== image: System.Configuration.dll (15 classes)
+
+
+// ===== image: Unity.RenderPipeline.Azur.ShaderLibrary.dll (16 classes)
+
+
+// ===== image: AlibabaCloud.EndpointUtil.dll (2 classes)
+
+
+// ===== image: AssetsLoader.dll (8 classes)
+
+
+// ===== image: CriMw.CriWare.Vp9.Runtime.dll (7 classes)
+
+
+// ===== image: PerfdogExtension.dll (7 classes)
+
+
+// ===== image: System.Runtime.Serialization.dll (5 classes)
+
+
+// ===== image: Unity.Profiling.Core.dll (10 classes)
+
+
+// ===== image: AnimationCurveManipulationRuntime.dll (7 classes)
+
+
+// ===== image: OverdrawForURP.dll (7 classes)
+
+
+// ===== image: Unity.InternalAPIEngineBridge.001.dll (3 classes)
+
+
+// ===== image: AVProVideo.Extensions.Timeline.dll (3 classes)
+
+
+// ===== image: AVProVideo.Extensions.VisualEffectGraph.dll (3 classes)
+
+
+// ===== image: Unity.Collections.LowLevel.ILSupport.dll (2 classes)
+
+
+// ===== image: Unity.Burst.Unsafe.dll (3 classes)
+
+
+// ===== image: __Generated (5 classes)
+
+
+// ===== image: AzurLoader.dll (133 classes)
+
+
+// ===== image: AzurProto.dll (2134 classes)
+
+
+// ===== image: AzurFramework.dll (146 classes)
+
+
+// ===== image: Assembly-CSharp.dll (27793 classes)
+
+public struct Azur.Gameplay.Table.TDWorldAreaTrigger : System.ValueType
+{
+    public System.Int32 rowOffset; // 0x10
+    public System.Int32 get_id(); // RVA: 0x41AA800 Offset: 0x41AA800 VA: 0x7FF97CA4A800 Token: 0x60272F9
+    public System.String get_assetPath(); // RVA: 0x41AA730 Offset: 0x41AA730 VA: 0x7FF97CA4A730 Token: 0x60272FA
+    public Azur.Core.MMap.VString get_assetPathVStr(); // RVA: 0x41AA680 Offset: 0x41AA680 VA: 0x7FF97CA4A680 Token: 0x60272FB
+    public static System.Boolean op_Equality(Azur.Gameplay.Table.TDWorldAreaTrigger, Azur.Gameplay.Table.TDWorldAreaTrigger); // RVA: 0x41AA8B0 Offset: 0x41AA8B0 VA: 0x7FF97CA4A8B0 Token: 0x60272FC
+    public static System.Boolean op_Inequality(Azur.Gameplay.Table.TDWorldAreaTrigger, Azur.Gameplay.Table.TDWorldAreaTrigger); // RVA: 0x41AA9C0 Offset: 0x41AA9C0 VA: 0x7FF97CA4A9C0 Token: 0x60272FD
+    public static System.Boolean op_Equality(System.Nullable<Azur.Gameplay.Table.TDWorldAreaTrigger>, System.Nullable<Azur.Gameplay.Table.TDWorldAreaTrigger>); // RVA: 0x41AA910 Offset: 0x41AA910 VA: 0x7FF97CA4A910 Token: 0x60272FE
+    public static System.Boolean op_Inequality(System.Nullable<Azur.Gameplay.Table.TDWorldAreaTrigger>, System.Nullable<Azur.Gameplay.Table.TDWorldAreaTrigger>); // RVA: 0x41AAA70 Offset: 0x41AAA70 VA: 0x7FF97CA4AA70 Token: 0x60272FF
+}
+
+public class Azur.Gameplay.Table.TDWorldAreaTriggerTable : Azur.Gameplay.Table.TDBaseTable`3
+{
+    protected virtual System.String get_tableName(); // RVA: 0x41AA620 Offset: 0x41AA620 VA: 0x7FF97CA4A620 Token: 0x6027300
+    protected virtual System.String get_fingerprint(); // RVA: 0x41AA5C0 Offset: 0x41AA5C0 VA: 0x7FF97CA4A5C0 Token: 0x6027301
+    protected virtual Azur.Gameplay.Table.TDWorldAreaTrigger OnGenData(Azur.Gameplay.Table.TDWorldAreaTrigger, System.Int32); // RVA: 0x41AA4B0 Offset: 0x41AA4B0 VA: 0x7FF97CA4A4B0 Token: 0x6027302
+    protected virtual System.Collections.Generic.Dictionary<System.String,System.Int32> GetFieldHeadIndex(); // RVA: 0x41AA3C0 Offset: 0x41AA3C0 VA: 0x7FF97CA4A3C0 Token: 0x6027303
+    public System.Void .ctor(); // RVA: 0x41AA530 Offset: 0x41AA530 VA: 0x7FF97CA4A530 Token: 0x6027304
+}
+
+public class Azur.Gameplay.World.AreaTriggerBuff.AreaTriggerBuffManager : Azur.Gameplay.Core.Play.BasePlay
+{
+    private System.Collections.Generic.Dictionary<System.Int32,Azur.Gameplay.World.AreaTriggerBuff.AreaTriggerBuffManager.TriggeredBuff> m_AddedBuffMap; // 0x40
+    private System.Collections.Generic.List<Azur.Gameplay.World.AreaTriggerBuff.AreaTriggerBuffManager.QueuedBuffData> m_BuffQueue; // 0x48
+    private System.Boolean m_IsCheckingQueue; // 0x50
+    private System.String get_LogTag(); // RVA: 0x43125D0 Offset: 0x43125D0 VA: 0x7FF97CBB25D0 Token: 0x60286C9
+    protected virtual System.Void OnCreate(); // RVA: 0x4310DC0 Offset: 0x4310DC0 VA: 0x7FF97CBB0DC0 Token: 0x60286CA
+    protected virtual System.Void OnDispose(); // RVA: 0x4310E10 Offset: 0x4310E10 VA: 0x7FF97CBB0E10 Token: 0x60286CB
+    protected virtual System.Void OnUpdate(System.Single); // RVA: 0x4310EB0 Offset: 0x4310EB0 VA: 0x7FF97CBB0EB0 Token: 0x60286CC
+    public System.Void TryTriggerAddBuff(System.Int32, System.Int32, System.Int32, System.Int32); // RVA: 0x4311D90 Offset: 0x4311D90 VA: 0x7FF97CBB1D90 Token: 0x60286CD
+    public System.Void TryTriggerRemoveBuff(System.Int32, System.Int32, System.Int32, System.Int32); // RVA: 0x4312090 Offset: 0x4312090 VA: 0x7FF97CBB2090 Token: 0x60286CE
+    private Azur.Gameplay.World.AreaTriggerBuff.AreaTriggerBuffManager.TriggeredBuff GetOrCreateBuffData(System.Int32); // RVA: 0x4310CC0 Offset: 0x4310CC0 VA: 0x7FF97CBB0CC0 Token: 0x60286CF
+    private System.Boolean TryGetTriggeredBuff(System.Int32, Azur.Gameplay.World.AreaTriggerBuff.AreaTriggerBuffManager.TriggeredBuff&); // RVA: 0x4311CF0 Offset: 0x4311CF0 VA: 0x7FF97CBB1CF0 Token: 0x60286D0
+    private System.Void ReleaseBuffData(System.Int32); // RVA: 0x4311160 Offset: 0x4311160 VA: 0x7FF97CBB1160 Token: 0x60286D1
+    private System.Void ClearData(); // RVA: 0x4310AA0 Offset: 0x4310AA0 VA: 0x7FF97CBB0AA0 Token: 0x60286D2
+    public System.Void OnExitMap(); // RVA: 0x4310E60 Offset: 0x4310E60 VA: 0x7FF97CBB0E60 Token: 0x60286D3
+    private System.Void AddIntoQueue(System.Int32, System.Int32, System.Int32, System.Int32, System.Boolean); // RVA: 0x43102A0 Offset: 0x43102A0 VA: 0x7FF97CBB02A0 Token: 0x60286D4
+    private System.Boolean CheckQueueHasOpposite(System.Int32, System.Int32, System.Int32, System.Int32, System.Boolean); // RVA: 0x4310860 Offset: 0x4310860 VA: 0x7FF97CBB0860 Token: 0x60286D5
+    private System.Boolean CheckIsProcessingDataOpposite(System.Int32, System.Int32, System.Int32, System.Int32, System.Boolean); // RVA: 0x4310650 Offset: 0x4310650 VA: 0x7FF97CBB0650 Token: 0x60286D6
+    private System.Void UpdateQueue(); // RVA: 0x43122E0 Offset: 0x43122E0 VA: 0x7FF97CBB22E0 Token: 0x60286D7
+    private System.Void ProcessQueuedBuffData(Azur.Gameplay.World.AreaTriggerBuff.AreaTriggerBuffManager.QueuedBuffData); // RVA: 0x4311000 Offset: 0x4311000 VA: 0x7FF97CBB1000 Token: 0x60286D8
+    private System.Void AreaTriggerServerRsp(System.Int32, System.Object); // RVA: 0x4310500 Offset: 0x4310500 VA: 0x7FF97CBB0500 Token: 0x60286D9
+    private System.Void ProcessAfterServerResponse(Azur.Gameplay.World.AreaTriggerBuff.AreaTriggerBuffManager.QueuedBuffData&, System.Boolean); // RVA: 0x4310F20 Offset: 0x4310F20 VA: 0x7FF97CBB0F20 Token: 0x60286DA
+    private System.Void AddBuffElement(System.Int32, System.Int32, System.Int32, System.Int32, System.Int32); // RVA: 0x430FD50 Offset: 0x430FD50 VA: 0x7FF97CBAFD50 Token: 0x60286DB
+    private System.Void RemoveBuffElement(System.Int32, System.Int32, System.Int32, System.Int32, System.Int32); // RVA: 0x4311620 Offset: 0x4311620 VA: 0x7FF97CBB1620 Token: 0x60286DC
+    private System.Void RemoveAllBuffs(); // RVA: 0x4311260 Offset: 0x4311260 VA: 0x7FF97CBB1260 Token: 0x60286DD
+    private System.Boolean TryGetBuffElementId(System.Int32, System.Int32, System.Int32&); // RVA: 0x4311A80 Offset: 0x4311A80 VA: 0x7FF97CBB1A80 Token: 0x60286DE
+    public System.Void .ctor(); // RVA: 0x43124E0 Offset: 0x43124E0 VA: 0x7FF97CBB24E0 Token: 0x60286DF
+}
+
+public class Azur.Gameplay.World.AreaTriggerBuff.AreaTriggerBuffRemoveTargetEntityArgs : System.Object
+{
+    public System.Int32 TargetEntityId; // 0x10
+    private System.UInt32 <objIndex>k__BackingField; // 0x14
+    private System.Int32 <version>k__BackingField; // 0x18
+    public virtual System.UInt32 get_objIndex(); // RVA: 0x43126D0 Offset: 0x43126D0 VA: 0x7FF97CBB26D0 Token: 0x60286EC
+    public virtual System.Void set_objIndex(System.UInt32); // RVA: 0x4312770 Offset: 0x4312770 VA: 0x7FF97CBB2770 Token: 0x60286ED
+    public virtual System.Int32 get_version(); // RVA: 0x4312720 Offset: 0x4312720 VA: 0x7FF97CBB2720 Token: 0x60286EE
+    public virtual System.Void set_version(System.Int32); // RVA: 0x43127D0 Offset: 0x43127D0 VA: 0x7FF97CBB27D0 Token: 0x60286EF
+    public virtual System.Void OnReset(); // RVA: 0x4312630 Offset: 0x4312630 VA: 0x7FF97CBB2630 Token: 0x60286F0
+    public System.Void .ctor(); // RVA: 0x4312680 Offset: 0x4312680 VA: 0x7FF97CBB2680 Token: 0x60286F1
+}
+
+public class Azur.Gameplay.World.AreaTriggerBuff.AreaTriggerBuffSystem : System.Object
+{
+    private Lens.Gameplay.Modules.BigWorld.EntityHandle m_EntityHandle; // 0x10
+    private System.String <className>k__BackingField; // 0x18
+    private readonly System.Boolean <isUpdateFrameAble>k__BackingField; // 0x20
+    private System.Collections.Generic.HashSet<System.Int32> m_TriggeredEntities; // 0x28
+    private System.Collections.Generic.HashSet<System.Int32> m_TempEntitiesNeedCheck; // 0x30
+    private System.UInt32 <objIndex>k__BackingField; // 0x38
+    private System.Int32 <version>k__BackingField; // 0x3C
+    public virtual System.String get_className(); // RVA: 0x4313F10 Offset: 0x4313F10 VA: 0x7FF97CBB3F10 Token: 0x60286F2
+    public virtual System.Void set_className(System.String); // RVA: 0x43140F0 Offset: 0x43140F0 VA: 0x7FF97CBB40F0 Token: 0x60286F3
+    public virtual System.Boolean get_isUpdateFrameAble(); // RVA: 0x4313F60 Offset: 0x4313F60 VA: 0x7FF97CBB3F60 Token: 0x60286F4
+    public virtual Cysharp.Threading.Tasks.UniTask Initialize(Lens.Gameplay.Modules.BigWorld.EntityHandle); // RVA: 0x4312E20 Offset: 0x4312E20 VA: 0x7FF97CBB2E20 Token: 0x60286F5
+    public virtual System.Void OnReset(); // RVA: 0x4313460 Offset: 0x4313460 VA: 0x7FF97CBB3460 Token: 0x60286F6
+    private System.Void OnEnter(UnityEngine.Collider); // RVA: 0x43132B0 Offset: 0x43132B0 VA: 0x7FF97CBB32B0 Token: 0x60286F7
+    private System.Void OnCollisionProbeEnter(Runtime.Collision.ICollisionProbe); // RVA: 0x4313070 Offset: 0x4313070 VA: 0x7FF97CBB3070 Token: 0x60286F8
+    private System.Void OnExit(UnityEngine.Collider); // RVA: 0x4313360 Offset: 0x4313360 VA: 0x7FF97CBB3360 Token: 0x60286F9
+    private System.Void OnCollisionProbeExit(Runtime.Collision.ICollisionProbe); // RVA: 0x4313190 Offset: 0x4313190 VA: 0x7FF97CBB3190 Token: 0x60286FA
+    private System.Void OnCollidersActive(System.Boolean); // RVA: 0x4313000 Offset: 0x4313000 VA: 0x7FF97CBB3000 Token: 0x60286FB
+    private System.Void RemoveAllTriggeredBuff(); // RVA: 0x43139A0 Offset: 0x43139A0 VA: 0x7FF97CBB39A0 Token: 0x60286FC
+    private System.Void CheckMainPlayerTrigger(System.Int32, System.Boolean); // RVA: 0x4312A60 Offset: 0x4312A60 VA: 0x7FF97CBB2A60 Token: 0x60286FD
+    private System.Boolean TryGetColliderEntityId(UnityEngine.Collider, System.Int32&); // RVA: 0x4313C90 Offset: 0x4313C90 VA: 0x7FF97CBB3C90 Token: 0x60286FE
+    private System.Boolean IsWorldReady(); // RVA: 0x4312F30 Offset: 0x4312F30 VA: 0x7FF97CBB2F30 Token: 0x60286FF
+    private System.Void AddCachedEntity(System.Int32); // RVA: 0x4312830 Offset: 0x4312830 VA: 0x7FF97CBB2830 Token: 0x6028700
+    private System.Void RemoveCachedEntity(System.Int32); // RVA: 0x4313C00 Offset: 0x4313C00 VA: 0x7FF97CBB3C00 Token: 0x6028701
+    private System.Void CheckCachedEntities(); // RVA: 0x43128C0 Offset: 0x43128C0 VA: 0x7FF97CBB28C0 Token: 0x6028702
+    public virtual System.UInt32 get_objIndex(); // RVA: 0x4313FB0 Offset: 0x4313FB0 VA: 0x7FF97CBB3FB0 Token: 0x6028703
+    public virtual System.Void set_objIndex(System.UInt32); // RVA: 0x4314160 Offset: 0x4314160 VA: 0x7FF97CBB4160 Token: 0x6028704
+    public virtual System.Int32 get_version(); // RVA: 0x43140A0 Offset: 0x43140A0 VA: 0x7FF97CBB40A0 Token: 0x6028705
+    public virtual System.Void set_version(System.Int32); // RVA: 0x43141C0 Offset: 0x43141C0 VA: 0x7FF97CBB41C0 Token: 0x6028706
+    public virtual System.Boolean get_staticBeforeUpdateCondition(); // RVA: 0x4314000 Offset: 0x4314000 VA: 0x7FF97CBB4000 Token: 0x6028707
+    public virtual System.Void OnBeforeUpdate(); // RVA: 0x4312FB0 Offset: 0x4312FB0 VA: 0x7FF97CBB2FB0 Token: 0x6028708
+    public virtual System.Void OnUpdateDeltaTime(System.Single); // RVA: 0x4313930 Offset: 0x4313930 VA: 0x7FF97CBB3930 Token: 0x6028709
+    public virtual System.Boolean get_staticLateUpdateCondition(); // RVA: 0x4314050 Offset: 0x4314050 VA: 0x7FF97CBB4050 Token: 0x602870A
+    public virtual System.Void OnLateUpdate(); // RVA: 0x4313410 Offset: 0x4313410 VA: 0x7FF97CBB3410 Token: 0x602870B
+    public virtual System.Void OnTransmit(Lens.Gameplay.Modules.BigWorld.ETransmitType, Lens.Gameplay.Modules.BigWorld.ITransmitArgs); // RVA: 0x4313820 Offset: 0x4313820 VA: 0x7FF97CBB3820 Token: 0x602870C
+    private System.Boolean TryGetWorldItemEntity(Lens.Gameplay.Modules.BigWorld.WorldItemEntity&); // RVA: 0x4313DC0 Offset: 0x4313DC0 VA: 0x7FF97CBB3DC0 Token: 0x602870D
+    public System.Void .ctor(); // RVA: 0x4313E90 Offset: 0x4313E90 VA: 0x7FF97CBB3E90 Token: 0x602870E
+}
+
+public class Azur.Gameplay.World.AreaTrigger.AreaTriggerAssetInfo : System.Object
+{
+    public System.Int32 areaTriggerCfgId; // 0x10
+    public System.Collections.Generic.List<Azur.Gameplay.CommonAction.CommonActionDataBase> InActionList; // 0x18
+    public System.Collections.Generic.List<Azur.Gameplay.CommonAction.CommonActionDataBase> StayActionList; // 0x20
+    public System.Collections.Generic.List<Azur.Gameplay.CommonAction.CommonActionDataBase> OutActionList; // 0x28
+    public System.Collections.Generic.List<System.Int32> inActionMainPlayerChangeFireIdx; // 0x30
+    public System.Collections.Generic.List<System.Int32> outActionMainPlayerChangeFireIdx; // 0x38
+    public System.Void OnReset(); // RVA: 0x430FB40 Offset: 0x430FB40 VA: 0x7FF97CBAFB40 Token: 0x6028711
+    public System.Void .ctor(); // RVA: 0x430FD00 Offset: 0x430FD00 VA: 0x7FF97CBAFD00 Token: 0x6028712
+}
+
+public class Azur.Gameplay.World.AreaTrigger.AreaTriggerInfo : System.Object
+{
+    public System.Int32 worldMapId; // 0x10
+    public System.Int32 targetEntityId; // 0x14
+    public System.Int32 ownerEntityId; // 0x18
+    public System.Int32 areaTriggerCfgId; // 0x1C
+    private Azur.Gameplay.CommonAction.CommonActionExecutor m_actionExecutor; // 0x20
+    public System.Void CheckUpdate(System.Single); // RVA: 0x4314220 Offset: 0x4314220 VA: 0x7FF97CBB4220 Token: 0x6028713
+    public System.Void CreateExecutor(System.Int32, System.Collections.Generic.List<Azur.Gameplay.CommonAction.CommonActionDataBase>, Lens.Gameplay.Modules.Azur.AreaUnitDiffState, System.Boolean, Azur.Gameplay.World.AreaTrigger.IAreaTriggerSoundRef); // RVA: 0x43142F0 Offset: 0x43142F0 VA: 0x7FF97CBB42F0 Token: 0x6028714
+    private System.Void ReleaseExecutor(); // RVA: 0x4314740 Offset: 0x4314740 VA: 0x7FF97CBB4740 Token: 0x6028715
+    public System.Void OnReset(); // RVA: 0x4314660 Offset: 0x4314660 VA: 0x7FF97CBB4660 Token: 0x6028716
+    public System.Void .ctor(); // RVA: 0x43147F0 Offset: 0x43147F0 VA: 0x7FF97CBB47F0 Token: 0x6028717
+}
+
+public class Azur.Gameplay.World.AreaTrigger.AreaTriggerActionManager : Azur.Gameplay.Core.Play.BasePlay
+{
+    public const System.String BlackBoardKey_DiffState; // 0x0 (no instance offset)
+    public const System.String BlackBoardKey_SoundRef; // 0x0 (no instance offset)
+    private System.Collections.Generic.Dictionary<System.Int32,Azur.Gameplay.World.AreaTrigger.AreaTriggerAssetInfo> m_areaTriggerAssetInfoMap; // 0x40
+    private System.Collections.Generic.Dictionary<System.Int32,Azur.Gameplay.World.AreaTrigger.AreaTriggerInfo> m_areaTriggerInfoMap; // 0x48
+    private System.Collections.Generic.List<Azur.Gameplay.CommonAction.CommonActionDataBase> m_tmpFilterMainPlayerChange; // 0x50
+    private System.Collections.Generic.Dictionary<Azur.Gameplay.World.AreaTrigger.AreaTriggerRefType,Azur.Gameplay.World.AreaTrigger.IAreaTriggerRefCounter> m_refCounters; // 0x58
+    private System.String get_LogTag(); // RVA: 0x430FAE0 Offset: 0x430FAE0 VA: 0x7FF97CBAFAE0 Token: 0x6028718
+    public System.Void AddAreaTrigger(System.Int32, System.Int32); // RVA: 0x430DFE0 Offset: 0x430DFE0 VA: 0x7FF97CBADFE0 Token: 0x6028719
+    private System.Boolean CheckNeedCreateAsset(System.Int32, System.String); // RVA: 0x430E3F0 Offset: 0x430E3F0 VA: 0x7FF97CBAE3F0 Token: 0x602871A
+    public System.Void RemoveAreaTrigger(System.Int32); // RVA: 0x430F740 Offset: 0x430F740 VA: 0x7FF97CBAF740 Token: 0x602871B
+    public System.Void UpdateAreaTrigger(System.Int32, System.Int32, Lens.Gameplay.Modules.Azur.AreaUnitDiffState, System.Boolean); // RVA: 0x430F840 Offset: 0x430F840 VA: 0x7FF97CBAF840 Token: 0x602871C
+    protected virtual System.Void OnCreate(); // RVA: 0x430F1F0 Offset: 0x430F1F0 VA: 0x7FF97CBAF1F0 Token: 0x602871D
+    protected virtual System.Void OnDispose(); // RVA: 0x430F2A0 Offset: 0x430F2A0 VA: 0x7FF97CBAF2A0 Token: 0x602871E
+    protected virtual System.Void OnUpdate(System.Single); // RVA: 0x430F510 Offset: 0x430F510 VA: 0x7FF97CBAF510 Token: 0x602871F
+    public System.Collections.Generic.List<Azur.Gameplay.CommonAction.CommonActionDataBase> GetActionList(System.Int32, Lens.Gameplay.Modules.Azur.AreaUnitDiffState, System.Boolean); // RVA: 0x430EEA0 Offset: 0x430EEA0 VA: 0x7FF97CBAEEA0 Token: 0x6028720
+    private System.Void ClearData(); // RVA: 0x430E800 Offset: 0x430E800 VA: 0x7FF97CBAE800 Token: 0x6028721
+    private virtual System.Void Azur.Gameplay.World.AreaTrigger.IAreaTriggerSoundRef.HandleSoundRef(System.Int32, System.Int32, System.Int32, Azur.Gameplay.World.AreaTrigger.SoundRefContext); // RVA: 0x430E270 Offset: 0x430E270 VA: 0x7FF97CBAE270 Token: 0x6028722
+    public System.Void OnExitMap(System.Int32); // RVA: 0x430F2F0 Offset: 0x430F2F0 VA: 0x7FF97CBAF2F0 Token: 0x6028723
+    public System.Void EnSureAssestCreate(System.Int32); // RVA: 0x430EDA0 Offset: 0x430EDA0 VA: 0x7FF97CBAEDA0 Token: 0x6028724
+    public System.Void .ctor(); // RVA: 0x430F960 Offset: 0x430F960 VA: 0x7FF97CBAF960 Token: 0x6028725
+}
+
+public struct Azur.Gameplay.World.AreaTrigger.AreaTriggerRefType : System.Enum
+{
+    public System.Int32 value__; // 0x10
+    public const Azur.Gameplay.World.AreaTrigger.AreaTriggerRefType Sound; // 0x0 (no instance offset)
+    public const Azur.Gameplay.World.AreaTrigger.AreaTriggerRefType Buff; // 0x0 (no instance offset)
+}
+
+public class Azur.Gameplay.World.AreaTrigger.IAreaTriggerRefCounter
+{
+    public abstract virtual System.Void HandleRef(System.Int32, System.Int32, System.Int32, System.Object); // RVA: 0x127A9C0 Offset: 0x127A9C0 VA: 0x7FF979B1A9C0 Token: 0x6028726
+    public abstract virtual System.Void OnExitMap(System.Int32); // RVA: 0x1152110 Offset: 0x1152110 VA: 0x7FF9799F2110 Token: 0x6028727
+}
+
+public class Azur.Gameplay.World.AreaTrigger.SoundRefContext : System.Object
+{
+    public System.String EventStr; // 0x10
+    public System.String RepelEventStr; // 0x18
+    public System.Void .ctor(); // RVA: 0x4355020 Offset: 0x4355020 VA: 0x7FF97CBF5020 Token: 0x6028728
+}
+
+public class Azur.Gameplay.World.AreaTrigger.IAreaTriggerSoundRef
+{
+    public abstract virtual System.Void HandleSoundRef(System.Int32, System.Int32, System.Int32, Azur.Gameplay.World.AreaTrigger.SoundRefContext); // RVA: 0x127A9C0 Offset: 0x127A9C0 VA: 0x7FF979B1A9C0 Token: 0x6028729
+}
+
+public class Azur.Gameplay.World.AreaTrigger.AreaTriggerSetting : UnityEngine.ScriptableObject
+{
+    public System.Collections.Generic.List<Azur.Gameplay.CommonAction.CommonActionDataBase> InActionList; // 0x18
+    public System.Collections.Generic.List<Azur.Gameplay.CommonAction.CommonActionDataBase> StayActionList; // 0x20
+    public System.Collections.Generic.List<Azur.Gameplay.CommonAction.CommonActionDataBase> OutActionList; // 0x28
+    public System.Collections.Generic.List<System.Int32> playerChangeInFire; // 0x30
+    public System.Collections.Generic.List<System.Int32> playerChangeOutFire; // 0x38
+    public System.Void .ctor(); // RVA: 0x4331F10 Offset: 0x4331F10 VA: 0x7FF97CBD1F10 Token: 0x602872A
+}
+
+public class Azur.Gameplay.World.AreaTrigger.AreaTriggerSystem : System.Object
+{
+    private Lens.Gameplay.Modules.BigWorld.EntityHandle m_EntityHandle; // 0x10
+    private System.String <className>k__BackingField; // 0x18
+    private readonly System.Boolean <isUpdateFrameAble>k__BackingField; // 0x20
+    private System.Collections.Generic.HashSet<System.Int32> m_TriggeredEntities; // 0x28
+    private System.Collections.Generic.HashSet<System.Int32> m_TempEntitiesNeedCheck; // 0x30
+    private System.UInt32 <objIndex>k__BackingField; // 0x38
+    private System.Int32 <version>k__BackingField; // 0x3C
+    public virtual System.String get_className(); // RVA: 0x43339D0 Offset: 0x43339D0 VA: 0x7FF97CBD39D0 Token: 0x602872B
+    public virtual System.Void set_className(System.String); // RVA: 0x4333BB0 Offset: 0x4333BB0 VA: 0x7FF97CBD3BB0 Token: 0x602872C
+    public virtual System.Boolean get_isUpdateFrameAble(); // RVA: 0x4333A20 Offset: 0x4333A20 VA: 0x7FF97CBD3A20 Token: 0x602872D
+    public virtual Cysharp.Threading.Tasks.UniTask Initialize(Lens.Gameplay.Modules.BigWorld.EntityHandle); // RVA: 0x43323A0 Offset: 0x43323A0 VA: 0x7FF97CBD23A0 Token: 0x602872E
+    public virtual System.Void OnReset(); // RVA: 0x4332CA0 Offset: 0x4332CA0 VA: 0x7FF97CBD2CA0 Token: 0x602872F
+    private System.Void OnCollisionProbeEnter(Runtime.Collision.ICollisionProbe); // RVA: 0x43326F0 Offset: 0x43326F0 VA: 0x7FF97CBD26F0 Token: 0x6028730
+    private System.Void OnCollisionProbeExit(Runtime.Collision.ICollisionProbe); // RVA: 0x4332870 Offset: 0x4332870 VA: 0x7FF97CBD2870 Token: 0x6028731
+    private System.Void OnCollidersActive(System.Boolean); // RVA: 0x4332680 Offset: 0x4332680 VA: 0x7FF97CBD2680 Token: 0x6028732
+    private System.Void RemoveAllTriggered(); // RVA: 0x4333240 Offset: 0x4333240 VA: 0x7FF97CBD3240 Token: 0x6028733
+    private System.Void SetAllTriggerEntityOut(); // RVA: 0x4333350 Offset: 0x4333350 VA: 0x7FF97CBD3350 Token: 0x6028734
+    private System.Void CheckMainPlayerTrigger(System.Int32, System.Boolean); // RVA: 0x4332190 Offset: 0x4332190 VA: 0x7FF97CBD2190 Token: 0x6028735
+    private System.Void TryFireTrigger(System.Int32, System.Boolean, System.Boolean); // RVA: 0x43335F0 Offset: 0x43335F0 VA: 0x7FF97CBD35F0 Token: 0x6028736
+    private System.Boolean IsWorldReady(); // RVA: 0x43325B0 Offset: 0x43325B0 VA: 0x7FF97CBD25B0 Token: 0x6028737
+    private System.Void AddCachedEntity(System.Int32); // RVA: 0x4331F60 Offset: 0x4331F60 VA: 0x7FF97CBD1F60 Token: 0x6028738
+    private System.Void RemoveCachedEntity(System.Int32); // RVA: 0x43332C0 Offset: 0x43332C0 VA: 0x7FF97CBD32C0 Token: 0x6028739
+    private System.Void CheckCachedEntities(); // RVA: 0x4331FF0 Offset: 0x4331FF0 VA: 0x7FF97CBD1FF0 Token: 0x602873A
+    public System.Void OnUpdate(); // RVA: 0x43331F0 Offset: 0x43331F0 VA: 0x7FF97CBD31F0 Token: 0x602873B
+    public virtual System.UInt32 get_objIndex(); // RVA: 0x4333A70 Offset: 0x4333A70 VA: 0x7FF97CBD3A70 Token: 0x602873C
+    public virtual System.Void set_objIndex(System.UInt32); // RVA: 0x4333C20 Offset: 0x4333C20 VA: 0x7FF97CBD3C20 Token: 0x602873D
+    public virtual System.Int32 get_version(); // RVA: 0x4333B60 Offset: 0x4333B60 VA: 0x7FF97CBD3B60 Token: 0x602873E
+    public virtual System.Void set_version(System.Int32); // RVA: 0x4333C80 Offset: 0x4333C80 VA: 0x7FF97CBD3C80 Token: 0x602873F
+    public virtual System.Boolean get_staticBeforeUpdateCondition(); // RVA: 0x4333AC0 Offset: 0x4333AC0 VA: 0x7FF97CBD3AC0 Token: 0x6028740
+    public virtual System.Void OnBeforeUpdate(); // RVA: 0x4332630 Offset: 0x4332630 VA: 0x7FF97CBD2630 Token: 0x6028741
+    public virtual System.Void OnUpdateDeltaTime(System.Single); // RVA: 0x4333190 Offset: 0x4333190 VA: 0x7FF97CBD3190 Token: 0x6028742
+    public virtual System.Boolean get_staticLateUpdateCondition(); // RVA: 0x4333B10 Offset: 0x4333B10 VA: 0x7FF97CBD3B10 Token: 0x6028743
+    public virtual System.Void OnLateUpdate(); // RVA: 0x43329F0 Offset: 0x43329F0 VA: 0x7FF97CBD29F0 Token: 0x6028744
+    public virtual System.Void OnTransmit(Lens.Gameplay.Modules.BigWorld.ETransmitType, Lens.Gameplay.Modules.BigWorld.ITransmitArgs); // RVA: 0x4333130 Offset: 0x4333130 VA: 0x7FF97CBD3130 Token: 0x6028745
+    private System.Boolean TryGetWorldItemEntity(Lens.Gameplay.Modules.BigWorld.WorldItemEntity&); // RVA: 0x4333880 Offset: 0x4333880 VA: 0x7FF97CBD3880 Token: 0x6028746
+    private System.Void OnPlayerChangeCharacter(Lens.Gameplay.Modules.BigWorld.EEventType, Lens.Gameplay.Modules.BigWorld.BaseEventArgs); // RVA: 0x4332A40 Offset: 0x4332A40 VA: 0x7FF97CBD2A40 Token: 0x6028747
+    private System.Void OnPlayerCharacterAllDied(Azur.Gameplay.PlayerModule.EPlayerEvent, Azur.Gameplay.Core.VarList); // RVA: 0x4332B70 Offset: 0x4332B70 VA: 0x7FF97CBD2B70 Token: 0x6028748
+    public System.Void .ctor(); // RVA: 0x4333950 Offset: 0x4333950 VA: 0x7FF97CBD3950 Token: 0x6028749
+}
+
+public class Azur.Gameplay.World.AreaTrigger.SoundRefCounter : System.Object
+{
+    private readonly System.Collections.Generic.Dictionary<System.String,Azur.Gameplay.World.AreaTrigger.SoundRefCounter.PlayEntry> m_playingMap; // 0x10
+    public virtual System.Void HandleRef(System.Int32, System.Int32, System.Int32, System.Object); // RVA: 0x43550E0 Offset: 0x43550E0 VA: 0x7FF97CBF50E0 Token: 0x602874C
+    public virtual System.Void OnExitMap(System.Int32); // RVA: 0x4355540 Offset: 0x4355540 VA: 0x7FF97CBF5540 Token: 0x602874D
+    public System.Void Clear(); // RVA: 0x4355070 Offset: 0x4355070 VA: 0x7FF97CBF5070 Token: 0x602874E
+    public System.Void .ctor(); // RVA: 0x4355A00 Offset: 0x4355A00 VA: 0x7FF97CBF5A00 Token: 0x602874F
+}
+
+public class Azur.Gameplay.Task.TaskEntityAreaTrigger : Azur.Gameplay.Task.TaskEntityBase
+{
+    private System.UInt32 m_AreaUid; // 0x60
+    private System.Boolean m_PlayingStory; // 0x64
+    private System.Boolean m_Triggered; // 0x65
+    private System.Boolean m_NeedTrigger; // 0x66
+    private System.Boolean m_WaitSceneReady; // 0x67
+    private System.Boolean m_WaitReviveRangeRetry; // 0x68
+    private Azur.Gameplay.Task.TaskStoryBattleContext m_StoryBattleContext; // 0x70
+    private Azur.Gameplay.Task.TaskCondAreaTriggerData get_triggerData(); // RVA: 0x4BBAA70 Offset: 0x4BBAA70 VA: 0x7FF97D45AA70 Token: 0x602E5E3
+    private System.String get_DebugTag(); // RVA: 0x4BBA890 Offset: 0x4BBA890 VA: 0x7FF97D45A890 Token: 0x602E5E4
+    public virtual System.Void Creat(); // RVA: 0x4BB7030 Offset: 0x4BB7030 VA: 0x7FF97D457030 Token: 0x602E5E5
+    public virtual System.Void Execute(); // RVA: 0x4BB7490 Offset: 0x4BB7490 VA: 0x7FF97D457490 Token: 0x602E5E6
+    public virtual System.Boolean IsComplate(); // RVA: 0x4BB7610 Offset: 0x4BB7610 VA: 0x7FF97D457610 Token: 0x602E5E7
+    public virtual System.Void Complate(); // RVA: 0x4BB6D20 Offset: 0x4BB6D20 VA: 0x7FF97D456D20 Token: 0x602E5E8
+    public virtual System.Void Delete(); // RVA: 0x4BB7220 Offset: 0x4BB7220 VA: 0x7FF97D457220 Token: 0x602E5E9
+    private System.Void OnTaskObjectReadyRefresh(Azur.Gameplay.GameEvent.ETaskEvent, Azur.Gameplay.Core.VarList); // RVA: 0x4BB8560 Offset: 0x4BB8560 VA: 0x7FF97D458560 Token: 0x602E5EA
+    private System.Void EnsureAreaTriggerOnObjectReady(); // RVA: 0x4BB7420 Offset: 0x4BB7420 VA: 0x7FF97D457420 Token: 0x602E5EB
+    private System.Void TryRegisterAreaTrigger(); // RVA: 0x4BBA2D0 Offset: 0x4BBA2D0 VA: 0x7FF97D45A2D0 Token: 0x602E5EC
+    private System.Void RegisterSceneReadyEvents(); // RVA: 0x4BB9110 Offset: 0x4BB9110 VA: 0x7FF97D459110 Token: 0x602E5ED
+    private System.Void UnregisterSceneReadyEvents(); // RVA: 0x4BBA680 Offset: 0x4BBA680 VA: 0x7FF97D45A680 Token: 0x602E5EE
+    private System.Void OnScenePrepared(Azur.Gameplay.Flows.EGameFlowEvent, Azur.Gameplay.Core.VarList); // RVA: 0x4BB82F0 Offset: 0x4BB82F0 VA: 0x7FF97D4582F0 Token: 0x602E5EF
+    private System.Void OnSceneLoaded(Azur.Gameplay.GameEvent.EWorldEvent, Azur.Gameplay.Core.VarList); // RVA: 0x4BB8270 Offset: 0x4BB8270 VA: 0x7FF97D458270 Token: 0x602E5F0
+    private System.Void RegisterAreaTrigger(); // RVA: 0x4BB8FC0 Offset: 0x4BB8FC0 VA: 0x7FF97D458FC0 Token: 0x602E5F1
+    private System.Void RemoveAreaTrigger(); // RVA: 0x4BB92E0 Offset: 0x4BB92E0 VA: 0x7FF97D4592E0 Token: 0x602E5F2
+    private System.Void OnAreaIn(Lens.Gameplay.Modules.Azur.IAreaUint, System.Boolean); // RVA: 0x4BB7B20 Offset: 0x4BB7B20 VA: 0x7FF97D457B20 Token: 0x602E5F3
+    private System.Void PlayPreparedStory(Azur.Gameplay.Task.TaskStoryBattleContext); // RVA: 0x4BB8C10 Offset: 0x4BB8C10 VA: 0x7FF97D458C10 Token: 0x602E5F4
+    private System.Void PlayOriginalStory(); // RVA: 0x4BB88C0 Offset: 0x4BB88C0 VA: 0x7FF97D4588C0 Token: 0x602E5F5
+    private System.Void OnDeferredStoryCancelled(Azur.Gameplay.Task.TaskStoryBattleContext); // RVA: 0x4BB8090 Offset: 0x4BB8090 VA: 0x7FF97D458090 Token: 0x602E5F6
+    private System.Boolean IsAllHeroDead(); // RVA: 0x4BB7500 Offset: 0x4BB7500 VA: 0x7FF97D457500 Token: 0x602E5F7
+    private System.Void OnTransferSceneEnd(Azur.Gameplay.Flows.EGameFlowEvent, Azur.Gameplay.Core.VarList); // RVA: 0x4BB8670 Offset: 0x4BB8670 VA: 0x7FF97D458670 Token: 0x602E5F8
+    public virtual System.Boolean get_IsAutomaticRangeTrigger(); // RVA: 0x4BBAA20 Offset: 0x4BBAA20 VA: 0x7FF97D45AA20 Token: 0x602E5F9
+    public virtual System.Boolean IsPlayerInStoryTriggerRange(); // RVA: 0x4BB7A00 Offset: 0x4BB7A00 VA: 0x7FF97D457A00 Token: 0x602E5FA
+    private System.Void ConsumeAreaTrigger(); // RVA: 0x4BB6FD0 Offset: 0x4BB6FD0 VA: 0x7FF97D456FD0 Token: 0x602E5FB
+    private System.Void OnStoryStartResult(Azur.Gameplay.Task.TaskStoryBattleContext, System.Boolean); // RVA: 0x4BB8370 Offset: 0x4BB8370 VA: 0x7FF97D458370 Token: 0x602E5FC
+    private System.Boolean IsCurrentStoryRequest(System.Int32); // RVA: 0x4BB7930 Offset: 0x4BB7930 VA: 0x7FF97D457930 Token: 0x602E5FD
+    private System.Void OnPlayStoryOver(System.Int32, Lens.Gameplay.Story.StoryReturnParam); // RVA: 0x4BB8150 Offset: 0x4BB8150 VA: 0x7FF97D458150 Token: 0x602E5FE
+    private System.Void CancelPreparedStoryBattleContext(); // RVA: 0x4BB6C80 Offset: 0x4BB6C80 VA: 0x7FF97D456C80 Token: 0x602E5FF
+    private System.Boolean IsControlHeroUnit(Lens.Gameplay.Modules.Azur.IAreaUint); // RVA: 0x4BB77F0 Offset: 0x4BB77F0 VA: 0x7FF97D4577F0 Token: 0x602E600
+    private System.Void SendServerMsgCompelete(); // RVA: 0x4BB9360 Offset: 0x4BB9360 VA: 0x7FF97D459360 Token: 0x602E601
+    private System.Void TryCameraShake(); // RVA: 0x4BB96F0 Offset: 0x4BB96F0 VA: 0x7FF97D4596F0 Token: 0x602E602
+    private System.Void TryPlayMediaPackage(); // RVA: 0x4BB9F00 Offset: 0x4BB9F00 VA: 0x7FF97D459F00 Token: 0x602E603
+    private System.Void OnTaskCompelete(System.Int32, System.Int32, System.Object); // RVA: 0x4BB8460 Offset: 0x4BB8460 VA: 0x7FF97D458460 Token: 0x602E604
+    public System.Void .ctor(); // RVA: 0x4BBA840 Offset: 0x4BBA840 VA: 0x7FF97D45A840 Token: 0x602E605
+}
+
+public class Azur.Gameplay.Task.TaskCondAreaTriggerData : Azur.Gameplay.Task.TaskConditionBaseData
+{
+    private System.Int32 <createNpcId>k__BackingField; // 0x50
+    private System.Int32 <configId>k__BackingField; // 0x54
+    private System.Int32 <count>k__BackingField; // 0x58
+    private System.Int32 <storyId>k__BackingField; // 0x5C
+    private System.Int32 <storyTag>k__BackingField; // 0x60
+    private System.Int32 <extraModuleType>k__BackingField; // 0x64
+    private System.Int32 <cameraShakeConfigId>k__BackingField; // 0x68
+    private System.Single <cameraShakeBattleDecayFactor>k__BackingField; // 0x6C
+    private System.Collections.Generic.List<Azur.Gameplay.Task.MediaPackPosProto> <mediaPackPositions>k__BackingField; // 0x70
+    private System.Boolean <hideTraceInfo>k__BackingField; // 0x78
+    public System.Int32 get_createNpcId(); // RVA: 0x4C075E0 Offset: 0x4C075E0 VA: 0x7FF97D4A75E0 Token: 0x602EB30
+    public System.Void set_createNpcId(System.Int32); // RVA: 0x4C07950 Offset: 0x4C07950 VA: 0x7FF97D4A7950 Token: 0x602EB31
+    public System.Int32 get_configId(); // RVA: 0x4C07540 Offset: 0x4C07540 VA: 0x7FF97D4A7540 Token: 0x602EB32
+    public System.Void set_configId(System.Int32); // RVA: 0x4C07890 Offset: 0x4C07890 VA: 0x7FF97D4A7890 Token: 0x602EB33
+    public System.Int32 get_count(); // RVA: 0x4C07590 Offset: 0x4C07590 VA: 0x7FF97D4A7590 Token: 0x602EB34
+    public System.Void set_count(System.Int32); // RVA: 0x4C078F0 Offset: 0x4C078F0 VA: 0x7FF97D4A78F0 Token: 0x602EB35
+    public System.Int32 get_storyId(); // RVA: 0x4C07720 Offset: 0x4C07720 VA: 0x7FF97D4A7720 Token: 0x602EB36
+    public System.Void set_storyId(System.Int32); // RVA: 0x4C07AE0 Offset: 0x4C07AE0 VA: 0x7FF97D4A7AE0 Token: 0x602EB37
+    public System.Int32 get_storyTag(); // RVA: 0x4C07770 Offset: 0x4C07770 VA: 0x7FF97D4A7770 Token: 0x602EB38
+    public System.Void set_storyTag(System.Int32); // RVA: 0x4C07B40 Offset: 0x4C07B40 VA: 0x7FF97D4A7B40 Token: 0x602EB39
+    public System.Int32 get_extraModuleType(); // RVA: 0x4C07630 Offset: 0x4C07630 VA: 0x7FF97D4A7630 Token: 0x602EB3A
+    public System.Void set_extraModuleType(System.Int32); // RVA: 0x4C079B0 Offset: 0x4C079B0 VA: 0x7FF97D4A79B0 Token: 0x602EB3B
+    public System.Int32 get_cameraShakeConfigId(); // RVA: 0x4C074F0 Offset: 0x4C074F0 VA: 0x7FF97D4A74F0 Token: 0x602EB3C
+    public System.Void set_cameraShakeConfigId(System.Int32); // RVA: 0x4C07830 Offset: 0x4C07830 VA: 0x7FF97D4A7830 Token: 0x602EB3D
+    public System.Single get_cameraShakeBattleDecayFactor(); // RVA: 0x4C074A0 Offset: 0x4C074A0 VA: 0x7FF97D4A74A0 Token: 0x602EB3E
+    public System.Void set_cameraShakeBattleDecayFactor(System.Single); // RVA: 0x4C077C0 Offset: 0x4C077C0 VA: 0x7FF97D4A77C0 Token: 0x602EB3F
+    public System.Collections.Generic.List<Azur.Gameplay.Task.MediaPackPosProto> get_mediaPackPositions(); // RVA: 0x4C076D0 Offset: 0x4C076D0 VA: 0x7FF97D4A76D0 Token: 0x602EB40
+    public System.Void set_mediaPackPositions(System.Collections.Generic.List<Azur.Gameplay.Task.MediaPackPosProto>); // RVA: 0x4C07A70 Offset: 0x4C07A70 VA: 0x7FF97D4A7A70 Token: 0x602EB41
+    public System.Boolean get_hideTraceInfo(); // RVA: 0x4C07680 Offset: 0x4C07680 VA: 0x7FF97D4A7680 Token: 0x602EB42
+    public System.Void set_hideTraceInfo(System.Boolean); // RVA: 0x4C07A10 Offset: 0x4C07A10 VA: 0x7FF97D4A7A10 Token: 0x602EB43
+    public System.Void .ctor(); // RVA: 0x4C07450 Offset: 0x4C07450 VA: 0x7FF97D4A7450 Token: 0x602EB44
+}
+
+
+// ===== image: ThirdPart.dll (25 classes)
+

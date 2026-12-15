@@ -1,6 +1,8 @@
-
+# Global Extermination
 
 > 灭杀小首领模块：已完成（0.19.36，用户实测确认）
+>
+> 灭杀首领模块：开发中（0.20.0，先验证 AOI 不传送是否可行）
 
 > 刷了7天蝴蝶，每天睡6小时起来就刷，至今都没有抓到过一只特殊的蝴蝶，蛋也没孵出过，既然你不给我只能选择此等末路。
 
@@ -10,7 +12,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：yandifei
-- 当前版本：0.8.0
+- 当前版本：0.20.0
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -59,20 +61,20 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 
 ```powershell
 $cmake = "A:\Microsoft Visual Studio\Microsoft Visual Studio\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"
-$sdk   = "B:\AzurPromiliaFree\docs\科技强国\Cabbird\.build\observer-sdk\lib\cmake\CabbirdSDK"
+$sdk   = "B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\observer-sdk\lib\cmake\CabbirdSDK"
 
 & $cmake -S "B:\AzurPromiliaFree\docs\科技强国\GlobalExtermination" `
-         -B "B:\AzurPromiliaFree\docs\科技强国\GlobalExtermination\.build" `
+         -B "B:\AzurPromiliaFree\docs\科技强国\GlobalExtermination\.build2" `
          -G "Visual Studio 18 2026" -A x64 -DCabbirdSDK_DIR="$sdk"
-& $cmake --build "B:\AzurPromiliaFree\docs\科技强国\GlobalExtermination\.build" --config RelWithDebInfo
+& $cmake --build "B:\AzurPromiliaFree\docs\科技强国\GlobalExtermination\.build2" --config RelWithDebInfo
 ```
 
-产物：`.build\package\GlobalExtermination\`（`plugin.dll` + `manifest.json` + `locales/` + `profile/` + `assets/`）。
+产物：`.build2\package\GlobalExtermination\`（`plugin.dll` + `manifest.json` + `locales/` + `profile/` + `assets/`）。
 
 离线校验：
 
 ```powershell
-B:\AzurPromiliaFree\docs\科技强国\Cabbird\.build\windows-vs2026\RelWithDebInfo\cabbird-plugin.exe validate <包目录>
+B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs2026\RelWithDebInfo\cabbird-plugin.exe validate <包目录>
 ```
 
 ## 部署
@@ -126,9 +128,8 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird\.build\windows-vs2026\RelWithDebIn
 | 0.3.5 | 修复 dump 写插件目录导致宿主无限热重载（点击开始无反应）；移除无效的 AOI 倍率 UI |
 | 0.3.6 | AOI 倍率改整数输入；AOI 扫描期间每 0.5 秒刷新中心；brief item 创建后补 ProcessBriefItemCreateQueue + IsEntityCreated 诊断 |
 | 0.3.7 | 第三级补漏改用 `MapService.GetObjectsIdByType + GetServerData + GetWorldMapCreatePos` 的整图快照；实测 AOI 中心扫描 + 倍率 3 约 5 分钟清 1103 个普通奇波 |
-
-
-
+| 0.19.36 | 灭杀小首领模块结案：暗夜守望者直接到脸击杀，用户实测确认当日挑战次数用尽 |
+| 0.20.0 | 灭杀首领模块启动：AOI 不传送可行性实验（首领点也允许只移动 AOI）、首领点 AOI 诊断日志、新增 Battle/Story/AreaTrigger/InteractType/TDWorldInteract IL2CPP 探针 |
 
 
 
