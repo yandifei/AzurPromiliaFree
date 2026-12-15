@@ -626,7 +626,6 @@ private:
         out.camp = Value<std::int32_t>(data, "campType", kCampType);
         out.aliveState = Value<std::int32_t>(data, "aliveState", kAliveState);
         out.petId = PetId(data);
-        if (out.petId <= 0) return false;
         out.special = OptionalInt(data, "SpecialTypeParam");
         out.flash = OptionalBool(data, "IsFlash");
         out.colorful = OptionalInt(data, "ColorfulId");
@@ -641,12 +640,24 @@ private:
                     out.monsterType = r_.Value<std::int32_t>(boxed);
             }
         }
-        out.category = table_.Of(out.petId);
-        if (out.category == Category::Ordinary && !table_.Known(out.petId)) {
+        out.category = out.petId > 0 ? table_.Of(out.petId) : Category::Ordinary;
+        const bool unknownSpecies = out.petId > 0 && !table_.Known(out.petId);
+        if (out.petId <= 0 || (out.category == Category::Ordinary && unknownSpecies)) {
             // A species the packaged tables do not name yet: only a name match
             // may promote it to a boss. It never falls through to protected.
+            // Non-Kibo bosses (巨刺凶鸟) have no pet id at all; their
+            // EMonsterType or name identifies them as bosses.
             const auto name = NameOf(data);
-            if (table_.IsBossByName(name)) out.category = Category::Boss;
+            if (out.petId <= 0) {
+                if (out.monsterType == bossMonster_ || table_.IsBossByName(name))
+                    out.category = Category::Boss;
+                else if (out.monsterType == eliteMonster_)
+                    out.category = Category::Elite;
+                else
+                    return false;
+            } else if (table_.IsBossByName(name)) {
+                out.category = Category::Boss;
+            }
         }
         const auto point = Position(data);
         out.x = point[0];
@@ -765,6 +776,7 @@ struct Visit {
     Stage stage{Stage::Lone};
     bool boss{};  // a boss spawn: the encounter may need the CG to start first
     int petId{};  // nearest static b-point pet id, used to follow roaming bosses
+    bool anyBoss{};  // a daily/extra boss stop: accept any Boss entity near the stop
 };
 
 struct TravelState {
@@ -910,6 +922,7 @@ struct Context {
     std::string lastStoryState;
     Clock::time_point storyProbeAt{};
     Clock::time_point bossFieldProbeAt{};
+    int skippedStoryId{};
     bool bossRefined{};
     Clock::time_point bossRefineAt{};
     Stage visitStage{Stage::Lone};
@@ -2038,7 +2051,8 @@ bool Enabled(const Settings& s, Category category) {
 }
 bool Wanted(Access& access, const EntityInfo& info, const Settings& s) {
     (void)access;
-    if (info.petId <= 0 || info.category == Category::Protected) return false;
+    if (info.category == Category::Protected) return false;
+    if (info.petId <= 0 && info.category == Category::Ordinary) return false;
     if (info.variant) return false;
     // The quick route only passes butterfly/bat spawns, so nothing but ordinary
     // Kibo can be there; it always kills them and exposes no boss switches.
@@ -2051,7 +2065,9 @@ bool Wanted(Access& access, const EntityInfo& info, const Settings& s) {
 bool BossPetMatch(const Context& c, const EntityInfo& info) {
     if (!c.visitBoss || c.route.empty()) return false;
     if (info.category == Category::Protected) return false;
-    const int routePet = c.route[c.cursor].petId;
+    const Visit& visit = c.route[c.cursor];
+    if (visit.anyBoss) return info.category == Category::Boss;
+    const int routePet = visit.petId;
     if (routePet > 0 && info.petId == routePet) return true;
     return false;
 }
@@ -2083,6 +2099,8 @@ constexpr BossCenterSeed kBossCenterSeeds[] = {
     {101, 500256, 894.286865, 172.593506, 1253.284180},  // 利牙虎 (last refine)
     {101, 500209, -312.970001, 223.320251, -200.250000}, // 森境鹿 (second teleport)
     {101, 500715, 508.529999, 225.038864, -146.100006},  // 蓝晶刺 (last refine)
+    {100, 500231, -154.110001, 103.612999, -326.540009}, // 铁鬃霸主 (0.21.0 last target)
+    {100, 500042, 92.285995, 133.337997, -477.743011},   // 角斗蜥 (0.21.0 last target)
 };
 
 const BossCenterSeed* FindBossCenterSeed(int scene, int petId) {
@@ -2552,6 +2570,7 @@ bool StartCurrent(Context& c, const Settings& s, const CabbirdUnityPlayerSnapsho
     c.lastStoryState.clear();
     c.storyProbeAt = {};
     c.bossFieldProbeAt = {};
+    c.skippedStoryId = 0;
     while (c.cursor < c.route.size()) {
         // 0.20.0 showed that AOI-only can load a boss entity but its strikes do
         // not kill it. Boss visits must teleport the player so the server sees
@@ -2629,6 +2648,7 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
     c.lastStoryState.clear();
     c.storyProbeAt = {};
     c.bossFieldProbeAt = {};
+    c.skippedStoryId = 0;
     ReleaseHold(c);
     SettleStruck(c, runtime, now);
     const auto visitKills = c.kills.load(std::memory_order_relaxed) - c.visitKillsStart;
@@ -2816,6 +2836,12 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
                                       const CabbirdUnityPlayerSnapshotV1& player) {
     std::vector<Visit> route;
     std::vector<Visit> fallback;
+    struct FixedRow {
+        int id{};
+        int spawner{};
+        Vector3 pos{};
+    };
+    std::vector<FixedRow> fixedRows;
     int skippedNoCount{};
     WorldView view;
     std::string detail;
@@ -2833,6 +2859,9 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
         const Method* active = r.TryMethod(mapClass, "IsDynamicObjectActive", "System.Boolean",
             {"System.Int32", "System.Int32"});
         if (complete == nullptr || active == nullptr) return route;
+        auto* worldTableClass = r.Class("Azur.Gameplay.Table.TDWorldmapTable");
+        const Method* getWorldRow = worldTableClass ? r.TryMethod(worldTableClass, "GetData",
+            "Azur.Gameplay.Table.TDWorldmap", {"System.Int32", "System.Int32"}, true) : nullptr;
         int type = r.Enum("Lens.Gameplay.Modules.Azur.EWorldObjectType", "FixedEnemies");
         int sceneArg = scene;
         auto* list = r.Invoke(getIds, view.map, {&sceneArg, &type});
@@ -2849,6 +2878,47 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
         }
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "live boss ids=" + std::to_string(ids.size()));
+        if (s.boss != 0 && getWorldRow != nullptr) {
+            for (const int id : ids) {
+                if (id <= 0) continue;
+                int idArg = id;
+                auto* row = r.Invoke(getWorldRow, nullptr, {&idArg, &sceneArg});
+                if (row == nullptr) continue;
+                auto* rowClass = r.Api().v1.il2cpp_object_get_class(row);
+                int rowId = 0;
+                int rowCity = 0;
+                int spawner = 0;
+                bool idOk = true;
+                bool cityOk = true;
+                if (const Method* getId = r.TryMethod(rowClass, "get_id", "System.Int32")) {
+                    auto* boxed = r.Invoke(getId, row);
+                    if (boxed != nullptr) rowId = r.Value<std::int32_t>(boxed);
+                    else idOk = false;
+                }
+                if (const Method* getCity = r.TryMethod(rowClass, "get_cityId", "System.Int32")) {
+                    auto* boxed = r.Invoke(getCity, row);
+                    if (boxed != nullptr) rowCity = r.Value<std::int32_t>(boxed);
+                    else cityOk = false;
+                }
+                if (!idOk || !cityOk || (rowId != 0 && rowId != id) ||
+                    (rowCity != 0 && rowCity != scene))
+                    continue;
+                Vector3 pos{};
+                if (const Method* getPos = r.TryMethod(rowClass, "get_Position",
+                        "UnityEngine.Vector3")) {
+                    auto* boxed = r.Invoke(getPos, row);
+                    if (boxed != nullptr) pos = r.Value<Vector3>(boxed, "UnityEngine.Vector3");
+                }
+                if (const Method* getSpawner = r.TryMethod(rowClass, "get_spawnerId",
+                        "System.Int32")) {
+                    auto* boxed = r.Invoke(getSpawner, row);
+                    if (boxed != nullptr) spawner = r.Value<std::int32_t>(boxed);
+                }
+                if (spawner > 0) fixedRows.push_back(FixedRow{id, spawner, pos});
+            }
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "fixed boss rows=" + std::to_string(fixedRows.size()));
+        }
         int sample{};
         for (const int id : ids) {
             if (id <= 0) continue;
@@ -2998,6 +3068,152 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
                 route.push_back(visit);
             }
         }
+        if (s.boss != 0) {
+            // Ported from BossKibo boss_live.hpp: the daily/extras are
+            // FixedEnemies objects that share a boss spawner with a catalog
+            // b point, plus spawners whose spawnerReborn rule starts with 5
+            // (back once a day), plus AffixBoss objects from the reborn list.
+            const auto listed = [&](const Vector3& point) {
+                for (const auto& p : c.points) {
+                    if (p.scene != scene || p.kind != 'b') continue;
+                    const double dx = p.x - point.x;
+                    const double dy = p.y - point.y;
+                    const double dz = p.z - point.z;
+                    if (dx * dx + dy * dy + dz * dz <= 9.0) return true;
+                }
+                return false;
+            };
+            const auto present = [&](int id) {
+                if (id <= 0) return false;
+                int idArg = id;
+                auto* done = r.Invoke(complete, view.map, {&idArg});
+                if (done != nullptr && r.Value<bool>(done)) return false;
+                auto* enabled = r.Invoke(active, view.map, {&sceneArg, &idArg});
+                return enabled != nullptr && r.Value<bool>(enabled);
+            };
+            const auto addExtra = [&](const Vector3& point, const char* kind, int spawner) {
+                if (!std::isfinite(point.x) || !std::isfinite(point.y) ||
+                    !std::isfinite(point.z))
+                    return false;
+                if (point.x == 0 && point.y == 0 && point.z == 0) return false;
+                const double merge2 = 16.0;
+                for (const auto& v : route) {
+                    const double dx = v.x - point.x, dy = v.y - point.y, dz = v.z - point.z;
+                    if (dx * dx + dy * dy + dz * dz <= merge2) return false;
+                }
+                for (const auto& v : fallback) {
+                    const double dx = v.x - point.x, dy = v.y - point.y, dz = v.z - point.z;
+                    if (dx * dx + dy * dy + dz * dz <= merge2) return false;
+                }
+                Visit visit;
+                visit.scene = scene;
+                visit.x = point.x;
+                visit.y = point.y;
+                visit.z = point.z;
+                visit.groups = 1;
+                visit.stage = Stage::Route;
+                visit.boss = true;
+                visit.petId = 0;
+                visit.anyBoss = true;
+                route.push_back(visit);
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    std::string("boss extra stop kind=") + kind +
+                        " pos=" + std::to_string(point.x) + "," + std::to_string(point.y) +
+                        "," + std::to_string(point.z) + " spawner=" +
+                        std::to_string(spawner));
+                return true;
+            };
+            std::set<int> bossSpawners;
+            for (const auto& f : fixedRows)
+                if (f.spawner > 0 && listed(f.pos)) bossSpawners.insert(f.spawner);
+            int extraCount = 0;
+            for (const auto& f : fixedRows) {
+                if (f.spawner <= 0 || bossSpawners.count(f.spawner) == 0) continue;
+                if (listed(f.pos)) continue;
+                if (!present(f.id)) continue;
+                if (addExtra(f.pos, "boss-spawner", f.spawner)) ++extraCount;
+            }
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "boss extra stops=" + std::to_string(extraCount) +
+                    " bossSpawners=" + std::to_string(bossSpawners.size()));
+            std::map<int, bool> dailyCache;
+            const auto dailySpawner = [&](int spawner) -> bool {
+                if (spawner <= 0) return false;
+                const auto cached = dailyCache.find(spawner);
+                if (cached != dailyCache.end()) return cached->second;
+                bool daily = false;
+                try {
+                    auto* spawnerTable = r.Class("Azur.Gameplay.Table.TDWorldSpawnerTable");
+                    const Method* getData = spawnerTable ? r.TryMethod(spawnerTable, "GetData",
+                        "Azur.Gameplay.Table.TDWorldSpawner", {"System.Int32"}, true) : nullptr;
+                    if (getData != nullptr) {
+                        int arg = spawner;
+                        auto* row = r.Invoke(getData, nullptr, {&arg});
+                        if (row != nullptr) {
+                            auto* rowClass = r.Api().v1.il2cpp_object_get_class(row);
+                            int rowId = 0;
+                            if (const Method* getId = r.TryMethod(rowClass, "get_id",
+                                    "System.Int32")) {
+                                auto* boxed = r.Invoke(getId, row);
+                                if (boxed != nullptr) rowId = r.Value<std::int32_t>(boxed);
+                            }
+                            if (rowId == spawner) {
+                                if (const Method* getReborn = r.TryMethod(rowClass,
+                                        "get_spawnerReborn", "@ref")) {
+                                    auto* reborn = r.Invoke(getReborn, row);
+                                    if (reborn != nullptr) {
+                                        const auto rule = r.Ints(reborn);
+                                        daily = !rule.empty() && rule.front() == 5;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } catch (...) {}
+                dailyCache[spawner] = daily;
+                return daily;
+            };
+            int dailyCount = 0;
+            for (const auto& f : fixedRows) {
+                if (f.spawner <= 0 || listed(f.pos)) continue;
+                if (!dailySpawner(f.spawner)) continue;
+                if (!present(f.id)) continue;
+                if (addExtra(f.pos, "daily-spawner", f.spawner)) ++dailyCount;
+            }
+            if (dailyCount > 0)
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "boss daily stops=" + std::to_string(dailyCount));
+            const Method* fromReborn = r.TryMethod(mapClass, "GetObjectsIdByTypeFromRebornPos",
+                "@ref", {"Lens.Gameplay.Modules.Azur.EWorldObjectType"});
+            if (fromReborn != nullptr) {
+                int affixType = r.Enum("Lens.Gameplay.Modules.Azur.EWorldObjectType", "AffixBoss");
+                auto* affixList = r.Invoke(fromReborn, view.map, {&affixType});
+                std::vector<int> affixIds;
+                if (affixList != nullptr)
+                    for (auto* item : r.Items(affixList))
+                        affixIds.push_back(r.Value<std::int32_t>(item));
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "affix boss ids=" + std::to_string(affixIds.size()));
+                int affixCount = 0;
+                for (const int id : affixIds) {
+                    if (id <= 0 || !present(id)) continue;
+                    int idArg = id;
+                    Object* dynamic = getDynamic ? r.Invoke(getDynamic, view.map, {&idArg}) : nullptr;
+                    if (dynamic == nullptr) continue;
+                    auto* dynClass = r.Api().v1.il2cpp_object_get_class(dynamic);
+                    int mapId = 0;
+                    if (auto* field = r.TryField(dynClass, "mapId", "System.Int32"))
+                        mapId = r.Read<std::int32_t>(dynamic, field);
+                    if (mapId != 0 && mapId != scene) continue;
+                    Vector3 point{};
+                    if (auto* field = r.TryField(dynClass, "pos", "UnityEngine.Vector3"))
+                        point = r.Read<Vector3>(dynamic, field);
+                    if (addExtra(point, "affix", 0)) ++affixCount;
+                }
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "affix boss stops=" + std::to_string(affixCount));
+            }
+        }
     } catch (const std::exception& error) {
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             std::string("live boss exception: ") + error.what());
@@ -3091,7 +3307,9 @@ void TryBossInteractAt(Context& c, Runtime& r, double x, double z) {
 
 bool BossRouteCategory(const Context& c) {
     if (c.route.empty() || c.cursor >= c.route.size()) return false;
-    const int pet = c.route[c.cursor].petId;
+    const Visit& visit = c.route[c.cursor];
+    if (visit.anyBoss) return true;
+    const int pet = visit.petId;
     return pet > 0 && c.bossTable.Of(pet) == Category::Boss;
 }
 
@@ -3126,6 +3344,61 @@ StorySnapshot ReadStorySnapshot(Runtime& r) {
     return snapshot;
 }
 
+void TrySkipBossStory(Context& c, Runtime& r, int storyId) {
+    if (storyId <= 0 || c.skippedStoryId == storyId) return;
+    try {
+        const Method* getMgr = r.TryMethod(kWorldClass, "get_StoryMgr", "@ref", {}, true);
+        Object* mgr = getMgr ? r.Invoke(getMgr) : nullptr;
+        if (mgr == nullptr) return;
+        auto* mgrClass = r.Api().v1.il2cpp_object_get_class(mgr);
+        // StoryTools uses the PageStory skip path as the proven route. Try the
+        // redirect first, then PageStory.SkipCurrentStory, then the manager's
+        // SkipStory wrapper as a fallback.
+        if (const Method* getPage = r.TryMethod(mgrClass, "GetPageStory", "@ref", {}, true)) {
+            Object* page = r.Invoke(getPage);
+            if (page != nullptr) {
+                auto* pageClass = r.Api().v1.il2cpp_object_get_class(page);
+                bool canSkip = false;
+                if (const Method* can = r.TryMethod(pageClass, "get_canSkip", "System.Boolean")) {
+                    auto* boxed = r.Invoke(can, page);
+                    canSkip = boxed != nullptr && r.Value<bool>(boxed);
+                }
+                if (canSkip) {
+                    if (const Method* redirect = r.TryMethod(mgrClass, "TryRedirectSkipAction",
+                            "System.Boolean")) {
+                        auto* boxed = r.Invoke(redirect, mgr);
+                        if (boxed != nullptr && r.Value<bool>(boxed)) {
+                            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                                "boss story skip id=" + std::to_string(storyId) + " via=redirect");
+                            c.skippedStoryId = storyId;
+                            return;
+                        }
+                    }
+                    if (const Method* skip = r.TryMethod(pageClass, "SkipCurrentStory",
+                            "System.Void")) {
+                        r.Invoke(skip, page);
+                        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                            "boss story skip id=" + std::to_string(storyId) + " via=page");
+                        c.skippedStoryId = storyId;
+                        return;
+                    }
+                }
+            }
+        }
+        if (const Method* skip = r.TryMethod(mgrClass, "SkipStory", "System.Boolean")) {
+            auto* boxed = r.Invoke(skip, mgr);
+            if (boxed != nullptr && r.Value<bool>(boxed)) {
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "boss story skip id=" + std::to_string(storyId) + " via=manager");
+                c.skippedStoryId = storyId;
+                return;
+            }
+        }
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "boss story skip id=" + std::to_string(storyId) + " failed");
+    } catch (...) {}
+}
+
 void RefreshStoryState(Context& c, Runtime& r, Clock::time_point now) {
     if (now < c.storyProbeAt) return;
     c.storyProbeAt = now + std::chrono::milliseconds(500);
@@ -3135,6 +3408,8 @@ void RefreshStoryState(Context& c, Runtime& r, Clock::time_point now) {
         ? "boss story playing=" + std::to_string(snapshot.playing ? 1 : 0) +
               " id=" + std::to_string(snapshot.storyId)
         : "boss story unavailable";
+    if (snapshot.valid && snapshot.playing && snapshot.storyId > 0)
+        TrySkipBossStory(c, r, snapshot.storyId);
     if (text == c.lastStoryState) return;
     c.lastStoryState = text;
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, text);
@@ -4011,7 +4286,7 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
             if (c.travel.active) {
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                     "boss refine teleport to " + std::to_string(exact.x) + "," +
-                        std::to_string(exact.z));
+                        std::to_string(exact.y) + "," + std::to_string(exact.z));
                 c.phase = Phase::Travel;
                 return;
             }
@@ -4258,7 +4533,7 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
             if (c.travel.active) {
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                     "boss refine teleport to " + std::to_string(exact.x) + "," +
-                        std::to_string(exact.z));
+                        std::to_string(exact.y) + "," + std::to_string(exact.z));
                 c.phase = Phase::Travel;
                 return;
             }
@@ -4494,6 +4769,8 @@ constexpr const char* kDumpFilters[] = {
     "KiBoBoss",
     "MonsterCreateState",
     "MediaPack",
+    "WorldSpawner",
+    "PageStory",
     "TDWorldInteract",
 };
 
@@ -5346,20 +5623,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         StringView("yandifei"), StringView("0.19.36"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
