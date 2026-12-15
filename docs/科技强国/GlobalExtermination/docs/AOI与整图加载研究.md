@@ -326,3 +326,39 @@ UpdateAOI(point) -> 等 presence + 资源加载 -> 击杀 -> 下一个点
 当前实现每点约 5 秒（500ms settle + 最多 5 秒等待），45 点/图，两图 9 分 19 秒。
 
 可以尝试把每点停留降到 3–4 秒，但不能再“瞬间全图”，否则会漏掉中间区域。
+
+## 13. 0.27.0：补漏等于第二次全图，已移除
+
+0.26.0/0.26.1 的普通阶段在首次 AOI 路线结束后又调用
+`BuildSnapshotVerifyRoute`：读取整图 `FixedEnemies/RandomEnemies` 对象，按
+`GetServerData.active && !complete` 筛出“还需处理”的对象，再为每个剩余对象生成一个
+`Stage::Verify` 的 AOI 中心，逐个移动 AOI 后灭杀。AOI 模式特意把旧的 60 米跳过改成
+0，所以它不是只对少量失败点复核，而是一张覆盖剩余 active 对象的第二张全图路线。
+
+0.26.1 的 16 倍实测证据：
+
+```text
+route snapshot sweep scene 101 positions=636 coverage=896 radius=896 visits=4
+FixedEnemies objects=627 alive=95 visits=80
+RandomEnemies objects=21 alive=21 visits=14
+verify route from map snapshot visits=94
+```
+
+随后 94 个 verify 点几乎全部 `spot kills=0`，只有一次 +5（总击杀从 43 到 48）；同一次
+测试中 4 个主路线点已经清掉 43 个。也就是说补漏既耗时，又几乎打不到东西。服务器
+`active` 是对象状态，不是“此刻在 AOI 内且可被伤害的活体清单”，把它当补漏依据会生成
+大量空点。
+
+0.27.0 的修正：
+
+1. 删除 `BuildVerifyRoute`、`BuildSnapshotVerifyRoute` 和普通阶段的 verify 分支；
+   首次路线清完直接进入小首领阶段。
+2. `BuildSnapshotSweepRoute` 一开始就只收集服务器同步且未完成的整图对象
+   （`active && !complete`），再用 `GetWorldMapCreatePos` 取坐标；不再先对 636 个
+   全部对象规划、事后再补 active 对象。
+3. 新增 AOI 实际范围探针：`GetWorldAOIDebugVisibleRange`、`GetCurCreateCount`、
+   `GetIgnoreCount`、`m_LoadDist`，并在每个落点记录已加载怪物到中心的 `farthestXZ`。
+
+因此当前设计是“每条路线只走一遍”。是否能只留 2 个点取决于 8 倍下真实加载范围；
+`GetCreateRange(OtherMonster)=56`、`coverage=base*scale` 只是当前规划公式，实际加载
+范围以 `farthestXZ` 和 `debugVisible/loadDist` 日志为准。
