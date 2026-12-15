@@ -2937,7 +2937,8 @@ void RouteExhausted(Context& c, Runtime& runtime, const Settings& s,
         FinishScene(c, runtime, s, now);
         return;
     }
-    if (c.mapStage == 0 && !c.verifying && s.ordinary != 0) {
+    if (c.mapStage == 0 && !c.verifying && s.aoiScan == 0 &&
+        s.ordinary != 0) {
         WorldView view;
         std::string detail;
         if (OpenWorld(runtime, view, detail)) {
@@ -3293,6 +3294,45 @@ Object* ResolveEnemyRow(Runtime& r, int enemyConfig) {
         } catch (...) {}
         Object* row = enemyId > 0 ? getRow(enemyId) : nullptr;
         if (row == nullptr) row = getRow(enemyConfig);
+        if (row == nullptr) {
+            // Some world-map expand ids are TDEnemyPack ids rather than TDEnemy
+            // row ids; native_aura resolves these through TDEnemyPackTable.
+            try {
+                auto* packTable = r.Class("Azur.Gameplay.Table.TDEnemyPackTable");
+                const Method* packOne = packTable
+                    ? r.TryMethod(packTable, "GetData",
+                        "Azur.Gameplay.Table.TDEnemyPack", {"System.Int32"})
+                    : nullptr;
+                const Method* packTwo = packTable
+                    ? r.TryMethod(packTable, "GetData",
+                        "Azur.Gameplay.Table.TDEnemyPack",
+                        {"System.Int32", "System.Boolean"})
+                    : nullptr;
+                Object* pack = nullptr;
+                if (packOne != nullptr) {
+                    int idArg = enemyConfig;
+                    pack = r.Invoke(packOne, nullptr, {&idArg});
+                }
+                if (pack == nullptr && packTwo != nullptr) {
+                    int idArg = enemyConfig;
+                    bool errors = false;
+                    pack = r.Invoke(packTwo, nullptr, {&idArg, &errors});
+                }
+                if (pack != nullptr) {
+                    auto* packClass = r.Api().v1.il2cpp_object_get_class(pack);
+                    int packEnemyId = 0;
+                    if (auto* field = r.TryField(packClass, "enemyId", "System.Int32"))
+                        packEnemyId = r.Read<std::int32_t>(pack, field);
+                    else if (auto* getter = r.TryMethod(packClass, "get_enemyId",
+                                 "System.Int32")) {
+                        auto* boxed = r.Invoke(getter, pack);
+                        if (boxed != nullptr)
+                            packEnemyId = r.Value<std::int32_t>(boxed);
+                    }
+                    if (packEnemyId > 0) row = getRow(packEnemyId);
+                }
+            } catch (...) {}
+        }
         return row;
     } catch (...) {}
     return nullptr;
@@ -3353,7 +3393,7 @@ bool ProbeEnemyCountMapping(Context& c, Runtime& r) {
                 {"System.Int32", "System.UInt32", "System.UInt32"});
         }
         int sceneArg = 101;
-        for (const int config : {113, 114}) {
+        for (const int config : {113, 114, 9007, 9025, 9013, 9012}) {
             int enemyId = 0;
             try {
                 auto* mapServiceClass = r.Class(

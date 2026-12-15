@@ -16,7 +16,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：yandifei
-- 当前版本：0.25.1
+- 当前版本：0.25.2
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -26,7 +26,7 @@ Cabbird 插件：循环清扫《蓝色星原：旅谣》的奇波刷新组。每
 | --- | --- |
 | 地图多选 | 「新芽山谷」「弗利斯城邦」两个勾选，默认只选新芽山谷；只扫选中的图，清完按选择顺序切图 |
 | 路线单选 | 选项卡样式：「全图路线」每张图按 普通奇波 → 小首领 → 首领 → 每周首领 四个阶段执行；「蝴蝶/蝙蝠路线」只走小浮蝶/浮蝶/幻蝶/小夜蝠/夜蝠/影蝠的固定刷新点（`kind=f`），按主区域过滤到雾叶密林，到点后周围已加载的普通奇波全部灭杀 |
-| 三级清扫 | 普通阶段每张图独立：① 聚簇批量灭杀 → ② 落单组逐点补杀 → ③ 重新读取有效实体清单补漏；之后继续小首领/首领/每周首领阶段，全部阶段完成后才切下一张图 |
+| 三级清扫 | 普通阶段每张图独立：① 聚簇批量灭杀 → ② 落单组逐点补杀 → ③ 重新读取有效实体清单补漏；AOI 中心扫描模式不跑快照 verify（0.25.2 恢复，避免 AOI 模式多出 44–85 个补漏点）；之后继续小首领/首领/每周首领阶段，全部阶段完成后才切下一张图 |
 | 全量灭除 | 落地后枚举已加载实体，把所有合法实体交给 `native_aura::Strike`，没有击杀半径限制 |
 | 首领处理 | 首领刷新点单独精确传送，`StoryManager.PlayStory` 前置屏蔽首领/每周剧情，再对首领实体 refine/连击；boss/小首领/每周首领默认全关；Chief kills 只计进入挑战后击杀的挑战首领 |
 | 普通阶段 | 普通奇波阶段包含同名野外小首领，作为普通点聚簇清理；排除 b 点挑战首领，不计 Chief kills，即使小首领/首领/每周首领开关关闭也清理野外同名小首领；普通阶段结束恢复 AOI 倍率、AOI 区域和角色坐标 |
@@ -156,6 +156,7 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 | 0.24.9 | 修复 challenge bossId：先经 `MapBossRefreshInfo.GetEnemyIdByEnemyPackId` 解析 enemy pack，再读 `TDEnemy.bossId`；单图/双图停止改为按已选地图、已勾选首领类的真实次数；计时改为第一只击杀到最后一只击杀跨度判断，首领类 60 秒 |
 | 0.25.0 | 四阶段顺序实现（普通→小首领→首领→每周首领）；普通阶段野外同名小首领按普通奇波清理并排除 b 点；Chief kills 只计挑战击杀；普通阶段结束/停止恢复 AOI 倍率、AOI 区域与角色坐标 |
 | 0.25.1 | 次数判断改为只信任 enemyPack→enemy→bossId 权威路径；停止统计补充 AffixBoss 额外 daily 首领；地图开始时清空上一张图的清扫坐标；普通阶段启动时立即应用 AOI 倍率 |
+| 0.25.2 | 恢复 AOI 中心扫描模式下跳过 verify 的行为，避免普通阶段额外 44–85 个补漏传送点导致速度大幅下降；新增 TDEnemyPackTable 解析 fallback 并扩展 count mapping probe 到 9007/9025/9013/9012 |
 
 首领模块结案：2026-12-15，用户宣布正式完结。最终版本 0.23.8。
 
@@ -180,7 +181,6 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 - [灭杀首领模块开发](docs/灭杀首领模块开发.md)
 - [探针与数据结构](docs/探针与数据结构.md)
 - [开发记录](docs/开发记录.md)
-
 
 
 
