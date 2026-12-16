@@ -286,6 +286,7 @@ struct EntityInfo {
     std::int32_t colorful{};
     double x{}, y{}, z{};
     bool variant{};
+    bool alive{};
 };
 
 class Access final {
@@ -344,6 +345,7 @@ private:
         out.uuid = Read<std::uint64_t>(data, "UUID", "System.UInt64");
         out.entityType = Value<std::int32_t>(data, "entityType", kEntityType);
         out.camp = Value<std::int32_t>(data, "campType", kCampType);
+        out.alive = Value<std::int32_t>(data, "aliveState", kAliveState) == alive_;
         out.petId = PetId(data);
         out.special = OptionalInt(data, "SpecialTypeParam");
         out.flash = OptionalBool(data, "IsFlash");
@@ -506,6 +508,7 @@ double SquaredDistance(const CabbirdUnityPlayerSnapshotV1& player, const EntityI
 bool Wanted(Access& access, const EntityInfo& info, const Settings& s,
             const std::set<std::int32_t>& protectedPets) {
     if (info.petId <= 0) return false;
+    if (!info.alive) return false;
     if (protectedPets.count(info.petId) != 0) return false;
     if (info.variant) return false;
     if (!IsTargetSpecies(info.petId)) {
@@ -518,7 +521,8 @@ bool Wanted(Access& access, const EntityInfo& info, const Settings& s,
 
 bool ButterflyPresent(Access& access) {
     for (const auto& info : access.Monsters()) {
-        if (info.petId > 0 && IsTargetSpecies(info.petId) && !info.variant) return true;
+        if (info.petId > 0 && IsTargetSpecies(info.petId) && !info.variant && info.alive)
+            return true;
     }
     return false;
 }
@@ -676,7 +680,7 @@ void TickKill(Context& c, const CabbirdIl2CppApiV2& api, Runtime& runtime, const
     c.lastEntities = static_cast<int>(infos.size());
     int butterflies{};
     for (const auto& info : infos) {
-        if (info.petId > 0 && IsTargetSpecies(info.petId) && !info.variant) {
+        if (info.petId > 0 && IsTargetSpecies(info.petId) && !info.variant && info.alive) {
             butterflyAlive = true;
             ++butterflies;
         }
@@ -688,15 +692,16 @@ void TickKill(Context& c, const CabbirdIl2CppApiV2& api, Runtime& runtime, const
     c.lastTargets = static_cast<int>(targets.size());
     if (targets.empty()) {
         const auto index = c.route[c.cursor];
+        // A cleared point must enter the respawn cooldown, otherwise the next
+        // scan immediately revisits every point that was just cleared.
+        if (index < c.cooldown.size())
+            c.cooldown[index] = now +
+                std::chrono::milliseconds(static_cast<int>(s.respawnWait * 1000.f));
         if (!butterflyAlive) {
             ++c.pointsDone;
             const std::string_view args[]{std::to_string(c.kills.load(std::memory_order_relaxed))};
             Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                 c.text.Format("log.point_done", "Point cleared, {0} kills so far", args));
-        } else {
-            if (index < c.cooldown.size())
-                c.cooldown[index] = now +
-                    std::chrono::milliseconds(static_cast<int>(s.respawnWait * 1000.f));
         }
         ++c.cursor;
         StartNextPoint(c, s, player, now);
@@ -715,6 +720,10 @@ void TickKill(Context& c, const CabbirdIl2CppApiV2& api, Runtime& runtime, const
     if (!result.error.empty()) ReportError(c, result.error);
     ++c.killRounds;
     if (c.killRounds >= 30) {
+        const auto index = c.route[c.cursor];
+        if (index < c.cooldown.size())
+            c.cooldown[index] = now +
+                std::chrono::milliseconds(static_cast<int>(s.respawnWait * 1000.f));
         ++c.cursor;
         StartNextPoint(c, s, player, now);
     }
@@ -1039,10 +1048,11 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.butterfly-loop"), StringView("Butterfly/Bat Extermination Plan"),
-        StringView("yandifei"), StringView("0.1.0"), Load, Start, Stop, Unload, Update,
+        StringView("yandifei"), StringView("0.1.1"), Load, Start, Stop, Unload, Update,
         Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
