@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "locale": "zh-CN",
   "messages": {
-    "window.title": "蝴蝶灭绝计划",
-    "plugin.description": "全图传送循环刷取小浮蝶 浮蝶 幻蝶，只杀普通奇波，特殊奇波一律不杀",
+    "window.title": "蝴蝶/蝙蝠灭杀计划",
+    "plugin.description": "全图传送循环刷取小浮蝶 浮蝶 幻蝶 小夜蝠 夜蝠 影蝠的固定刷新点，只杀普通奇波，特殊奇波一律不杀",
     "button.start": "开始循环",
     "button.stop": "停止循环",
     "phase.idle": "空闲",
@@ -15,7 +15,7 @@
     "status.phase": "阶段 {0}",
     "status.route": "点位 {0}/{1} 已清空 {2}",
     "status.kills": "击杀 {0}",
-    "status.scan": "上次扫描 {0} 个实体 蝴蝶 {1} 目标 {2}",
+    "status.scan": "上次扫描 {0} 个实体 蝴蝶/蝙蝠 {1} 目标 {2}",
     "status.next": "{0} 秒后重新扫描 冷却中 {1} 个点位",
     "settings.all_kibo": "范围内所有普通奇波",
     "settings.scan_interval": "重新扫描间隔 秒",
@@ -30,4 +30,5 @@
     "log.save": "蝴蝶灭绝计划设置保存失败"
   }
 }
+
 
