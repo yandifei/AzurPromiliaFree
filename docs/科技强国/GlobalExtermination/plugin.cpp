@@ -3087,6 +3087,53 @@ std::vector<Visit> BuildBossRoute(Context& c, int scene, const Settings& s,
     return route;
 }
 
+void LogBossRefreshDictionary(Context& c, Runtime& r, const WorldView& view, int scene) {
+    try {
+        auto* mapClass = r.Api().v1.il2cpp_object_get_class(view.map);
+        auto* refreshField = r.TryField(mapClass, "m_bossRefreshInfo",
+            "Azur.Gameplay.World.Service.Map.MapBossRefreshInfo");
+        if (refreshField == nullptr)
+            refreshField = r.TryField(mapClass, "m_bossRefreshInfo", "@ref");
+        if (refreshField == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "boss refresh dict: field unavailable");
+            return;
+        }
+        Object* refresh = r.Read<Object*>(view.map, refreshField);
+        if (refresh == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "boss refresh dict: null");
+            return;
+        }
+        auto* refreshClass = r.Api().v1.il2cpp_object_get_class(refresh);
+        auto* dictField = r.TryField(refreshClass, "m_refreshInfos", "@ref");
+        if (dictField == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "boss refresh dict: map field unavailable");
+            return;
+        }
+        Object* dict = r.Read<Object*>(refresh, dictField);
+        if (dict == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "boss refresh dict: null map");
+            return;
+        }
+        const auto keys = r.Keys(dict);
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "boss refresh dict scene=" + std::to_string(scene) + " keys=" +
+                std::to_string(keys.size()));
+        for (std::size_t i = 0; i < keys.size() && i < 16; ++i) {
+            const std::int64_t key = r.Value<std::int64_t>(keys[i]);
+            const std::uint64_t raw = static_cast<std::uint64_t>(key);
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "boss refresh key=" + std::to_string(key) + " high=" +
+                    std::to_string(static_cast<std::uint32_t>(raw >> 32)) + " low=" +
+                    std::to_string(static_cast<std::uint32_t>(raw & 0xffffffffULL)));
+        }
+    } catch (const std::exception& error) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            std::string("boss refresh dict exception: ") + error.what());
+    } catch (...) {}
+}
+
 std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const Settings& s,
                                       const CabbirdUnityPlayerSnapshotV1& player) {
     c.liveBossDataOk = false;
@@ -3105,6 +3152,7 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "live boss map unavailable: " + detail);
         return route;
     }
+    LogBossRefreshDictionary(c, r, view, scene);
     try {
         auto* mapClass = r.Api().v1.il2cpp_object_get_class(view.map);
         const Method* getIds = r.TryMethod(mapClass, "GetObjectsIdByType", "@ref",
@@ -3185,6 +3233,17 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
             const bool isActive = enabled && r.Value<bool>(enabled);
             Object* cfg = getDynamic ? r.Invoke(getDynamic, view.map, {&idArg}) : nullptr;
             auto* cfgClass = cfg ? r.Api().v1.il2cpp_object_get_class(cfg) : nullptr;
+            int spawnerId = 0;
+            int dynamicRefreshPosId = 0;
+            if (cfg != nullptr) {
+                try {
+                    spawnerId = r.Read<std::int32_t>(cfg, "spawnerId", "System.Int32");
+                } catch (...) {}
+                try {
+                    dynamicRefreshPosId = r.Read<std::int32_t>(cfg,
+                        "dynamicRefreshPosId", "System.Int32");
+                } catch (...) {}
+            }
             Vector3 point{};
             int enemyConfig = 0;
             if (cfgClass != nullptr)
@@ -3273,33 +3332,77 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
                 }
             }
             if (best > 81.0 || category == Category::Protected || !Enabled(s, category)) continue;
-            if (const Method* count = r.TryMethod(mapClass, "GetBossRefreshCount",
-                    "System.UInt32", {"System.Int32", "System.UInt32"})) {
-                std::uint32_t objectId = static_cast<std::uint32_t>(id);
-                std::uint32_t petIdArg = static_cast<std::uint32_t>(bossId);
-                std::uint32_t configArg = static_cast<std::uint32_t>(enemyConfig);
-                auto* byObject = r.Invoke(count, view.map, {&sceneArg, &objectId});
-                auto* byPet = r.Invoke(count, view.map, {&sceneArg, &petIdArg});
-                auto* byConfig = r.Invoke(count, view.map, {&sceneArg, &configArg});
-                const std::uint32_t objectCount =
-                    byObject ? r.Value<std::uint32_t>(byObject) : 0;
-                const std::uint32_t petCount = byPet ? r.Value<std::uint32_t>(byPet) : 0;
-                const std::uint32_t configCount =
-                    byConfig ? r.Value<std::uint32_t>(byConfig) : 0;
+            const Method* tryCount = nullptr;
+            try {
+                tryCount = r.TryMethod(mapClass, "TryGetBossRefreshCount",
+                    "System.Boolean",
+                    {"System.Int32", "System.UInt32", "System.UInt32&"});
+            } catch (...) {}
+            if (tryCount == nullptr) {
+                try {
+                    tryCount = r.TryMethod(mapClass, "TryGetBossRefreshCount",
+                        "System.Boolean",
+                        {"System.Int32", "System.UInt32", "System.UInt32"});
+                } catch (...) {}
+            }
+            struct RefreshProbe {
+                bool present{};
+                std::uint32_t count{};
+            };
+            bool anyRefresh = false;
+            bool allRefreshZero = false;
+            try {
+                const auto probe = [&](std::uint32_t candidate) -> RefreshProbe {
+                    RefreshProbe result{};
+                    if (tryCount == nullptr || candidate == 0) return result;
+                    std::uint32_t value = 0;
+                    auto* boxed = r.Invoke(tryCount, view.map,
+                        {&sceneArg, &candidate, &value});
+                    result.present = boxed ? r.Value<bool>(boxed) : false;
+                    result.count = result.present ? value : 0;
+                    return result;
+                };
+                const auto byObject = probe(static_cast<std::uint32_t>(id));
+                const auto byPet = probe(static_cast<std::uint32_t>(bossId));
+                const auto byConfig = probe(static_cast<std::uint32_t>(enemyConfig));
+                const auto bySpawner = probe(static_cast<std::uint32_t>(spawnerId));
+                const auto byDynamic = probe(static_cast<std::uint32_t>(dynamicRefreshPosId));
+                anyRefresh = byObject.present || byPet.present || byConfig.present ||
+                    bySpawner.present || byDynamic.present;
+                allRefreshZero = anyRefresh;
+                if ((byObject.present && byObject.count != 0) ||
+                    (byPet.present && byPet.count != 0) ||
+                    (byConfig.present && byConfig.count != 0) ||
+                    (bySpawner.present && bySpawner.count != 0) ||
+                    (byDynamic.present && byDynamic.count != 0))
+                    allRefreshZero = false;
                 static int countSample{};
                 if (countSample < 8) {
                     ++countSample;
                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                         "boss count sample object=" + std::to_string(id) +
-                            " byObject=" + std::to_string(objectCount) +
+                            " spawner=" + std::to_string(spawnerId) +
+                            " dyn=" + std::to_string(dynamicRefreshPosId) +
                             " pet=" + std::to_string(bossId) +
-                            " byPet=" + std::to_string(petCount) +
                             " config=" + std::to_string(enemyConfig) +
-                            " byConfig=" + std::to_string(configCount));
+                            " tryObject=" + (byObject.present ? "1:" : "0:") +
+                            std::to_string(byObject.count) +
+                            " tryPet=" + (byPet.present ? "1:" : "0:") +
+                            std::to_string(byPet.count) +
+                            " tryConfig=" + (byConfig.present ? "1:" : "0:") +
+                            std::to_string(byConfig.count) +
+                            " trySpawner=" + (bySpawner.present ? "1:" : "0:") +
+                            std::to_string(bySpawner.count) +
+                            " tryDyn=" + (byDynamic.present ? "1:" : "0:") +
+                            std::to_string(byDynamic.count));
                 }
-                // The server key is not confirmed yet. Do not drop every stop
-                // when all three candidate keys read 0; log and let the route
-                // proceed so the count mapping can be observed in one run.
+            } catch (...) {
+                anyRefresh = false;
+                allRefreshZero = false;
+            }
+            if (allRefreshZero) {
+                ++skippedNoCount;
+                continue;
             }
             Visit visit;
             visit.scene = scene;
