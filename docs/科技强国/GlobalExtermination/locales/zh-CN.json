@@ -13,6 +13,7 @@
     "phase.kill": "正在灭杀",
     "phase.switch": "切换地图",
     "phase.wait": "等待刷新",
+    "phase.restore": "恢复普通阶段前位置",
     "scene.100": "新芽山谷",
     "scene.101": "弗利斯城邦",
     "stage.cluster": "聚簇",
