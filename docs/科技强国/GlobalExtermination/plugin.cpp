@@ -3376,11 +3376,12 @@ std::string EmptyRouteHint(Context& c, const Settings& s) {
 // scan points. This covers wild/random spawns the static table does not list,
 // so the planned AOI centers can be kept to the server-active objects.
 std::vector<Visit> BuildAoiCenters(int scene, const std::vector<AoiCandidate>& candidates,
-                                   double coverage) {
+                                   double coverage, int minimumCenters = 0) {
     std::vector<Visit> route;
     if (coverage <= 0 || !std::isfinite(coverage) || candidates.empty()) return route;
     const double radius2 = coverage * coverage;
     std::vector<char> covered(candidates.size(), 0);
+    std::vector<char> used(candidates.size(), 0);
     std::vector<Vector3> centers;
     std::size_t coveredCount = 0;
     const auto markCovered = [&](const Vector3& center) {
@@ -3401,12 +3402,15 @@ std::vector<Visit> BuildAoiCenters(int scene, const std::vector<AoiCandidate>& c
             static_cast<float>(candidates[index].z)};
     };
     centers.push_back(firstPoint(0));
+    used[0] = 1;
     markCovered(centers.back());
-    while (coveredCount < candidates.size()) {
+    while (centers.size() < candidates.size() &&
+           (coveredCount < candidates.size() ||
+            centers.size() < static_cast<std::size_t>(minimumCenters))) {
         double bestDistance = -1.0;
         std::size_t best = 0;
         for (std::size_t i = 0; i < candidates.size(); ++i) {
-            if (covered[i]) continue;
+            if (used[i]) continue;
             double nearest = std::numeric_limits<double>::max();
             for (const auto& center : centers) {
                 const double dx = candidates[i].x - center.x;
@@ -3419,7 +3423,9 @@ std::vector<Visit> BuildAoiCenters(int scene, const std::vector<AoiCandidate>& c
                 best = i;
             }
         }
+        if (bestDistance < 0.0) break;
         centers.push_back(firstPoint(best));
+        used[best] = 1;
         markCovered(centers.back());
     }
     for (const auto& center : centers) {
@@ -3433,6 +3439,19 @@ std::vector<Visit> BuildAoiCenters(int scene, const std::vector<AoiCandidate>& c
         route.push_back(visit);
     }
     return route;
+}
+
+// 0.18.7 used at most 45 planning points at 8x (56 * 8 = 448 m). Keep that
+// reference density when the measured AOI coverage is larger: area scaling
+// reduces the centre count at 16x to about 13 instead of the 3-4 coverage-only
+// centres that left a long low-yield supplement tail in 0.40.1.
+int PlannedAoiCenterCount(double coverage) {
+    if (coverage <= 0 || !std::isfinite(coverage)) return 0;
+    constexpr double kReferenceCoverage = 448.0;
+    constexpr int kReferenceCenters = 45;
+    const double ratio = kReferenceCoverage / coverage;
+    const int scaled = static_cast<int>(std::lround(kReferenceCenters * ratio * ratio));
+    return std::clamp(scaled, 1, kReferenceCenters);
 }
 
 std::vector<Visit> BuildSnapshotSweepRoute(Context& c, Runtime& r, const WorldView& view,
@@ -3504,7 +3523,8 @@ std::vector<Visit> BuildSnapshotSweepRoute(Context& c, Runtime& r, const WorldVi
             return route;
         }
         c.aoiPlannedCoverage = coverage;
-        route = BuildAoiCenters(scene, c.aoiCandidates, coverage);
+        const int plannedCenters = PlannedAoiCenterCount(coverage);
+        route = BuildAoiCenters(scene, c.aoiCandidates, coverage, plannedCenters);
         double maxNearest = 0.0;
         for (const auto& candidate : c.aoiCandidates) {
             double nearest = std::numeric_limits<double>::max();
@@ -3523,7 +3543,7 @@ std::vector<Visit> BuildSnapshotSweepRoute(Context& c, Runtime& r, const WorldVi
                 " objects=" + std::to_string(objects) +
                 " active=" + std::to_string(activeObjects) +
                 " coverage=" + std::to_string(coverage) +
-                " radius=" + std::to_string(coverage) +
+                " targetCenters=" + std::to_string(plannedCenters) +
                 " visits=" + std::to_string(route.size()));
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "AOI static coverage scene=" + std::to_string(scene) +
@@ -8456,6 +8476,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.40.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.40.2"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
