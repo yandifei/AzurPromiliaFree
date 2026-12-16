@@ -1585,23 +1585,6 @@ void Log(Context& c, std::uint32_t level, const std::string& message) {
         c.core->log(c.core->user, level, StringView(view));
     }
 }
-bool ClearPreviousLog(Context& c) {
-    try {
-        auto directory = c.directory;
-        for (int depth = 0; depth < 4 && !directory.empty(); ++depth) {
-            const auto path = directory / "logs" / "cabbird-runtime.jsonl";
-            std::error_code error;
-            if (std::filesystem::exists(path, error)) {
-                std::ofstream stream(path, std::ios::binary | std::ios::trunc);
-                return stream.good();
-            }
-            const auto parent = directory.parent_path();
-            if (parent == directory) break;
-            directory = parent;
-        }
-    } catch (...) {}
-    return false;
-}
 void ReportError(Context& c, const std::string& error) {
     if (error == c.lastError) return;
     c.lastError = error;
@@ -5872,7 +5855,6 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 c.roundStarted = Clock::now();
                 c.phase = Phase::Scan;
                 c.nextScan = Clock::now();
-                ClearPreviousLog(c);
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                     c.text.Text("log.started", "Global Extermination started"));
             } else {
