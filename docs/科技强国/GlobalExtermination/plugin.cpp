@@ -2262,6 +2262,10 @@ bool Wanted(Access& access, const EntityInfo& info, const Settings& s) {
 bool BossPetMatch(const Context& c, const EntityInfo& info) {
     if (!c.visitBoss || c.route.empty()) return false;
     if (info.category == Category::Protected) return false;
+    // Special variants (flash / colorful / SpecialTypeParam) are never valid
+    // boss, elite or weekly targets. The ordinary route filters them in Wanted;
+    // this shared boss path must apply the same rule.
+    if (info.variant) return false;
     const Visit& visit = c.route[c.cursor];
     if (visit.anyBoss) return info.category == Category::Boss;
     const int routePet = visit.petId;
@@ -2285,19 +2289,26 @@ struct BossCenterSeed {
 // only the first teleport target; the kill-phase refine still corrects any
 // drift for moving bosses.
 constexpr BossCenterSeed kBossCenterSeeds[] = {
-    {100, 500370, 426.802155, 100.939713, -471.568451},  // 音霸蛙
-    {100, 500820, -505.263519, 139.355057, 138.258545},  // 雷雷云
-    {100, 500024, -227.131302, 169.888031, -742.978882}, // 菜鸡
+    {100, 500370, 435.213776, 105.537354, -506.430573},  // 音霸蛙 (0.23.9 smallboss last refine; spot still-alive=1)
+    {100, 500820, -501.870087, 139.332962, 154.497528},  // 雷雷云 (0.23.9 smallboss last refine)
+    {100, 500024, -255.638779, 170.194458, -756.389526}, // 菜鸡 (0.23.9 smallboss last refine)
+    {100, 500367, 201.464355, 177.469849, -619.082581},  // 晶晶萤 (0.23.9 smallboss last refine)
+    {100, 500933, -638.715515, 119.647919, -261.749512}, // 黄羽阿尔比 (0.23.9 smallboss last refine)
+    {100, 500053, 305.550781, 103.668152, -143.996613},  // 钻山蜥 (0.23.9 smallboss last refine)
+    {100, 500140, 618.200012, 193.212204, -141.537994},  // 炎晶甲 (0.23.9 smallboss last refine)
+    {100, 500212, 424.127716, 304.517365, 331.479279},   // 火岩卫 (0.23.9 smallboss last refine)
+    {100, 500213, -300.876007, 110.808968, 581.954041},  // 菇噜噜 (0.23.9 smallboss last refine)
+    {100, 500068, -91.907013, 125.235146, 821.203552},   // 星鳐 (0.23.9 smallboss last refine)
     {100, 500185, -301.519989, 157.442993, 167.339996},  // 森彩灵蝶 (0.23.6 second teleport target; same as first target)
     {100, 500360, -700.000000, 101.580620, 196.000000},  // 怯影之翼 (0.23.5 full test first target)
-    {101, 500816, -141.476974, 265.540619, 1315.119751}, // 暗夜守望者 (last refine 0.19.35)
-    {101, 500131, -358.579803, 338.684357, 479.428833},  // 环影猴 (second teleport)
-    {101, 500295, 302.964539, 241.367996, 1478.256592},  // 猎燃狂鲨 (last refine)
-    {101, 500187, 19.610001, 257.334167, 308.779999},    // 蓝羽西格尼
-    {101, 500601, 649.104126, 233.391663, 866.039429},   // 羊面悍狼 (last refine 0.19.35)
-    {101, 500256, 894.286865, 172.593506, 1253.284180},  // 利牙虎 (last refine)
-    {101, 500209, -312.970001, 223.320251, -200.250000}, // 森境鹿 (second teleport)
-    {101, 500715, 508.529999, 225.038864, -146.100006},  // 蓝晶刺 (last refine)
+    {101, 500816, -138.165039, 265.569672, 1309.892700}, // 暗夜守望者 (0.23.9 smallboss last refine)
+    {101, 500131, -357.259430, 338.619781, 481.751801},  // 环影猴 (0.23.9 smallboss last refine)
+    {101, 500295, 303.128876, 241.380478, 1477.182373},  // 猎燃狂鲨 (0.23.9 smallboss last refine)
+    {101, 500187, 19.610001, 257.334167, 308.779999},    // 蓝羽西格尼 (0.23.9 smallboss last refine; unchanged)
+    {101, 500601, 663.224365, 233.391663, 856.712769},   // 羊面悍狼 (0.23.9 smallboss last refine)
+    {101, 500256, 890.276611, 172.439087, 1249.463989},  // 利牙虎 (0.23.9 smallboss last refine)
+    {101, 500209, -312.970001, 223.320251, -200.250000}, // 森境鹿 (0.23.9 smallboss last refine; unchanged)
+    {101, 500715, 508.529999, 225.038864, -146.100006},  // 蓝晶刺 (not in 0.23.9 smallboss route; unchanged)
     {101, 500814, 551.700012, 232.709991, 115.099998},  // 炎鬃霸主 (0.23.7 second teleport target; same as first target)
     {101, 500537, 347.399994, 210.023849, 435.089996},  // 柯瑞夏 (0.23.8 second teleport target)
     {100, 500231, -154.110001, 103.612999, -326.540009}, // 铁鬃霸主 (0.23.5 full test first target)
