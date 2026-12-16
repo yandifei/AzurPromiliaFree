@@ -895,6 +895,9 @@ struct Context {
     Clock::time_point hookRetryAt{};
     bool forcedProbeDone{};
     bool tableProbed{};
+    bool countMappingProbed{};
+    int countMappingProbeAttempts{};
+    Clock::time_point countMappingProbeAt{};
     bool interactTried{};
     float aoiOriginalScale{1.f};
     bool ordinarySnapshotValid{};
@@ -3336,6 +3339,61 @@ int ReadEnemyPetId(Runtime& r, int enemyConfig) {
     return 0;
 }
 
+bool ProbeEnemyCountMapping(Context& c, Runtime& r) {
+    WorldView view;
+    std::string detail;
+    if (!OpenWorld(r, view, detail)) return false;
+    try {
+        auto* mapClass = r.Api().v1.il2cpp_object_get_class(view.map);
+        const Method* tryCount = r.TryMethod(mapClass, "TryGetBossRefreshCount",
+            "System.Boolean",
+            {"System.Int32", "System.UInt32", "System.UInt32&"});
+        if (tryCount == nullptr) {
+            tryCount = r.TryMethod(mapClass, "TryGetBossRefreshCount", "System.Boolean",
+                {"System.Int32", "System.UInt32", "System.UInt32"});
+        }
+        int sceneArg = 101;
+        for (const int config : {113, 114}) {
+            int enemyId = 0;
+            try {
+                auto* mapServiceClass = r.Class(
+                    "Azur.Gameplay.World.Service.Map.MapBossRefreshInfo");
+                const Method* byPack = mapServiceClass
+                    ? r.TryMethod(mapServiceClass, "GetEnemyIdByEnemyPackId",
+                        "System.Int32", {"System.Int32"}, true)
+                    : nullptr;
+                if (byPack != nullptr) {
+                    int packId = config;
+                    auto* boxed = r.Invoke(byPack, nullptr, {&packId});
+                    if (boxed != nullptr) enemyId = r.Value<std::int32_t>(boxed);
+                }
+            } catch (...) {}
+            Object* row = ResolveEnemyRow(r, config);
+            const int petId = ReadEnemyPetId(r, config);
+            const int bossId = ReadEnemyBossId(r, config);
+            bool present = false;
+            std::uint32_t count = 0;
+            if (tryCount != nullptr && bossId > 0) {
+                auto candidate = static_cast<std::uint32_t>(bossId);
+                auto* boxed = r.Invoke(tryCount, view.map,
+                    {&sceneArg, &candidate, &count});
+                present = boxed ? r.Value<bool>(boxed) : false;
+            }
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "count mapping probe config=" + std::to_string(config) +
+                    " enemyId=" + std::to_string(enemyId) +
+                    " row=" + (row ? "1" : "0") +
+                    " pet=" + std::to_string(petId) +
+                    " boss=" + std::to_string(bossId) +
+                    " present=" + (present ? "1:" : "0:") +
+                    std::to_string(present ? count : 0));
+        }
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
 // Real server count check for stopping: enumerate all fixed-enemy objects of the
 // current scene (including inactive ones), resolve their enemy pet/category and
 // challenge bossId, and query MapBossRefreshInfo. Small-boss challenge counts
@@ -3377,6 +3435,8 @@ bool SceneBossCountsRemaining(Context& c, Runtime& r, const Settings& s, int sce
                 {"System.Int32", "System.Int32"}, true)
             : nullptr;
         if (getWorldRow == nullptr) return true;
+        const Method* getDynamic = r.TryMethod(mapClass, "GetDynamicData", "@ref",
+            {"System.Int32"});
         const Method* tryCount = r.TryMethod(mapClass, "TryGetBossRefreshCount",
             "System.Boolean",
             {"System.Int32", "System.UInt32", "System.UInt32&"});
@@ -3456,6 +3516,81 @@ bool SceneBossCountsRemaining(Context& c, Runtime& r, const Settings& s, int sce
                 ++zero;
             } else {
                 remaining = 1;
+            }
+        }
+        // Daily-boss extras can also be AffixBoss objects from the reborn list;
+        // they are not part of FixedEnemies above. Count them too when the daily
+        // boss switch is on.
+        if (s.boss != 0) {
+            const Method* fromReborn = r.TryMethod(mapClass,
+                "GetObjectsIdByTypeFromRebornPos", "@ref",
+                {"Lens.Gameplay.Modules.Azur.EWorldObjectType"});
+            if (fromReborn != nullptr) {
+                int affixType = r.Enum(
+                    "Lens.Gameplay.Modules.Azur.EWorldObjectType", "AffixBoss");
+                auto* affixList = r.Invoke(fromReborn, view.map, {&affixType});
+                for (auto* item : affixList ? r.Items(affixList) : std::vector<Object*>{}) {
+                    const int id = r.Value<std::int32_t>(item);
+                    if (id <= 0) continue;
+                    int idArg = id;
+                    Object* dynamic = getDynamic
+                        ? r.Invoke(getDynamic, view.map, {&idArg}) : nullptr;
+                    if (dynamic == nullptr) continue;
+                    auto* dynClass = r.Api().v1.il2cpp_object_get_class(dynamic);
+                    int mapId = 0;
+                    if (auto* field = r.TryField(dynClass, "mapId", "System.Int32"))
+                        mapId = r.Read<std::int32_t>(dynamic, field);
+                    if (mapId != 0 && mapId != scene) continue;
+                    int enemyConfig = 0;
+                    if (auto* field = r.TryField(dynClass, "expandId", "System.Int32"))
+                        enemyConfig = r.Read<std::int32_t>(dynamic, field);
+                    if (enemyConfig <= 0) {
+                        auto* row = r.Invoke(getWorldRow, nullptr, {&idArg, &sceneArg});
+                        if (row != nullptr) {
+                            auto* rowClass = r.Api().v1.il2cpp_object_get_class(row);
+                            if (const Method* getExpand = r.TryMethod(rowClass,
+                                    "get_expandId", "System.Int32")) {
+                                auto* boxed = r.Invoke(getExpand, row);
+                                if (boxed != nullptr)
+                                    enemyConfig = r.Value<std::int32_t>(boxed);
+                            }
+                        }
+                    }
+                    Category category = s.boss != 0 ? Category::Boss : Category::Ordinary;
+                    if (enemyConfig > 0) {
+                        const int petId = ReadEnemyPetId(r, enemyConfig);
+                        if (petId > 0) category = c.bossTable.Of(petId);
+                    }
+                    if (category != Category::Boss && category != Category::Weekly)
+                        category = Category::Boss; // affix extras are daily bosses
+                    if (category == Category::Protected || !Enabled(s, category))
+                        continue;
+                    ++checked;
+                    if (enemyConfig <= 0) {
+                        ++unknown;
+                        remaining = 1;
+                        continue;
+                    }
+                    const int enemyBossId = ReadEnemyBossId(r, enemyConfig);
+                    if (enemyBossId <= 0) {
+                        ++unknown;
+                        remaining = 1;
+                        continue;
+                    }
+                    std::uint32_t countValue = 0;
+                    auto candidate = static_cast<std::uint32_t>(enemyBossId);
+                    auto* boxed = r.Invoke(tryCount, view.map,
+                        {&sceneArg, &candidate, &countValue});
+                    const bool present = boxed ? r.Value<bool>(boxed) : false;
+                    if (!present) {
+                        ++unknown;
+                        remaining = 1;
+                    } else if (countValue > 0) {
+                        remaining = 1;
+                    } else {
+                        ++zero;
+                    }
+                }
             }
         }
         if (checked == 0) {
@@ -3776,14 +3911,10 @@ std::vector<Visit> BuildLiveBossRoute(Context& c, Runtime& r, int scene, const S
                 const auto byEnemy = probe(static_cast<std::uint32_t>(enemyBossId));
                 anyRefresh = byObject.present || byPet.present || byConfig.present ||
                     bySpawner.present || byDynamic.present || byEnemy.present;
-                allRefreshZero = anyRefresh;
-                if ((byObject.present && byObject.count != 0) ||
-                    (byPet.present && byPet.count != 0) ||
-                    (byConfig.present && byConfig.count != 0) ||
-                    (bySpawner.present && bySpawner.count != 0) ||
-                    (byDynamic.present && byDynamic.count != 0) ||
-                    (byEnemy.present && byEnemy.count != 0))
-                    allRefreshZero = false;
+                // Only the game's own enemyPack->enemy->bossId path is
+                // authoritative. If it is missing, keep the target rather than
+                // skipping it on a guessed id.
+                allRefreshZero = byEnemy.present && byEnemy.count == 0;
                 static int countSample{};
                 if (countSample < 8) {
                     ++countSample;
@@ -4518,6 +4649,8 @@ void StartStage(Context& c, Runtime& runtime, const Settings& s,
             c.ordinarySnapshotPos[1] = player.position[1];
             c.ordinarySnapshotPos[2] = player.position[2];
         }
+        if (s.ordinary != 0 && s.aoiScale != 1.f && !c.aoiScaleApplied)
+            ApplyAoiScale(c, runtime, s.aoiScale);
     }
     c.route.clear();
     c.groupsDone = 0;
@@ -4571,6 +4704,7 @@ void StartScene(Context& c, Runtime& runtime, const Settings& s,
                 const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now, int scene) {
     c.routeScene = scene;
     c.verifying = false;
+    c.sweepPositions.clear();
     if (s.routeMode == 0) {
         const int first = FirstStage(s);
         if (first >= 4) {
@@ -6230,6 +6364,13 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         { std::scoped_lock guard(c.lock); settings = c.settings; }
         Runtime runtime(*api, &c.cache);
         const auto now = Clock::now();
+        if (!c.countMappingProbed && now >= c.countMappingProbeAt) {
+            ++c.countMappingProbeAttempts;
+            c.countMappingProbeAt = now + std::chrono::seconds(10);
+            if (ProbeEnemyCountMapping(c, runtime) ||
+                c.countMappingProbeAttempts >= 6)
+                c.countMappingProbed = true;
+        }
         TickPlanAItem(c, runtime, settings, now);
         TickPlanAEntity(c, runtime, settings, now);
         if (c.running.load(std::memory_order_acquire)) {
