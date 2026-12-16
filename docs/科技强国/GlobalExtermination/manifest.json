@@ -5,7 +5,7 @@
   "description": "Plans AOI centers from server-synchronized enemy objects, then clears every loaded ordinary Kibo at each center through the game's damage pipeline without killing special Kibo. No second whole-map verification sweep. Small bosses, daily bosses and weekly bosses are off by default.",
   "author": "yandifei",
   "license": "AGPL-3.0-only",
-  "version": "0.40.0",
+  "version": "0.40.1",
   "entry": "plugin.dll",
   "api": {
     "major": 1,
@@ -50,7 +50,6 @@
     "unity-dump"
   ]
 }
-
 
 
 
