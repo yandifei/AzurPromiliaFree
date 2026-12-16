@@ -2846,7 +2846,7 @@ bool StartCurrent(Context& c, const Settings& s, const CabbirdUnityPlayerSnapsho
 
 void RouteExhausted(Context& c, Runtime& runtime, const Settings& s,
                     const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
-    if (s.routeMode == 0 && !c.verifying && s.verify != 0 && s.aoiScan == 0 &&
+    if (s.routeMode == 0 && !c.verifying && s.aoiScan == 0 &&
         s.ordinary != 0) {
         WorldView view;
         std::string detail;
@@ -3755,7 +3755,9 @@ bool BossRouteCategory(const Context& c) {
     const Visit& visit = c.route[c.cursor];
     if (visit.anyBoss) return true;
     const int pet = visit.petId;
-    return pet > 0 && c.bossTable.Of(pet) == Category::Boss;
+    if (pet <= 0) return false;
+    const Category category = c.bossTable.Of(pet);
+    return category == Category::Boss || category == Category::Weekly;
 }
 
 struct StorySnapshot {
@@ -5959,8 +5961,6 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 StringView(c.text.Text("settings.boss", "Kill chiefs")), &settings.boss);
             ui->checkbox(ui->user,
                 StringView(c.text.Text("settings.weekly", "Kill weekly chiefs")), &settings.weekly);
-            ui->checkbox(ui->user,
-                StringView(c.text.Text("settings.verify", "Verify with the live entity list")), &settings.verify);
             // cluster radius hidden in AOI mode; kept in config for non-AOI routes
             std::uint32_t aoiScale = static_cast<std::uint32_t>(
                 std::clamp(std::lround(settings.aoiScale), 1L, 16L));
