@@ -552,9 +552,16 @@ bool BeginTravel(Context& c, const Point& point, const CabbirdUnityPlayerSnapsho
     request.position[0] = c.travel.target[0];
     request.position[1] = c.travel.target[1];
     request.position[2] = c.travel.target[2];
-    if (!Succeeded(c.teleport->teleport(c.teleport->user, &request))) return false;
+    const auto status = c.teleport->teleport(c.teleport->user, &request);
+    if (!Succeeded(status)) {
+        const std::string code = std::to_string(status.code);
+        const std::string_view args[]{code};
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
+            c.text.Format("log.teleport_failed", "Teleport rejected: {0}", args));
+        return false;
+    }
     c.travel.active = true;
-    c.travel.deadline = now + std::chrono::seconds(5);
+    c.travel.deadline = now + std::chrono::seconds(6);
     c.current = "scene " + std::to_string(point.scene) + " / pet " + std::to_string(point.petId);
     return true;
 }
@@ -562,17 +569,13 @@ bool BeginTravel(Context& c, const Point& point, const CabbirdUnityPlayerSnapsho
 // 0 = pending, 1 = arrived, -1 = failed.
 int PollTravel(Context& c, Clock::time_point now) {
     CabbirdUnityPlayerWriteResultV1 state{sizeof(state)};
+    // The game adjusts the landing point (ground snap, server correction), so
+    // the result code decides arrival, not an exact applied_position match.
     if (c.teleport != nullptr && c.teleport->state != nullptr &&
         Succeeded(c.teleport->state(c.teleport->user, &state)) &&
-        state.request_sequence != c.travel.baseline) {
-        const bool ours = state.entity_id == c.travel.entity &&
-            state.applied_position[0] == c.travel.target[0] &&
-            state.applied_position[1] == c.travel.target[1] &&
-            state.applied_position[2] == c.travel.target[2];
-        if (ours) {
-            if (state.result_code == CABBIRD_UNITY_PLAYER_WRITE_V1_RESULT_OK) return 1;
-            if (state.result_code > CABBIRD_UNITY_PLAYER_WRITE_V1_RESULT_OK) return -1;
-        }
+        state.request_sequence != c.travel.baseline && state.entity_id == c.travel.entity) {
+        if (state.result_code == CABBIRD_UNITY_PLAYER_WRITE_V1_RESULT_OK) return 1;
+        if (state.result_code > CABBIRD_UNITY_PLAYER_WRITE_V1_RESULT_OK) return -1;
     }
     if (now >= c.travel.deadline) return -1;
     return 0;
@@ -640,6 +643,8 @@ void TickTravel(Context& c, const Settings& s, const CabbirdUnityPlayerSnapshotV
         c.killRounds = 0;
         return;
     }
+    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
+        c.text.Text("log.travel_failed", "Teleport confirmation failed"));
     if (index < c.cooldown.size())
         c.cooldown[index] = now + std::chrono::seconds(120);
     ++c.cursor;
@@ -1048,10 +1053,11 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.butterfly-loop"), StringView("Butterfly/Bat Extermination Plan"),
-        StringView("yandifei"), StringView("0.1.1"), Load, Start, Stop, Unload, Update,
+        StringView("yandifei"), StringView("0.1.2"), Load, Start, Stop, Unload, Update,
         Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
