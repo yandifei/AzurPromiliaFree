@@ -892,6 +892,7 @@ struct Context {
     int killNoProgressRounds{};
     int aoiRangeProbePhase{};
     Clock::time_point aoiRangeProbeAt{};
+    Clock::time_point aoiRangeProbeMoveLogAt{};
     float aoiRangeProbeOriginalScale{1.f};
     double aoiRangeProbeCenter[3]{};
     Vector3 aoiTarget{};
@@ -5643,11 +5644,13 @@ bool UpdateAoiRouteAfterVisit(Context& c, Runtime& runtime, const Settings& s) {
             if (group.aliveUnits > 0) remainingIds.insert(group.objectId);
         }
     }
-    if (c.aoiVisitGroupsValid && c.aoiVisitFarthest > c.aoiMeasuredCoverage)
-        c.aoiMeasuredCoverage = c.aoiVisitFarthest;
+    // The AOI range probe on 2026-12-16 measured OtherMonster's in-range
+    // distance as 55m at scale 1 and 447m at scale 8, matching
+    // GetCreateRange(OtherMonster)=56 * AOIRangeScale. The old code took the
+    // map-wide loaded-entity farthest distance as coverage, which collapsed
+    // the whole-map route after the first point. Keep the measured scale.
+    c.aoiMeasuredCoverage = c.aoiPlannedCoverage;
     double coverage = c.aoiPlannedCoverage;
-    if (c.aoiVisitGroupsValid && c.aoiVisitFarthest > coverage)
-        coverage = c.aoiVisitFarthest;
     if (!(coverage > 0.0) || !std::isfinite(coverage)) coverage = 1.0;
     const double coverage2 = coverage * coverage;
     std::vector<AoiCandidate> kept;
@@ -5704,7 +5707,7 @@ bool UpdateAoiRouteAfterVisit(Context& c, Runtime& runtime, const Settings& s) {
             " preGroups=" + std::to_string(c.aoiVisitGroups) +
             " preUnits=" + std::to_string(c.aoiVisitUnits) +
             " preMatched=" + std::to_string(c.aoiVisitMatched) +
-            " preFarthest=" + std::to_string(static_cast<int>(std::lround(c.aoiVisitFarthest))) +
+            " preMaxMapDist=" + std::to_string(static_cast<int>(std::lround(c.aoiVisitFarthest))) +
             " groupsOk=" + std::to_string(groupsOk ? 1 : 0) +
             " afterGroups=" + std::to_string(remainingGroups.size()) +
             " afterUnits=" + std::to_string(remainingUnits) +
@@ -5749,14 +5752,14 @@ std::string AoiLoadedExtent(Context& c, Runtime& runtime, double x, double z) {
             c.aoiVisitMatched = matched;
             c.aoiVisitGroupsValid = true;
             c.aoiVisitFarthest = std::max(c.aoiVisitFarthest, farthest);
-            text += " localGroups=" + std::to_string(groups.size()) +
-                " localUnits=" + std::to_string(totalUnits) +
+            text += " groupMgrGroups=" + std::to_string(groups.size()) +
+                " groupMgrUnits=" + std::to_string(totalUnits) +
                 " matchedCandidates=" + std::to_string(matched) +
-                " localFarthestXZ=" +
+                " groupMgrFarthestXZ=" +
                 std::to_string(static_cast<int>(std::lround(groupFarthest)));
         } else {
             c.aoiVisitGroupsValid = false;
-            text += " localGroups=unavailable(" + groupError + ")";
+            text += " groupMgrGroups=unavailable(" + groupError + ")";
         }
         return text;
     } catch (...) {
@@ -5782,7 +5785,7 @@ std::string AoiDebugDesc(Runtime& runtime, const char* typeName) {
     }
 }
 
-void AoiRangeSummary(Context& c, Runtime& runtime, const CabbirdUnityPlayerSnapshotV1& player,
+void AoiRangeSummary(Context& c, Runtime& runtime, const Vector3& playerPosition,
                      float scale) {
     try {
         ReadAoiCoverage(c, runtime);
@@ -5806,47 +5809,157 @@ void AoiRangeSummary(Context& c, Runtime& runtime, const CabbirdUnityPlayerSnaps
             farthestGroup, &groupError);
         int itemCount = -1;
         int rangeCheckCount = -1;
+        double itemMaxXZ = 0.0;
+        double itemP95XZ = 0.0;
+        int itemInRange = 0;
+        double itemInRangeMaxDist2D = 0.0;
+        double itemAllMaxDist2D = 0.0;
+        int importantInRange = 0, otherInRange = 0, flyInRange = 0;
+        double importantMaxDist2D = 0.0, otherMaxDist2D = 0.0, flyMaxDist2D = 0.0;
+        double importantMaxPos = 0.0, otherMaxPos = 0.0, flyMaxPos = 0.0;
         try {
-            auto* cls = runtime.Class("Lens.Gameplay.Modules.Azur.WorldAOIMgr");
+            auto* cls = runtime.Class("Lens.Gameplay.Modules.Azur.AzurWorld");
             const Method* getAoi = cls
                 ? runtime.TryMethod(cls, "get_AOI", "@ref", {}, true) : nullptr;
             Object* aoi = getAoi ? runtime.Invoke(getAoi) : nullptr;
             if (aoi != nullptr) {
                 auto* aoiClass = runtime.Api().v1.il2cpp_object_get_class(aoi);
-                const auto readCount = [&](const char* methodName) {
-                    const Method* getDict = runtime.TryMethod(aoiClass, methodName, "@ref", {});
-                    Object* dict = getDict ? runtime.Invoke(getDict, aoi) : nullptr;
-                    if (dict == nullptr) return -1;
-                    const Method* count = runtime.TryMethod(
-                        runtime.Api().v1.il2cpp_object_get_class(dict), "get_Count",
-                        "System.Int32");
-                    if (count == nullptr) return -2;
-                    auto* boxed = runtime.Invoke(count, dict);
-                    return boxed ? runtime.Value<std::int32_t>(boxed) : -2;
-                };
-                itemCount = readCount("GetCreateItemDict");
-                rangeCheckCount = readCount("GetRangeCheckDict");
+                const Method* getItems = runtime.TryMethod(
+                    aoiClass, "GetCreateItemDict", "@ref", {});
+                Object* dict = getItems ? runtime.Invoke(getItems, aoi) : nullptr;
+                if (dict != nullptr) {
+                    const auto items = runtime.Items(dict);
+                    itemCount = static_cast<int>(items.size());
+                    std::vector<double> distances;
+                    distances.reserve(items.size());
+                    const int importantType = runtime.Enum(
+                        "Lens.Gameplay.Modules.Azur.EAOICheckType", "ImportantMonster");
+                    const int otherType = runtime.Enum(
+                        "Lens.Gameplay.Modules.Azur.EAOICheckType", "OtherMonster");
+                    const int flyType = runtime.Enum(
+                        "Lens.Gameplay.Modules.Azur.EAOICheckType", "FlyMonster");
+                    for (Object* item : items) {
+                        if (item == nullptr) continue;
+                        auto* itemClass = runtime.Api().v1.il2cpp_object_get_class(item);
+                        const Method* getPos = runtime.TryMethod(
+                            itemClass, "GetPos", "UnityEngine.Vector3", {});
+                        if (getPos == nullptr) continue;
+                        auto* boxed = runtime.Invoke(getPos, item);
+                        if (boxed == nullptr) continue;
+                        const Vector3 position =
+                            runtime.Value<Vector3>(boxed, "UnityEngine.Vector3");
+                        if (!std::isfinite(position.x) || !std::isfinite(position.z)) continue;
+                        const double dx = position.x - x;
+                        const double dz = position.z - z;
+                        distances.push_back(std::sqrt(dx * dx + dz * dz));
+                        try {
+                            const bool inRange = runtime.Read<bool>(
+                                item, "m_IsInRange", "System.Boolean");
+                            const float dist2D = runtime.Read<float>(
+                                item, "m_Dist2D", "System.Single");
+                            if (std::isfinite(dist2D)) {
+                                itemAllMaxDist2D = std::max(itemAllMaxDist2D,
+                                    static_cast<double>(dist2D));
+                                if (inRange) {
+                                    ++itemInRange;
+                                    itemInRangeMaxDist2D = std::max(itemInRangeMaxDist2D,
+                                        static_cast<double>(dist2D));
+                                    try {
+                                        const Method* getCheck =
+                                            runtime.TryMethod(itemClass, "GetCheckType",
+                                                "Lens.Gameplay.Modules.Azur.EAOICheckType", {});
+                                        if (getCheck != nullptr) {
+                                            auto* checkBox = runtime.Invoke(getCheck, item);
+                                            if (checkBox != nullptr) {
+                                                const int checkType = runtime.Value<std::int32_t>(
+                                                    checkBox);
+                                                const double posDistance =
+                                                    std::sqrt(dx * dx + dz * dz);
+                                                if (checkType == importantType) {
+                                                    ++importantInRange;
+                                                    importantMaxDist2D = std::max(
+                                                        importantMaxDist2D,
+                                                        static_cast<double>(dist2D));
+                                                    importantMaxPos = std::max(
+                                                        importantMaxPos, posDistance);
+                                                } else if (checkType == otherType) {
+                                                    ++otherInRange;
+                                                    otherMaxDist2D = std::max(
+                                                        otherMaxDist2D,
+                                                        static_cast<double>(dist2D));
+                                                    otherMaxPos = std::max(
+                                                        otherMaxPos, posDistance);
+                                                } else if (checkType == flyType) {
+                                                    ++flyInRange;
+                                                    flyMaxDist2D = std::max(
+                                                        flyMaxDist2D,
+                                                        static_cast<double>(dist2D));
+                                                    flyMaxPos = std::max(
+                                                        flyMaxPos, posDistance);
+                                                }
+                                            }
+                                        }
+                                    } catch (...) {}
+                                }
+                            }
+                        } catch (...) {}
+                    }
+                    if (!distances.empty()) {
+                        std::sort(distances.begin(), distances.end());
+                        itemMaxXZ = distances.back();
+                        itemP95XZ = distances[static_cast<std::size_t>(
+                            (distances.size() - 1) * 95 / 100)];
+                    }
+                }
+                const Method* getCheck = runtime.TryMethod(
+                    aoiClass, "GetRangeCheckDict", "@ref", {});
+                Object* checkDict = getCheck ? runtime.Invoke(getCheck, aoi) : nullptr;
+                if (checkDict != nullptr)
+                    rangeCheckCount = static_cast<int>(runtime.Items(checkDict).size());
             }
         } catch (...) {}
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "AOI range probe scale=" + std::to_string(scale) +
                 " center=" + std::to_string(x) + "," + std::to_string(z) +
-                " player=" + std::to_string(player.position[0]) + "," +
-                std::to_string(player.position[1]) + "," +
-                std::to_string(player.position[2]) +
+                " player=" + std::to_string(playerPosition.x) + "," +
+                std::to_string(playerPosition.z) +
                 " loadedMonsters=" + std::to_string(loaded) +
                 " farthestLoadedXZ=" + std::to_string(static_cast<int>(std::lround(farthestLoaded))) +
-                " localGroups=" + std::to_string(groups.size()) +
-                " localUnits=" + std::to_string(units) +
-                " farthestGroupXZ=" + std::to_string(static_cast<int>(std::lround(farthestGroup))) +
+                " groupMgrGroups=" + std::to_string(groups.size()) +
+                " groupMgrUnits=" + std::to_string(units) +
+                " groupMgrFarthestXZ=" + std::to_string(static_cast<int>(std::lround(farthestGroup))) +
+                (groupsOk ? "" : " groupError=" + groupError));
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "AOI range item probe scale=" + std::to_string(scale) +
                 " aiItems=" + std::to_string(itemCount) +
-                " rangeCheckItems=" + std::to_string(rangeCheckCount) +
+                " aiItemMaxXZ=" +
+                    std::to_string(static_cast<int>(std::lround(itemMaxXZ))) +
+                " aiItemP95XZ=" +
+                    std::to_string(static_cast<int>(std::lround(itemP95XZ))) +
+                " aiItemInRange=" + std::to_string(itemInRange) +
+                " aiItemInRangeMaxDist2D=" +
+                    std::to_string(static_cast<int>(std::lround(itemInRangeMaxDist2D))) +
+                " aiItemAllMaxDist2D=" +
+                    std::to_string(static_cast<int>(std::lround(itemAllMaxDist2D))) +
+                " rangeCheckItems=" + std::to_string(rangeCheckCount));
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "AOI range type probe scale=" + std::to_string(scale) +
+                " important=" + std::to_string(importantInRange) + "/" +
+                std::to_string(static_cast<int>(std::lround(importantMaxDist2D))) + "/" +
+                std::to_string(static_cast<int>(std::lround(importantMaxPos))) +
+                " other=" + std::to_string(otherInRange) + "/" +
+                std::to_string(static_cast<int>(std::lround(otherMaxDist2D))) + "/" +
+                std::to_string(static_cast<int>(std::lround(otherMaxPos))) +
+                " fly=" + std::to_string(flyInRange) + "/" +
+                std::to_string(static_cast<int>(std::lround(flyMaxDist2D))) + "/" +
+                std::to_string(static_cast<int>(std::lround(flyMaxPos))));
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "AOI range debug probe scale=" + std::to_string(scale) +
                 " debugVisible=" + std::to_string(
                     AoiRuntimeInt(c, runtime, "GetWorldAOIDebugVisibleRange", "OtherMonster")) +
                 " debugHeight=" + std::to_string(
                     AoiRuntimeInt(c, runtime, "GetWorldAOIDebugVisibleHeight", "OtherMonster")) +
-                " desc=" + AoiDebugDesc(runtime, "OtherMonster") +
-                (groupsOk ? "" : " groupError=" + groupError));
+                " desc=" + AoiDebugDesc(runtime, "OtherMonster"));
     } catch (const std::exception& error) {
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             std::string("AOI range probe summary exception: ") + error.what());
@@ -5868,6 +5981,27 @@ bool SetAoiScaleRaw(Runtime& runtime, float scale) {
     }
 }
 
+bool ReadAoiPlayerPos(Runtime& runtime, Vector3& position) {
+    try {
+        auto* cls = runtime.Class("Lens.Gameplay.Modules.Azur.WorldAOIMgr");
+        const Method* get = cls
+            ? runtime.TryMethod(cls, "GetPlayerPos", "UnityEngine.Vector3", {}, true) : nullptr;
+        if (get == nullptr) return false;
+        auto* boxed = runtime.Invoke(get, nullptr);
+        if (boxed == nullptr) return false;
+        const Vector3 value = runtime.Value<Vector3>(boxed, "UnityEngine.Vector3");
+        if (!std::isfinite(value.x) || !std::isfinite(value.y) || !std::isfinite(value.z))
+            return false;
+        if (std::fabs(value.x) < 0.01 && std::fabs(value.y) < 0.01 &&
+            std::fabs(value.z) < 0.01)
+            return false;
+        position = value;
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
 float ReadAoiScaleRaw(Runtime& runtime) {
     try {
         auto* cls = runtime.Class("Lens.Gameplay.Modules.Azur.WorldAOIMgr");
@@ -5881,10 +6015,8 @@ float ReadAoiScaleRaw(Runtime& runtime) {
     }
 }
 
-void TickAoiRangeProbe(Context& c, Runtime& runtime,
-                       const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now) {
+void TickAoiRangeProbe(Context& c, Runtime& runtime, Clock::time_point now) {
     if (c.aoiRangeProbePhase >= 3) return;
-    if (!PlayerValid(player)) return;
     if (c.running.load(std::memory_order_acquire)) {
         if (c.aoiRangeProbePhase == 1 || c.aoiRangeProbePhase == 2) {
             if (!c.aoiScaleApplied) SetAoiScaleRaw(runtime, c.aoiRangeProbeOriginalScale);
@@ -5894,11 +6026,43 @@ void TickAoiRangeProbe(Context& c, Runtime& runtime,
         }
         return;
     }
+    Vector3 playerPosition{};
+    if (!ReadAoiPlayerPos(runtime, playerPosition)) return;
+    if (c.aoiRangeProbePhase == 1 || c.aoiRangeProbePhase == 2) {
+        const double dx = playerPosition.x - c.aoiRangeProbeCenter[0];
+        const double dz = playerPosition.z - c.aoiRangeProbeCenter[2];
+        if (dx * dx + dz * dz > 25.0) {
+            c.aoiRangeProbeCenter[0] = playerPosition.x;
+            c.aoiRangeProbeCenter[1] = playerPosition.y;
+            c.aoiRangeProbeCenter[2] = playerPosition.z;
+            SetAoiScaleRaw(runtime, c.aoiRangeProbePhase == 1 ? 1.f : 8.f);
+            MoveAoi(c, runtime, playerPosition.x, playerPosition.y, playerPosition.z);
+            if (now >= c.aoiRangeProbeMoveLogAt) {
+                c.aoiRangeProbeMoveLogAt = now + std::chrono::seconds(5);
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "AOI range probe player moved; keeping phase timer scale=" +
+                        std::to_string(c.aoiRangeProbePhase == 1 ? 1.f : 8.f));
+            }
+        }
+    }
     if (c.aoiRangeProbePhase == 0) {
         c.aoiRangeProbeOriginalScale = ReadAoiScaleRaw(runtime);
-        c.aoiRangeProbeCenter[0] = player.position[0];
-        c.aoiRangeProbeCenter[1] = player.position[1];
-        c.aoiRangeProbeCenter[2] = player.position[2];
+        c.aoiRangeProbeCenter[0] = playerPosition.x;
+        c.aoiRangeProbeCenter[1] = playerPosition.y;
+        c.aoiRangeProbeCenter[2] = playerPosition.z;
+        const auto snapshot = ReadPlayer(c.player);
+        if (c.motion != nullptr && c.motion->acquire != nullptr && c.hold.id == 0 &&
+            PlayerValid(snapshot)) {
+            CabbirdUnityPlayerMotionRequestV1 request{sizeof(request)};
+            request.entity_id = snapshot.entity_id;
+            request.mode = CABBIRD_UNITY_PLAYER_MOTION_V1_HOLD_POSITION;
+            CabbirdGenerationHandleV1 handle{};
+            if (Succeeded(c.motion->acquire(c.motion->user, &request, &handle))) {
+                c.hold = handle;
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "AOI range probe holds player position");
+            }
+        }
         SetAoiScaleRaw(runtime, 1.f);
         MoveAoi(c, runtime, c.aoiRangeProbeCenter[0], c.aoiRangeProbeCenter[1],
             c.aoiRangeProbeCenter[2]);
@@ -5914,7 +6078,7 @@ void TickAoiRangeProbe(Context& c, Runtime& runtime,
     }
     if (now < c.aoiRangeProbeAt) return;
     if (c.aoiRangeProbePhase == 1) {
-        AoiRangeSummary(c, runtime, player, 1.f);
+        AoiRangeSummary(c, runtime, playerPosition, 1.f);
         SetAoiScaleRaw(runtime, 8.f);
         MoveAoi(c, runtime, c.aoiRangeProbeCenter[0], c.aoiRangeProbeCenter[1],
             c.aoiRangeProbeCenter[2]);
@@ -5924,9 +6088,10 @@ void TickAoiRangeProbe(Context& c, Runtime& runtime,
         return;
     }
     if (c.aoiRangeProbePhase == 2) {
-        AoiRangeSummary(c, runtime, player, 8.f);
+        AoiRangeSummary(c, runtime, playerPosition, 8.f);
         SetAoiScaleRaw(runtime, c.aoiRangeProbeOriginalScale);
-        MoveAoi(c, runtime, player.position[0], player.position[1], player.position[2]);
+        MoveAoi(c, runtime, playerPosition.x, playerPosition.y, playerPosition.z);
+        ReleaseHold(c);
         c.aoiRangeProbePhase = 3;
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "AOI range probe done; scale restored to " +
@@ -6641,6 +6806,10 @@ constexpr const char* kDumpFilters[] = {
     "MapStore",
     "WorldSpecialMonster",
     "MapNodeBase",
+    // 0.32.5 AOI camera/window research: the created AOI items carry the
+    // actual streaming window positions. Dump the item base and AABB struct.
+    "AOIItemBase",
+    "AABB2D",
 };
 
 void TickFieldDumps(Context& c) {
@@ -7341,7 +7510,6 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             c.current = "waiting for the controlling hero";
             return Ok();
         }
-        TickAoiRangeProbe(c, runtime, player, now);
         switch (c.phase) {
             case Phase::Idle: break;
             case Phase::Scan: TickScan(c, runtime, settings, player, now); break;
@@ -7816,6 +7984,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.32.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.33.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
