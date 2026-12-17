@@ -473,7 +473,7 @@ inline float Aura::Hit(Runtime& r,Object* me,Object* self,Object* target,Object*
         r.Invoke(r.Method(ClassOf(r,element),"set_parentUniqueId","System.Void",{"System.UInt64"}),element,{&zero64});
         r.Invoke(r.Method(ClassOf(r,element),"SetExecutor","System.Void",{kHandle,kHandle,kHandle,kHandle}),element,{me,target,me,nullptr});
         auto* verify = r.New("CustomBattleVerifyInfo",false);
-        const auto kind=r.Enum("Protocal.Cs.SkillVerifyType","SkillVerifyTypeGM");
+        const auto kind=r.Enum("Protocal.Cs.SkillVerifyType","SkillVerifyTypeNone");
         const auto time=r.Value<double>(r.Invoke(r.Method("Azur.Gameplay.Core.Misc.TimeUtility","get_NowMillisecond","System.Double",{},true)));
         native::Require(std::isfinite(time)&&time>=0&&time<static_cast<double>(UINT64_MAX)-64,"Aura operation time is invalid");
         const auto stamp=static_cast<std::uint64_t>(std::floor(time))+offset;
