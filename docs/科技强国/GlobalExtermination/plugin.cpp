@@ -890,11 +890,14 @@ struct Context {
     int visitTargetPeak{};
     int aoiEmptyCenters{};
     int aoiStaticPass{};
+    std::uint64_t aoiStaticPassKillsStart{};
     int killNoProgressRounds{};
     int aoiRangeProbePhase{};
     Clock::time_point aoiRangeProbeAt{};
     Clock::time_point aoiRangeProbeMoveLogAt{};
+    Clock::time_point aoiRangeProbeRefreshAt{};
     float aoiRangeProbeOriginalScale{1.f};
+    bool aoiRangeProbeFixedCenter{};
     double aoiRangeProbeCenter[3]{};
     Vector3 aoiTarget{};
     bool aoiTargetValid{};
@@ -2853,6 +2856,7 @@ bool SnapshotTargetAllowed(Context& c, Runtime& r, int scene, int objectId,
 void NextVisit(Context& c, Runtime& runtime, const Settings& s,
                const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now);
 bool UpdateAoiRouteAfterVisit(Context& c, Runtime& runtime, const Settings& s);
+int CountRemainingCandidateGroups(Context& c, Runtime& runtime);
 
 void StartTravel(Context& c, const Visit& visit, const CabbirdUnityPlayerSnapshotV1& player,
                  Clock::time_point now) {
@@ -3118,12 +3122,32 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
         ++c.cursor;
     }
     if (c.stageOrdinary && s.aoiScan != 0 && s.routeMode == 0 && !c.route.empty() &&
-        c.cursor >= c.route.size() && c.aoiStaticPass == 0) {
-        c.aoiStaticPass = 1;
-        c.cursor = 0;
+        c.cursor >= c.route.size()) {
+        const std::uint64_t passKills =
+            c.kills.load(std::memory_order_relaxed) - c.aoiStaticPassKillsStart;
+        const int remaining = CountRemainingCandidateGroups(c, runtime);
+        constexpr int kMaxStaticPasses = 5;
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-            "AOI static sweep second pass scene=" + std::to_string(c.routeScene) +
-                " points=" + std::to_string(c.route.size()));
+            "AOI static sweep pass=" + std::to_string(c.aoiStaticPass + 1) +
+                " scene=" + std::to_string(c.routeScene) +
+                " points=" + std::to_string(c.route.size()) +
+                " kills=" + std::to_string(passKills) +
+                " remainingCandidateGroups=" + std::to_string(remaining));
+        const bool more = c.aoiStaticPass + 1 < kMaxStaticPasses && remaining != 0 &&
+            (passKills > 0 || c.aoiStaticPass == 0);
+        if (more) {
+            ++c.aoiStaticPass;
+            c.aoiStaticPassKillsStart = c.kills.load(std::memory_order_relaxed);
+            c.cursor = 0;
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "AOI static sweep pass=" + std::to_string(c.aoiStaticPass + 1) +
+                    " starting scene=" + std::to_string(c.routeScene));
+        } else if (remaining != 0) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "AOI static sweep incomplete scene=" + std::to_string(c.routeScene) +
+                    " remainingCandidateGroups=" + std::to_string(remaining) +
+                    " passes=" + std::to_string(c.aoiStaticPass + 1));
+        }
     }
     if (StartCurrent(c, s, player, now)) return;
     RouteExhausted(c, runtime, s, player, now);
@@ -3382,6 +3406,18 @@ std::vector<Visit> BuildSnapshotSweepRoute(Context& c, Runtime& r, const WorldVi
         }
         c.aoiPlannedCoverage = coverage;
         route = BuildAoiCenters(scene, c.aoiCandidates, coverage);
+        double maxNearest = 0.0;
+        for (const auto& candidate : c.aoiCandidates) {
+            double nearest = std::numeric_limits<double>::max();
+            for (const auto& center : route) {
+                const double dx = candidate.x - center.x;
+                const double dy = candidate.y - center.y;
+                const double dz = candidate.z - center.z;
+                nearest = std::min(nearest, dx * dx + dy * dy + dz * dz);
+            }
+            if (!route.empty())
+                maxNearest = std::max(maxNearest, std::sqrt(nearest));
+        }
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "route snapshot sweep scene " + std::to_string(scene) +
                 " positions=" + std::to_string(positions.size()) +
@@ -3390,6 +3426,12 @@ std::vector<Visit> BuildSnapshotSweepRoute(Context& c, Runtime& r, const WorldVi
                 " coverage=" + std::to_string(coverage) +
                 " radius=" + std::to_string(coverage) +
                 " visits=" + std::to_string(route.size()));
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "AOI static coverage scene=" + std::to_string(scene) +
+                " candidates=" + std::to_string(c.aoiCandidates.size()) +
+                " visits=" + std::to_string(route.size()) +
+                " maxNearest=" + std::to_string(maxNearest) +
+                " coverage=" + std::to_string(coverage));
     } catch (...) {}
     return route;
 }
@@ -4874,6 +4916,7 @@ void StartStage(Context& c, Runtime& runtime, const Settings& s,
     c.aoiMeasuredCoverage = 0.0;
     c.aoiEmptyCenters = 0;
     c.aoiStaticPass = 0;
+    c.aoiStaticPassKillsStart = c.kills.load(std::memory_order_relaxed);
     c.groupsDone = 0;
     c.cursor = 0;
     const Settings stageS = StageSettings(s, stage);
@@ -5625,6 +5668,27 @@ bool CollectLiveEnemyGroups(Runtime& runtime, double centerX, double centerZ,
     }
 }
 
+int CountRemainingCandidateGroups(Context& c, Runtime& runtime) {
+    try {
+        std::vector<LiveEnemyGroup> groups;
+        int units = 0;
+        double farthest = 0.0;
+        std::string error;
+        if (!CollectLiveEnemyGroups(runtime, 0.0, 0.0, groups, units, farthest, &error))
+            return -1;
+        std::set<int> candidates;
+        for (const auto& candidate : c.aoiCandidates) candidates.insert(candidate.objectId);
+        int remaining = 0;
+        for (const auto& group : groups) {
+            if (group.aliveUnits > 0 && candidates.count(group.objectId) != 0)
+                ++remaining;
+        }
+        return remaining;
+    } catch (...) {
+        return -1;
+    }
+}
+
 bool UpdateAoiRouteAfterVisit(Context& c, Runtime& runtime, const Settings& s) {
     if (c.route.empty() || c.cursor >= c.route.size()) return false;
     const Visit visited = c.route[c.cursor];
@@ -6025,6 +6089,28 @@ float ReadAoiScaleRaw(Runtime& runtime) {
     }
 }
 
+bool ChooseAoiProbeWildCenter(Context& c, Runtime& runtime, Vector3& center, int& scene) {
+    try {
+        WorldView view;
+        std::string detail;
+        if (!OpenWorld(runtime, view, detail)) return false;
+        scene = CurrentScene(runtime, view);
+        if (scene != 100 && scene != 101) return false;
+        for (const auto& point : c.points) {
+            if (point.scene != scene || point.kind != 'f') continue;
+            const Category category = c.bossTable.Of(point.petId);
+            if (category == Category::Protected || category == Category::Boss ||
+                category == Category::Weekly)
+                continue;
+            center.x = static_cast<float>(point.x);
+            center.y = static_cast<float>(point.y);
+            center.z = static_cast<float>(point.z);
+            return true;
+        }
+    } catch (...) {}
+    return false;
+}
+
 void TickAoiRangeProbe(Context& c, Runtime& runtime, Clock::time_point now) {
     if (c.aoiRangeProbePhase >= 3) return;
     if (c.running.load(std::memory_order_acquire)) {
@@ -6039,30 +6125,47 @@ void TickAoiRangeProbe(Context& c, Runtime& runtime, Clock::time_point now) {
     Vector3 playerPosition{};
     if (!ReadAoiPlayerPos(runtime, playerPosition)) return;
     if (c.aoiRangeProbePhase == 1 || c.aoiRangeProbePhase == 2) {
+        if (c.aoiRangeProbeFixedCenter && now >= c.aoiRangeProbeRefreshAt) {
+            c.aoiRangeProbeRefreshAt = now + std::chrono::milliseconds(500);
+            MoveAoi(c, runtime, c.aoiRangeProbeCenter[0], c.aoiRangeProbeCenter[1],
+                c.aoiRangeProbeCenter[2]);
+        }
+    }
+    if (c.aoiRangeProbePhase == 1 || c.aoiRangeProbePhase == 2) {
         const double dx = playerPosition.x - c.aoiRangeProbeCenter[0];
         const double dz = playerPosition.z - c.aoiRangeProbeCenter[2];
-        if (dx * dx + dz * dz > 25.0) {
+        if (!c.aoiRangeProbeFixedCenter && dx * dx + dz * dz > 25.0) {
             c.aoiRangeProbeCenter[0] = playerPosition.x;
             c.aoiRangeProbeCenter[1] = playerPosition.y;
             c.aoiRangeProbeCenter[2] = playerPosition.z;
-            SetAoiScaleRaw(runtime, c.aoiRangeProbePhase == 1 ? 1.f : 8.f);
+            SetAoiScaleRaw(runtime, c.aoiRangeProbePhase == 1 ? 1.f : 16.f);
             MoveAoi(c, runtime, playerPosition.x, playerPosition.y, playerPosition.z);
             if (now >= c.aoiRangeProbeMoveLogAt) {
                 c.aoiRangeProbeMoveLogAt = now + std::chrono::seconds(5);
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                     "AOI range probe player moved; keeping phase timer scale=" +
-                        std::to_string(c.aoiRangeProbePhase == 1 ? 1.f : 8.f));
+                        std::to_string(c.aoiRangeProbePhase == 1 ? 1.f : 16.f));
             }
         }
     }
     if (c.aoiRangeProbePhase == 0) {
         c.aoiRangeProbeOriginalScale = ReadAoiScaleRaw(runtime);
-        c.aoiRangeProbeCenter[0] = playerPosition.x;
-        c.aoiRangeProbeCenter[1] = playerPosition.y;
-        c.aoiRangeProbeCenter[2] = playerPosition.z;
+        Vector3 probeCenter = playerPosition;
+        int probeScene = 0;
+        c.aoiRangeProbeFixedCenter =
+            ChooseAoiProbeWildCenter(c, runtime, probeCenter, probeScene);
+        if (!c.aoiRangeProbeFixedCenter && probeScene != 100 && probeScene != 101) {
+            // Stay idle until the character enters a wild map; do not measure
+            // the town/hub AOI and consume the one-shot probe there.
+            c.aoiRangeProbePhase = 0;
+            return;
+        }
+        c.aoiRangeProbeCenter[0] = probeCenter.x;
+        c.aoiRangeProbeCenter[1] = probeCenter.y;
+        c.aoiRangeProbeCenter[2] = probeCenter.z;
         const auto snapshot = ReadPlayer(c.player);
         if (c.motion != nullptr && c.motion->acquire != nullptr && c.hold.id == 0 &&
-            PlayerValid(snapshot)) {
+            PlayerValid(snapshot) && !c.aoiRangeProbeFixedCenter) {
             CabbirdUnityPlayerMotionRequestV1 request{sizeof(request)};
             request.entity_id = snapshot.entity_id;
             request.mode = CABBIRD_UNITY_PLAYER_MOTION_V1_HOLD_POSITION;
@@ -6078,9 +6181,12 @@ void TickAoiRangeProbe(Context& c, Runtime& runtime, Clock::time_point now) {
             c.aoiRangeProbeCenter[2]);
         c.aoiRangeProbePhase = 1;
         c.aoiRangeProbeAt = now + std::chrono::seconds(8);
+        c.aoiRangeProbeRefreshAt = now + std::chrono::milliseconds(500);
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "AOI range probe start scale=1 originalScale=" +
                 std::to_string(c.aoiRangeProbeOriginalScale) +
+                " fixedWildCenter=" + std::to_string(c.aoiRangeProbeFixedCenter ? 1 : 0) +
+                " scene=" + std::to_string(probeScene) +
                 " center=" + std::to_string(c.aoiRangeProbeCenter[0]) + "," +
                 std::to_string(c.aoiRangeProbeCenter[1]) + "," +
                 std::to_string(c.aoiRangeProbeCenter[2]));
@@ -6089,16 +6195,16 @@ void TickAoiRangeProbe(Context& c, Runtime& runtime, Clock::time_point now) {
     if (now < c.aoiRangeProbeAt) return;
     if (c.aoiRangeProbePhase == 1) {
         AoiRangeSummary(c, runtime, playerPosition, 1.f);
-        SetAoiScaleRaw(runtime, 8.f);
+        SetAoiScaleRaw(runtime, 16.f);
         MoveAoi(c, runtime, c.aoiRangeProbeCenter[0], c.aoiRangeProbeCenter[1],
             c.aoiRangeProbeCenter[2]);
         c.aoiRangeProbePhase = 2;
         c.aoiRangeProbeAt = now + std::chrono::seconds(8);
-        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "AOI range probe switch to scale=8");
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "AOI range probe switch to scale=16");
         return;
     }
     if (c.aoiRangeProbePhase == 2) {
-        AoiRangeSummary(c, runtime, playerPosition, 8.f);
+        AoiRangeSummary(c, runtime, playerPosition, 16.f);
         SetAoiScaleRaw(runtime, c.aoiRangeProbeOriginalScale);
         MoveAoi(c, runtime, playerPosition.x, playerPosition.y, playerPosition.z);
         ReleaseHold(c);
@@ -7453,6 +7559,10 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                 c.storyTableProbed = ProbeStoryTable(c, boot);
             }
         }
+        {
+            Runtime probeRuntime(*api, &c.cache);
+            TickAoiRangeProbe(c, probeRuntime, Clock::now());
+        }
         if (!c.running.load(std::memory_order_acquire)) return Ok();
         if (!c.auraError.empty()) {
             ReportError(c, c.auraError);
@@ -7994,6 +8104,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.34.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.35.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
