@@ -32,6 +32,7 @@ struct Options {
 };
 struct Result {
     std::uint64_t hits{}, kills{}, shinySkipped{};
+    float estimate{};
     std::string error;
 };
 
@@ -61,6 +62,25 @@ class Aura final {
     struct SelectedTarget { std::int32_t id{};std::uint64_t uuid{}; };
     struct PendingReturn { CabbirdIl2CppGCHandleV1 handle{};std::int32_t version{};std::uint32_t index{}; };
 public:
+    static bool IsDead(Runtime& r,std::int32_t id) {
+        return r.Value<bool>(r.Invoke(r.Method(kManager,"IsEntityDead","System.Boolean",{"System.Int32"},true),nullptr,{&id}));
+    }
+    // TotalHp is the current sum of all bars, not a maximum. Read both values
+    // on the same scale, including while a multi-bar target changes bars.
+    static std::optional<float> RemainingPercent(Runtime& r,Object* data) {
+        if (!data) return {};
+        try {
+            auto* property=HpProperty(r,data);
+            const bool multi=Get<std::int32_t>(r,property,"hpCount","System.Int32")>1;
+            const auto maximum=FloatProperty(r,property,multi?"totalMaxHp":"maxHp");
+            const auto current=FloatProperty(r,property,multi?"TotalHp":"hp");
+            if (maximum<=0 || current<0 || current>maximum) return {};
+            return 100.f*current/maximum;
+        } catch (const std::exception&) {
+            // A missing health property must not take down a nearby scan.
+            return {};
+        }
+    }
     void Configure(Compatibility value) {
         native::Require(value.elementId && value.elementId <= INT32_MAX && value.formulaId && value.formulaId <= INT32_MAX &&
             value.blockedPetId <= INT32_MAX && value.blockedConfigId <= INT32_MAX && value.rarePetRarity <= INT32_MAX,
@@ -73,9 +93,9 @@ public:
         return PassSelected(api,options,{});
     }
     Result HitTarget(const CabbirdIl2CppApiV2& api,std::int32_t entityId,std::uint64_t expectedUuid,
-                     bool includeRare=false,std::uint32_t maxHits=1) {
+                     bool includeRare=false,std::uint32_t maxHits=1,bool keepHp=false) {
         native::Require(entityId>0,"Native aura target identity is invalid");
-        return PassSelected(api,{200,1,maxHits,includeRare,includeRare,true},SelectedTarget{entityId,expectedUuid});
+        return PassSelected(api,{200,1,maxHits,includeRare,includeRare,true,keepHp},SelectedTarget{entityId,expectedUuid});
     }
     void Stop(const CabbirdIl2CppApiV2& api) {
         if (pendingReturns_.empty() && locks_.empty()) { recent_.clear(); return; }
@@ -102,7 +122,9 @@ public:
                 if (!data || !Alive(r,data,id)) continue;
                 const auto hp=Hp(r,data).hp;
                 if (hp<=0) continue;
+                const auto identity=Identify(r,data);
                 const auto base=Hit(r,me,self,handle,kit->damageType,kit->config,kit->source,kit->collision,kit->formula,0);
+                if (result.hits==0) result.estimate=base;
                 ++result.hits;
                 const double estimated=base>0?std::ceil((static_cast<double>(hp)+1)/base*1.5)+1:maxHits;
                 const auto wanted=static_cast<std::uint32_t>(std::clamp(estimated,1.0,static_cast<double>(maxHits)));
@@ -113,8 +135,7 @@ public:
                     Hit(r,me,self,next,kit->damageType,kit->config,kit->source,kit->collision,kit->formula,hit);
                     ++result.hits;
                 }
-                auto* after = Data(r,Lookup(r,id));
-                if (!after || !Alive(r,after,id)) ++result.kills;
+                if (ConfirmedKill(r,identity)) ++result.kills;
             } catch (const std::exception& error) { FirstError(result,error.what()); }
         }
         return result;
@@ -304,9 +325,7 @@ private:
                     Hit(r,me,self,next,kit->damageType,kit->config,kit->source,kit->collision,kit->formula,hit);
                     ++result.hits;
                 }
-                auto* afterHandle = Lookup(r,target.identity.id);
-                auto* after = Data(r,afterHandle);
-                if (!after || (Identify(r,after)==target.identity && !Alive(r,after,target.identity.id))) ++result.kills;
+                if (ConfirmedKill(r,target.identity)) ++result.kills;
             } catch (const std::exception& error) { FirstError(result,error.what()); }
         }
         return result;
@@ -394,7 +413,13 @@ private:
     }
     bool Alive(Runtime& r,Object* data,std::int32_t id) {
         return Get<std::int32_t>(r,data,"aliveState","Lens.Gameplay.Modules.BigWorld.EEntityAliveState")==alive_ &&
-            !r.Value<bool>(r.Invoke(r.Method(kManager,"IsEntityDead","System.Boolean",{"System.Int32"},true),nullptr,{&id}));
+            !IsDead(r,id);
+    }
+    bool ConfirmedKill(Runtime& r,const Identity& target) {
+        // A missing handle can also mean the target left the loaded area.
+        auto* after=Data(r,Lookup(r,target.id));
+        if (!after) return IsDead(r,target.id);
+        return Identify(r,after)==target && !Alive(r,after,target.id);
     }
     static Vec3 Position(Runtime& r,Object* data) {
         auto* box = r.Invoke(r.Method(ClassOf(r,data),"GetPosition","UnityEngine.Vector3"),data);
@@ -473,7 +498,7 @@ inline float Aura::Hit(Runtime& r,Object* me,Object* self,Object* target,Object*
         r.Invoke(r.Method(ClassOf(r,element),"set_parentUniqueId","System.Void",{"System.UInt64"}),element,{&zero64});
         r.Invoke(r.Method(ClassOf(r,element),"SetExecutor","System.Void",{kHandle,kHandle,kHandle,kHandle}),element,{me,target,me,nullptr});
         auto* verify = r.New("CustomBattleVerifyInfo",false);
-        const auto kind=r.Enum("Protocal.Cs.SkillVerifyType","SkillVerifyTypeGM");
+        const auto kind=r.Enum("Protocal.Cs.SkillVerifyType","SkillVerifyTypeNone");
         const auto time=r.Value<double>(r.Invoke(r.Method("Azur.Gameplay.Core.Misc.TimeUtility","get_NowMillisecond","System.Double",{},true)));
         native::Require(std::isfinite(time)&&time>=0&&time<static_cast<double>(UINT64_MAX)-64,"Aura operation time is invalid");
         const auto stamp=static_cast<std::uint64_t>(std::floor(time))+offset;
@@ -535,4 +560,3 @@ inline void Aura::Drain(Runtime& r) {
     }
 }
 } // namespace cabbird::plugins::native_aura
-
