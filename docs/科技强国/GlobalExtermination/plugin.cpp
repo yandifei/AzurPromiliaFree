@@ -899,6 +899,7 @@ struct Context {
     Clock::time_point hookRetryAt{};
     bool forcedProbeDone{};
     bool tableProbed{};
+    bool mapNodeProbed{};
     bool countMappingProbed{};
     int countMappingProbeAttempts{};
     Clock::time_point countMappingProbeAt{};
@@ -1684,6 +1685,23 @@ int AoiRuntimeInt(Context& c, Runtime& r, const char* methodName, const char* ty
     }
 }
 
+float AoiObjectRange(Runtime& r, Object* object, const char* methodName) {
+    try {
+        if (object == nullptr) return -1.f;
+        auto* cls = r.Api().v1.il2cpp_object_get_class(object);
+        if (const Method* method = r.TryMethod(cls, methodName, "System.Int32", {})) {
+            auto* boxed = r.Invoke(method, object);
+            return boxed ? static_cast<float>(r.Value<std::int32_t>(boxed)) : -1.f;
+        }
+        const Method* method = r.TryMethod(cls, methodName, "System.Single", {});
+        if (method == nullptr) return -1.f;
+        auto* boxed = r.Invoke(method, object);
+        return boxed ? r.Value<float>(boxed) : -1.f;
+    } catch (...) {
+        return -1.f;
+    }
+}
+
 int ReadAoiCoverage(Context& c, Runtime& r) {
     c.aoiImportantRange = AoiCreateRange(c, r, "ImportantMonster");
     c.aoiOtherRange = AoiCreateRange(c, r, "OtherMonster");
@@ -1702,6 +1720,12 @@ int ReadAoiCoverage(Context& c, Runtime& r) {
         AoiRuntimeInt(c, r, "GetCurCreateCount", "FlyMonster");
     const int ignoreOther = AoiRuntimeInt(c, r, "GetIgnoreCount", "OtherMonster");
     float loadDist = -1.f;
+    float visibleRange = -1.f;
+    float enemyVisibleRange = -1.f;
+    float enemyHiddenRange = -1.f;
+    float getterVisibleRange = -1.f;
+    float getterEnemyVisibleRange = -1.f;
+    float getterEnemyHiddenRange = -1.f;
     try {
         auto* worldClass = r.Class(kWorldClass);
         const Method* getAoi = r.TryMethod(worldClass, "get_AOI", "@ref", {}, true);
@@ -1710,6 +1734,38 @@ int ReadAoiCoverage(Context& c, Runtime& r) {
             auto* aoiClass = r.Api().v1.il2cpp_object_get_class(aoi);
             if (auto* field = r.TryField(aoiClass, "m_LoadDist", "System.Single"))
                 loadDist = r.Read<float>(aoi, field);
+            visibleRange = AoiObjectRange(r, aoi, "GetAOIVisibleRange");
+            enemyVisibleRange = AoiObjectRange(r, aoi, "GetEnemyVisibleRange");
+            enemyHiddenRange = AoiObjectRange(r, aoi, "GetEnemyInvisibleDist");
+            if (const Method* getGetter = r.TryMethod(aoiClass, "get_RangeGetter", "@ref", {})) {
+                Object* getter = r.Invoke(getGetter, aoi);
+                if (getter != nullptr) {
+                    auto* getterClass = r.Api().v1.il2cpp_object_get_class(getter);
+                    const char* getterName = r.Api().il2cpp_class_get_name(getterClass);
+                    std::string methods;
+                    void* iterator{};
+                    while (const auto* method = r.Api().v1.il2cpp_class_get_methods(
+                               getterClass, &iterator)) {
+                        const char* name = r.Api().v1.il2cpp_method_get_name(method);
+                        if (name == nullptr) continue;
+                        const std::string value(name);
+                        if (value.find("Range") == std::string::npos &&
+                            value.find("Visible") == std::string::npos &&
+                            value.find("Enemy") == std::string::npos)
+                            continue;
+                        if (methods.size() > 500) break;
+                        if (!methods.empty()) methods += ' ';
+                        methods += value;
+                    }
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        "AOI range getter class=" +
+                            std::string(getterName ? getterName : "?") + " methods=" +
+                            (methods.empty() ? std::string("none") : methods));
+                    getterVisibleRange = AoiObjectRange(r, getter, "GetAOIVisibleRange");
+                    getterEnemyVisibleRange = AoiObjectRange(r, getter, "GetEnemyVisibleRange");
+                    getterEnemyHiddenRange = AoiObjectRange(r, getter, "GetEnemyInvisibleDist");
+                }
+            }
         }
     } catch (...) {}
     int baseCoverage = 0;
@@ -1741,7 +1797,12 @@ int ReadAoiCoverage(Context& c, Runtime& r) {
             " createCount=" + std::to_string(createImportant) + "/" +
                 std::to_string(createOther) + "/" + std::to_string(createFly) +
             " ignoreOther=" + std::to_string(ignoreOther) +
-            " loadDist=" + std::to_string(loadDist));
+            " loadDist=" + std::to_string(loadDist) +
+            " worldRange=" + std::to_string(visibleRange) + "/" +
+                std::to_string(enemyVisibleRange) + "/" + std::to_string(enemyHiddenRange) +
+            " getterRange=" + std::to_string(getterVisibleRange) + "/" +
+                std::to_string(getterEnemyVisibleRange) + "/" +
+                std::to_string(getterEnemyHiddenRange));
     return coverage;
 }
 
@@ -6003,6 +6064,10 @@ void ProbeApi(Context& c, Runtime& r) {
             "Lens.Gameplay.Modules.BigWorld.WeeklyBossEntity",
             "Lens.Gameplay.Modules.BigWorld.BossEntity",
             "Azur.Gameplay.World.BossManager",
+            "Azur.Gameplay.MapManager.MapManager",
+            "Lens.Gameplay.UI.MapStore",
+            "Protocal.Cs.WorldSpecialMonster",
+            "Lens.Gameplay.UI.MapNodeBase",
             "Azur.Gameplay.Units.World.WorldInstanceCreationData",
             "Azur.Gameplay.Table.WorldMapTable",
             "Azur.Gameplay.Table.WorldMapObjCfgData",
@@ -6063,6 +6128,11 @@ constexpr const char* kDumpFilters[] = {
     "WorldSpawner",
     "PageStory",
     "TDWorldInteract",
+    // 0.27.1 probe: whole-map server view, MapStore list, and map node lists.
+    "MapManager",
+    "MapStore",
+    "WorldSpecialMonster",
+    "MapNodeBase",
 };
 
 void TickFieldDumps(Context& c) {
@@ -6104,6 +6174,178 @@ void TickFieldDumps(Context& c) {
         "dump " + name + " start status=" + std::to_string(status.code) + " state=" +
             std::to_string(result.state));
     c.dumpPending = true;
+}
+
+void ProbeMapManager(Context& c, Runtime& r) {
+    if (c.mapNodeProbed) return;
+    c.mapNodeProbed = true;
+    try {
+        WorldView view;
+        std::string detail;
+        if (!OpenWorld(r, view, detail)) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "mapnode probe: world unavailable " + detail);
+            return;
+        }
+        const int scene = CurrentScene(r, view);
+        Object* manager = view.storeManager ? view.storeManager : view.worldManager;
+        if (manager == nullptr) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "mapnode probe: manager null");
+            return;
+        }
+        const auto& api = r.Api().v1;
+        auto* managerClass = api.il2cpp_object_get_class(manager);
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "mapnode probe: manager=" + std::string(r.Api().il2cpp_class_get_name(managerClass) ?
+                r.Api().il2cpp_class_get_name(managerClass) : "?") +
+            " scene=" + std::to_string(scene));
+        std::string nodeMethods;
+        void* iterator{};
+        while (const auto* method = api.il2cpp_class_get_methods(managerClass, &iterator)) {
+            const char* name = api.il2cpp_method_get_name(method);
+            if (name == nullptr) continue;
+            const std::string value(name);
+            if (value.find("Node") == std::string::npos &&
+                value.find("GetAll") == std::string::npos &&
+                value.find("MapStore") == std::string::npos)
+                continue;
+            if (nodeMethods.size() > 1200) break;
+            if (!nodeMethods.empty()) nodeMethods += ' ';
+            nodeMethods += value + "/" +
+                std::to_string(api.il2cpp_method_get_param_count(method));
+        }
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "mapnode probe methods: " +
+            (nodeMethods.empty() ? std::string("none") : nodeMethods));
+
+        const auto listCount = [&](Object* list) -> int {
+            if (list == nullptr) return -1;
+            try {
+                auto* cls = api.il2cpp_object_get_class(list);
+                const Method* count = r.TryMethod(cls, "get_Count", "System.Int32");
+                if (count == nullptr) return -2;
+                auto* boxed = r.Invoke(count, list);
+                return boxed ? r.Value<std::int32_t>(boxed) : -2;
+            } catch (...) {
+                return -2;
+            }
+        };
+        for (const char* name : {"GetAllNpcNode", "GetAllSpecialPetNode",
+                                 "GetAllMythicalPetNode", "GetAllCollectionNode",
+                                 "GetAllEnemyNode", "GetAllMonsterNode"}) {
+            const Method* getList = r.TryMethod(managerClass, name, "@ref",
+                {"System.Int32", "System.Boolean"});
+            if (getList == nullptr) {
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    std::string("mapnode list ") + name + " missing");
+                continue;
+            }
+            int mapId = scene;
+            bool showAll = true;
+            Object* list = r.Invoke(getList, manager, {&mapId, &showAll});
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                std::string("mapnode list ") + name + " count=" + std::to_string(listCount(list)));
+        }
+        const Method* getDict = r.TryMethod(managerClass, "GetMapNodeDic", "@ref",
+            {"System.Int32", "System.Boolean"});
+        if (getDict != nullptr) {
+            int mapId = scene;
+            bool showAll = true;
+            Object* dict = r.Invoke(getDict, manager, {&mapId, &showAll});
+            std::string dictClass = "null";
+            if (dict != nullptr) {
+                auto* cls = api.il2cpp_object_get_class(dict);
+                const char* name = r.Api().il2cpp_class_get_name(cls);
+                if (name != nullptr) dictClass = name;
+            }
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "mapnode dict class=" + dictClass + " count=" + std::to_string(listCount(dict)));
+        } else {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "mapnode dict missing");
+        }
+        const Method* getByType = r.TryMethod(managerClass, "GetMapNodeListByType", "@ref",
+            {"System.Int32", "Azur.Gameplay.MapManager.mapSievingType", "System.Boolean"});
+        if (getByType != nullptr) {
+            for (const char* typeName : {"kiboHabitat", "kiboGroup", "manyKiboAppear",
+                                         "specialPet", "monsterBoss", "eliteBoss", "boss"}) {
+                try {
+                    int type = r.Enum("Azur.Gameplay.MapManager.mapSievingType", typeName);
+                    int mapId = scene;
+                    bool showAll = true;
+                    Object* list = r.Invoke(getByType, manager, {&mapId, &type, &showAll});
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        std::string("mapnode type ") + typeName + " count=" +
+                            std::to_string(listCount(list)));
+                } catch (...) {
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        std::string("mapnode type ") + typeName + " enum missing");
+                }
+            }
+        } else {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "mapnode GetMapNodeListByType missing");
+        }
+        // The map store's special-pet list is the smaller whole-map view the
+        // plugin already reads; log its current count alongside the node lists.
+        try {
+            const Method* getStore = r.TryMethod(managerClass, "GetMapStore", "@ref");
+            Object* store = getStore ? r.Invoke(getStore, manager) : nullptr;
+            if (store == nullptr) {
+                const Method* getStoreProp = r.TryMethod(managerClass, "get_mapStore", "@ref");
+                store = getStoreProp ? r.Invoke(getStoreProp, manager) : nullptr;
+            }
+            if (store != nullptr) {
+                auto* storeClass = api.il2cpp_object_get_class(store);
+                Object* list{};
+                for (const char* name : {"m_specialPets", "m_specialPets_sunc"}) {
+                    if (auto* field = r.TryField(storeClass, name, "@ref")) {
+                        list = r.Read<Object*>(store, field);
+                        if (list != nullptr) break;
+                    }
+                }
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "mapnode store specialPets count=" + std::to_string(listCount(list)));
+            }
+        } catch (...) {}
+        // Server-synchronized dynamic object cache. This is the map service's
+        // view of objects the server currently tracks, not every table row.
+        if (Object* map = view.map) {
+            auto* mapClass = api.il2cpp_object_get_class(map);
+            for (const char* name : {"GetDynamicObjects", "GetAllInActiveObj"}) {
+                const Method* method = r.TryMethod(mapClass, name, "@ref", {});
+                if (method == nullptr) {
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        std::string("mapservice ") + name + " missing");
+                    continue;
+                }
+                Object* list = r.Invoke(method, map);
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    std::string("mapservice ") + name + " count=" + std::to_string(listCount(list)));
+            }
+            const Method* getRemote = r.TryMethod(mapClass,
+                "GetCachedRemoteDynamicObjectsIdByType", "@ref",
+                {"System.Int32", "Lens.Gameplay.Modules.Azur.EWorldObjectType"});
+            if (getRemote == nullptr) {
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "mapservice GetCachedRemoteDynamicObjectsIdByType missing");
+            } else {
+                for (const char* typeName : {"FixedEnemies", "RandomEnemies", "AffixBoss"}) {
+                    try {
+                        int type = r.Enum("Lens.Gameplay.Modules.Azur.EWorldObjectType", typeName);
+                        int mapId = scene;
+                        Object* list = r.Invoke(getRemote, map, {&mapId, &type});
+                        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                            std::string("mapservice remote ") + typeName + " count=" +
+                                std::to_string(listCount(list)));
+                    } catch (...) {
+                        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                            std::string("mapservice remote ") + typeName + " enum missing");
+                    }
+                }
+            }
+        }
+    } catch (const std::exception& error) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            std::string("mapnode probe exception: ") + error.what());
+    } catch (...) {}
 }
 
 void TickPlanAItem(Context& c, Runtime& r, const Settings& s, Clock::time_point now) {
@@ -6365,6 +6607,8 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                 if (developer || !c.forcedProbeDone) {
                     c.forcedProbeDone = true;
                     ProbeApi(c, probe);
+                    ProbeMapManager(c, probe);
+                    ReadAoiCoverage(c, probe);
                 }
                 c.hookAttempted = true;
                 if (c.hooks != nullptr) {
@@ -6981,6 +7225,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.27.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.27.7"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
