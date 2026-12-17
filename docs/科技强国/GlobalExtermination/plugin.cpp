@@ -1811,7 +1811,17 @@ int ReadAoiCoverage(Context& c, Runtime& r) {
             if (boxed != nullptr) scale = r.Value<float>(boxed);
         }
     } catch (...) {}
-    const int coverage = static_cast<int>(std::lround(baseCoverage * scale));
+    // GetCreateRange() returns each object's create check radius (56 in the
+    // current build), not the AOI window radius.  The game's enemy AOI window
+    // base was confirmed by the live 8x logs: loaded groups reached 1631 m
+    // from the AOI centre, matching a 200 m base * 8.  Keep using the
+    // create-range value in the log for diagnosis, but plan with the larger
+    // AOI window so the first route is not over-fragmented.
+    constexpr double kAoiWindowBase = 200.0;
+    const int createCoverage = static_cast<int>(std::lround(baseCoverage * scale));
+    const int windowCoverage =
+        static_cast<int>(std::lround(kAoiWindowBase * static_cast<double>(scale)));
+    const int coverage = std::max(createCoverage, windowCoverage);
     c.aoiCoverageRadius = coverage;
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
         "AOI create ranges important=" + std::to_string(c.aoiImportantRange) +
@@ -1819,6 +1829,8 @@ int ReadAoiCoverage(Context& c, Runtime& r) {
             " fly=" + std::to_string(c.aoiFlyRange) +
             " base=" + std::to_string(baseCoverage) +
             " scale=" + std::to_string(scale) +
+            " createCoverage=" + std::to_string(createCoverage) +
+            " windowCoverage=" + std::to_string(windowCoverage) +
             " coverage=" + std::to_string(c.aoiCoverageRadius) +
             " debugVisible=" + std::to_string(visibleImportant) + "/" +
                 std::to_string(visibleOther) + "/" + std::to_string(visibleFly) +
@@ -5674,6 +5686,22 @@ bool UpdateAoiRouteAfterVisit(Context& c, Runtime& runtime, const Settings& s) {
     c.aoiCandidates = std::move(kept);
     c.route = BuildAoiCenters(c.routeScene, c.aoiCandidates, coverage);
     c.cursor = 0;
+    if (c.route.size() > 1) {
+        const double dx = c.route.front().x - visited.x;
+        const double dz = c.route.front().z - visited.z;
+        if (dx * dx + dz * dz <= 25.0) {
+            // Do not immediately press the same AOI centre again when another
+            // centre is available; otherwise a single target that keeps
+            // failing occupies the visit forever and the rest of the route
+            // never starts.
+            const Visit first = c.route.front();
+            c.route.erase(c.route.begin());
+            c.route.push_back(first);
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "AOI route rotated away from current center=" +
+                    std::to_string(visited.x) + "," + std::to_string(visited.z));
+        }
+    }
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
         "AOI route update center=" + std::to_string(visited.x) + "," +
             std::to_string(visited.z) +
@@ -7622,6 +7650,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.31.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.32.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }

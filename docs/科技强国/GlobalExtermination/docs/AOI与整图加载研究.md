@@ -429,3 +429,17 @@ AOI 后局部才变成 324 组/533 单位，所以它是**当前 AOI 已创建�
 内全部合法目标；0.31.0 修复“新芽山谷首图只有 1 个点”——初始路线恢复整图静态候选，
 并修复动态路线重建后游标被多 `++` 一次导致跳过/提前结束的 bug。AOI 范围仍以
 `EntityManager` 当前已加载实体的 `farthestXZ` 为准。
+
+## 16. 0.32.0：实际 AOI 窗口约 1600m（8 倍）
+
+0.31.0 实测 8 倍：
+
+```text
+scene 100 farthestXZ=1087 localFarthestXZ=1243
+scene 101 farthestXZ=1336/1489 localFarthestXZ=1631
+```
+
+`GetCreateRange(OtherMonster)=56` 不是 AOI 窗口半径；8 倍实测已经加载到约 1.6km
+外的局部组，和 200m 基础窗口 × 8 吻合。0.32.0 的初始规划改为 200m × AOIRangeScale，
+8 倍即 1600m，16 倍即 3200m。`GetWorldAOIDebugVisibleRange` 当前返回 -1，无法直接
+读取精确窗口；200m 基础来自实测量级和用户确认。
