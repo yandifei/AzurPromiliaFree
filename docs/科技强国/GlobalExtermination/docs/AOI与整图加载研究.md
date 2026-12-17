@@ -543,3 +543,29 @@ coverage = min(56 × 倍率, 829)
 要“10 分钟全清”，目标应是在前 2 遍后 `remainingCandidateGroups=0`；如果还要第 3 遍，
 时间会接近上限。服务端 829m 和 12–15 秒实体加载是硬约束，继续提高本地倍率不能减少
 这两项。
+
+## 20. 0.37.0：服务端 AOI 跟随玩家，必须真实传送
+
+0.36.0 的实测把“本地 AOI”和“服务端 AOI”分开验证了：
+
+```text
+scene 100: 2 个集合覆盖中心，只杀 60，remainingCandidateGroups=494
+scene 101: 4 个集合覆盖中心，只杀 537，remainingCandidateGroups=393
+```
+
+`AOI fixed coverage missed=0`，静态路线覆盖了固定点，所以不是路线漏规划。0.36.0 的
+执行仍是 `AOI 中心扫描 不传送`：只移动本地 AOI 窗口，玩家不动。服务端 AOI/实体存在
+围绕玩家，远端中心拿不到服务端实体；首图第二个中心只拿到 1–2 个目标，导致 60。
+
+0.37.0 改为每个普通集合覆盖中心真实传送玩家：
+
+```text
+StartTravel(center)
+落地后 visitAoi=true
+aoiLoadUntil=now+15s
+settleDeadline=now+15s
+再开始击杀
+```
+
+设置项从“AOI 中心扫描 不传送”改为“全图静态点位 传送”。这样服务端 AOI 跟随玩家，
+本地 829m 上限和 12–15 秒加载才真正对应每个中心；这也是 0.36 首图 60 的根因。
