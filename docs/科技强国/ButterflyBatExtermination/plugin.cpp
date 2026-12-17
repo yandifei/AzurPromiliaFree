@@ -469,6 +469,8 @@ struct Context {
     std::set<std::int32_t> protectedPets;
     std::string auraError;
     std::string lastError;
+    bool probeDone{};
+    Clock::time_point nextStrikeLog{};
     native::Cache cache;
     native_aura::Aura aura;
 };
@@ -723,6 +725,14 @@ void TickKill(Context& c, const CabbirdIl2CppApiV2& api, Runtime& runtime, const
     const auto result = c.aura.Strike(api, ids, static_cast<std::uint32_t>(s.maxHits));
     c.kills.fetch_add(result.kills, std::memory_order_relaxed);
     if (!result.error.empty()) ReportError(c, result.error);
+    if ((result.hits == 0 || result.kills == 0) && now >= c.nextStrikeLog) {
+        c.nextStrikeLog = now + std::chrono::seconds(5);
+        const std::string_view args[]{std::to_string(ids.size()), std::to_string(result.hits),
+            std::to_string(result.kills)};
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
+            c.text.Format("log.strike_diag", "Strike diagnostic: targets {0}, hits {1}, kills {2}",
+                args));
+    }
     ++c.killRounds;
     if (c.killRounds >= 30) {
         const auto index = c.route[c.cursor];
@@ -734,11 +744,127 @@ void TickKill(Context& c, const CabbirdIl2CppApiV2& api, Runtime& runtime, const
     }
 }
 
+// One-shot read-only check of the damage pipeline pieces. A missing element /
+// formula / verify shape used to fail silently (Strike returns no hits), so the
+// state is logged once per plugin generation.
+void ProbeDamage(Context& c, Runtime& r) {
+    const auto report = [&](std::string_view label, bool ok, std::string_view detail) {
+        std::string message = "damage probe " + std::string(label) + (ok ? ": ok" : ": FAIL");
+        if (!detail.empty()) { message += " ("; message += detail; message += ")"; }
+        Log(c, ok ? CABBIRD_CORE_LOG_LEVEL_V1_INFO : CABBIRD_CORE_LOG_LEVEL_V1_WARNING, message);
+    };
+    const auto run = [&](std::string_view label, auto&& body) {
+        try {
+            const std::string detail = body();
+            report(label, true, detail);
+        } catch (const std::exception& error) { report(label, false, error.what()); }
+        catch (...) { report(label, false, "unknown error"); }
+    };
+    run("Player snapshot", [&]() -> std::string {
+        CabbirdUnityPlayerSnapshotV1 snapshot{sizeof(snapshot)};
+        const auto status = c.player->snapshot(c.player->user, &snapshot);
+        if (!Succeeded(status)) return "status=" + std::to_string(status.code);
+        std::string detail = "flags=" + std::to_string(snapshot.flags) +
+            " entity=" + std::to_string(snapshot.entity_id) +
+            " pos=(" + std::to_string(snapshot.position[0]) + "," +
+            std::to_string(snapshot.position[1]) + "," + std::to_string(snapshot.position[2]) + ")";
+        if (snapshot.reason[0] != '\0') detail += " reason=" + std::string(snapshot.reason);
+        return detail;
+    });
+    run("EntityManager.GetAllMonsters", [&]() -> std::string {
+        Access access(r);
+        return "count=" + std::to_string(access.Monsters().size());
+    });
+    run("SkillConfigManager.GetElement(705283724)", [&]() -> std::string {
+        const auto* get = r.TryMethod("Lens.Gameplay.Modules.BigWorld.SkillConfigManager", "GetElement",
+            "Azur.Core.MMap.ConfigObject", {"System.Int32"}, true);
+        if (get == nullptr) return "method shape missing";
+        std::int32_t id = 705283724;
+        auto* config = r.Invoke(get, nullptr, {&id});
+        if (config == nullptr) return "returned null";
+        auto* cls = r.Api().v1.il2cpp_object_get_class(config);
+        bool valid{};
+        if (const auto* isValid = r.TryMethod(cls, "get_isValid", "System.Boolean"))
+            valid = r.Value<bool>(r.Invoke(isValid, config));
+        return "class=" + r.View().TypeName(r.Api().v1.il2cpp_class_get_type(cls)) +
+            " isValid=" + (valid ? "true" : "false");
+    });
+    run("BattleConfigManager formula 104", [&]() -> std::string {
+        auto* data = r.Invoke(r.Method("Lens.Gameplay.Modules.BigWorld.BattleConfigManager",
+            "get_elementFormulaConfig", "Lens.Gameplay.Modules.BigWorld.Config.ElementFormulaData", {}, true));
+        if (data == nullptr) return "formula data null";
+        std::int32_t id = 104;
+        auto* formula = r.Invoke(r.Method("Lens.Gameplay.Modules.BigWorld.Config.ElementFormulaData", "GetId",
+            "Lens.Gameplay.Modules.BigWorld.Config.TElement_formula", {"System.Int32"}), data, {&id});
+        return formula == nullptr ? "GetId(104) returned null" : std::string{};
+    });
+    run("Protocal.Cs.SkillVerifyTypeGM", [&]() -> std::string {
+        return "value=" + std::to_string(r.Enum("Protocal.Cs.SkillVerifyType", "SkillVerifyTypeGM"));
+    });
+    run("DamageElement.Parse", [&]() -> std::string {
+        auto* cls = r.Class("Lens.Gameplay.Modules.BigWorld.DamageElement");
+        const auto* three = r.TryMethod(cls, "Parse", "System.Void",
+            {"Azur.Core.MMap.ConfigObject", "Lens.Gameplay.Modules.BigWorld.SkillSourceStruct", "CustomBattleVerifyInfo"});
+        const auto* four = r.TryMethod(cls, "Parse", "System.Void",
+            {"Azur.Core.MMap.ConfigObject", "System.Int32", "System.UInt64", "CustomBattleVerifyInfo"});
+        if (three == nullptr && four == nullptr) return "no matching Parse overload";
+        return std::string("3arg=") + (three ? "yes" : "no") + " 4arg=" + (four ? "yes" : "no");
+    });
+    run("DamageElement.SetExecutor", [&]() -> std::string {
+        auto* cls = r.Class("Lens.Gameplay.Modules.BigWorld.DamageElement");
+        return r.TryMethod(cls, "SetExecutor", "System.Void", {kHandle, kHandle, kHandle, kHandle})
+            ? std::string{} : std::string("missing");
+    });
+    run("Entity.Execute", [&]() -> std::string {
+        auto* cls = r.Class("Lens.Gameplay.Modules.BigWorld.Entity");
+        return r.TryMethod(cls, "Execute", "System.Void", {"Lens.Gameplay.Modules.BigWorld.IElement"})
+            ? std::string{} : std::string("missing");
+    });
+    run("CustomBattleVerifyInfo fields", [&]() -> std::string {
+        auto* cls = r.Class("CustomBattleVerifyInfo");
+        const auto* kind = r.TryField(cls, "skillVerifyType", "Protocal.Cs.SkillVerifyType");
+        const auto* time = r.TryField(cls, "opTime", "System.UInt64");
+        if (kind == nullptr || time == nullptr)
+            return std::string("skillVerifyType=") + (kind ? "yes" : "no") +
+                " opTime=" + (time ? "yes" : "no");
+        return {};
+    });
+    run("FormulaUtility.Calculate", [&]() -> std::string {
+        const auto* method = r.TryMethod("Lens.Gameplay.Modules.BigWorld.FormulaUtility", "Calculate",
+            "System.Single", {"Lens.Gameplay.Modules.BigWorld.Config.TElement_formula",
+                "Lens.Gameplay.Modules.BigWorld.IElement", "System.Collections.Generic.List<System.Int32>",
+                "Lens.Gameplay.Modules.BigWorld.AliveData", "Lens.Gameplay.Modules.BigWorld.AliveData",
+                "Lens.Gameplay.Modules.BigWorld.AliveData"}, true);
+        return method ? std::string{} : std::string("method shape missing");
+    });
+    run("SkillSourceStruct.s_default", [&]() -> std::string {
+        return r.TryField("Lens.Gameplay.Modules.BigWorld.SkillSourceStruct", "s_default",
+                   "Lens.Gameplay.Modules.BigWorld.SkillSourceStruct", true)
+            ? std::string{} : std::string("missing");
+    });
+    run("AddElementStruct.DEFAULT.collisionInfo", [&]() -> std::string {
+        auto* cls = r.Class("Lens.Gameplay.Modules.BigWorld.AddElementStruct");
+        if (cls == nullptr) return "class missing";
+        return r.TryField(cls, "collisionInfo", "Lens.Gameplay.Modules.BigWorld.CollisionInfo")
+            ? std::string{} : std::string("missing");
+    });
+    run("ClassManager.Get", [&]() -> std::string {
+        return r.TryMethod("Lens.Framework.ClassManager", "Get", "Lens.Framework.IClass",
+                   {"System.Type"}, true)
+            ? std::string{} : std::string("missing");
+    });
+}
+
 CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noexcept {
     auto& c = *static_cast<Context*>(raw);
     try {
         if (api == nullptr || api->struct_size < sizeof(*api) || api->api_version != 2)
             return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
+        if (!c.probeDone) {
+            c.probeDone = true;
+            Runtime runtime(*api, &c.cache);
+            ProbeDamage(c, runtime);
+        }
         if (!c.running.load(std::memory_order_acquire)) return Ok();
         if (!c.auraError.empty()) {
             ReportError(c, c.auraError);
@@ -1053,10 +1179,11 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.butterfly-loop"), StringView("Butterfly/Bat Extermination Plan"),
-        StringView("yandifei"), StringView("0.1.2"), Load, Start, Stop, Unload, Update,
+        StringView("yandifei"), StringView("0.1.3"), Load, Start, Stop, Unload, Update,
         Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
