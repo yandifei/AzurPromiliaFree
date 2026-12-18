@@ -2498,6 +2498,14 @@ bool Wanted(const Context& c, Access& access, const EntityInfo& info, const Sett
     // The quick route only passes butterfly/bat spawns, so nothing but ordinary
     // Kibo can be there; it always kills them and exposes no boss switches.
     if (s.routeMode == 1) return info.category == Category::Ordinary;
+    if (kLegacyOrdinarySweep && c.stageOrdinary) {
+        // 0.4.9 ordinary-stage target policy: the stage kill set follows the
+        // switches exactly. With the small-boss switch off, wild Elites are
+        // route positions only, never damage targets. The later 0.25.0 policy
+        // that always included wild Elites in the ordinary stage is retained
+        // only in the experimental path below.
+        return Enabled(s, info.category);
+    }
     if (c.stageOrdinary) {
         // Ordinary stage also kills wild same-name small bosses, regardless of
         // the elite switch. Daily/weekly bosses never count here.
@@ -3554,11 +3562,13 @@ std::vector<Visit> BuildSnapshotSweepRoute(Context& c, Runtime& r, const WorldVi
                 Vector3 point{};
                 auto* boxed = r.Invoke(getPos, manager, {&id, &point});
                 if (boxed == nullptr || !r.Value<bool>(boxed)) continue;
-                if (c.stageOrdinary &&
-                    NearBossPoint(c, scene, point.x, point.z))
-                    continue;
-                if (!SnapshotTargetAllowed(c, r, scene, id, point))
-                    continue;
+                if (!kLegacyOrdinarySweep) {
+                    if (c.stageOrdinary &&
+                        NearBossPoint(c, scene, point.x, point.z))
+                        continue;
+                    if (!SnapshotTargetAllowed(c, r, scene, id, point))
+                        continue;
+                }
                 const AoiCandidate candidate{id, point.x, point.y, point.z};
                 positions.push_back(point);
                 c.aoiCandidates.push_back(candidate);
@@ -8562,6 +8572,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.41.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.41.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
