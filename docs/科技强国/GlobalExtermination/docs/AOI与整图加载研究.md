@@ -3,8 +3,9 @@
 > 针对问题：客户端有没有整图快照？能不能一次加载全图奇波？能不能 hook 死亡函数直接判死？GM 验证是什么？第三级补漏能否落地？
 > 数据来源：本插件 IL2CPP 探针（1739 行导出）+ 现有插件源码（CameraTools / RarityScan / CombatTools）。
 
-> **当前版本 0.40.0**：普通阶段采用 AOI 半径主路线 + 存活候选组逐点补漏，
-> 起手 500ms、空点 5 秒；0.38.0 的位置接管保留。当前实现与 0.18.7 对比见第 23 节。
+> **当前版本 0.40.1**：普通阶段采用 AOI 半径主路线 + 存活候选组逐点补漏，
+> 每点等待 15 秒（0.35.3 实测约 12 秒开始加载、15 秒稳定）；0.38.0 的位置接管保留。
+> 当前实现与 0.18.7 对比见第 23 节，0.40.0 的 5 秒失败记录见第 24 节。
 > 前面章节保留各版本研究过程，当前实现以第 23 节和 [功能总览](功能总览.md) 为准。
 
 ## 1. 结论先行
@@ -736,7 +737,7 @@ scene 101: 4m19s，787 杀，still-alive=0
 2. 每轮只提交 4–7 个目标，40 轮上限；AOI 内目标很多时会重复选前面的目标，后面的
    目标轮不到。
 
-### 23.3 0.40.0 的设计
+### 23.3 0.40.0 初版设计（5 秒方案已失败，见第 24 节）
 
 保留 0.38.0 已修的：
 
@@ -761,3 +762,64 @@ scene 101: 4m19s，787 杀，still-alive=0
 0.38.0: AOI 半径 3/4 个主中心，15 秒等待，最多 5 遍
 0.40.0: AOI 半径主路线 + 基于存活组的逐点补漏；500ms/5s；全量目标
 ```
+
+## 24. 0.40.0 的 5 秒实测失败与 0.40.1 修复
+
+### 24.1 0.40.0 实测
+
+16 倍短跑（0:52:50 scene 100）：
+
+```text
+coverage=829 visits=3
+center 207.20,168.60: targets=6 → kills +10
+center -97.09,-970.79: kills 0
+center -751.52,8.44: targets=6 → kills +82
+AOI static sweep pass=1 kills=92
+```
+
+8 倍长跑（0:53:35，截图状态）：
+
+```text
+scene 100:
+  coverage=448 visits=8
+  pass1 kills=0, supplement 3 centers kills=0
+scene 101:
+  coverage=448 visits=11
+  pass1 kills=8, supplement +40,0,0
+  累计击杀 48
+```
+
+中心日志：
+
+```text
+AOI visit ... center=207.20,168.60 settleMs=15000
+AOI target appeared ... targets=3 loaded=3 groupMgrAlive=842
+presence scan restore rewrites=3 retries=0
+spot end still-alive=3 gone=0
+```
+
+### 24.2 核对
+
+```text
+AOI 移动：AOI scan moved 到 route center，和玩家位置不同，已确认
+AOI 倍率：8x coverage=448，16x coverage=829，route visits 8/11 和 3/4，已生效
+位置接管：presence scan hook=active，rewrites 增加，targetValid=1，已生效
+实体/击杀：每个中心只有 1–3 个 target，scene 100 主路线 0 杀，未生效
+```
+
+根因：0.40.0 将每点等待从 15 秒改成 500ms 起手/5 秒超时，中心在 2–7 秒内结束。
+0.35.3 在 16 倍同一路径实测 12 秒才开始加载、15 秒稳定；提前结束导致后续实体
+永远不会进入 AOI，补漏也连续零击杀。`AOI visit ... settleMs=15000` 只是旧日志
+字符串，实际等待 5 秒。
+
+### 24.3 0.40.1
+
+```text
+aoiLoadUntil = now + 15s
+settleDeadline = 15s
+每 3 秒：AOI settle progress center=... elapsedMs=... entities=... targets=... rewrites=...
+```
+
+主路线、存活组补漏、位置接管、全量目标、特殊奇波保护不变。8 倍 coverage 只有 448m，
+16 倍才是实测 829m；下一次测试应同时观察 `AOI settle progress` 的 3/6/9/12/15 秒
+目标增长，确认 15 秒是否足够，而不是只看最终击杀数。

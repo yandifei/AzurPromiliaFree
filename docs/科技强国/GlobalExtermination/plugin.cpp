@@ -896,6 +896,8 @@ struct Context {
     int aoiSupplementCenters{};
     int aoiSupplementZero{};
     std::vector<std::pair<double, double>> aoiSupplementSkipped;
+    Clock::time_point aoiVisitStart{};
+    Clock::time_point aoiProgressAt{};
     int killNoProgressRounds{};
     int aoiRangeProbePhase{};
     Clock::time_point aoiRangeProbeAt{};
@@ -5630,13 +5632,16 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
                 c.aoiTargetValid = true;
                 c.aoiRefreshAt = now + std::chrono::milliseconds(500);
                 c.settleAt = now + std::chrono::milliseconds(500);
-                // 0.18.x ordinary AOI timing: start killing as soon as a
-                // target exists; only wait 5 s when the centre is empty.
-                c.aoiLoadUntil = now;
+                // 0.35.3 measured the entity stream at ~12 s to start and
+                // ~15 s to stabilise at 16x. Cutting this to 5 s (0.40.0)
+                // left only 1-3 targets per centre and broke the sweep.
+                c.aoiLoadUntil = now + std::chrono::seconds(15);
+                c.aoiVisitStart = now;
+                c.aoiProgressAt = now + std::chrono::seconds(3);
                 // Boss visits get a longer window: the boss entity is created
                 // by the server, and this run checks whether moving only the
                 // AOI window is enough to make it appear and take damage.
-                c.settleDeadline = now + std::chrono::milliseconds(visit.boss ? 15000 : 5000);
+                c.settleDeadline = now + std::chrono::milliseconds(visit.boss ? 15000 : 15000);
                 c.killRounds = 0;
                 c.emptyRounds = 0;
                 BeginPresenceScan(c, runtime, visit.x, visit.y, visit.z, now);
@@ -6603,6 +6608,19 @@ void TickSettle(Context& c, Runtime& runtime, const Settings& s,
     for (const auto& info : infos) if (TargetWanted(c, access, info, s)) ++targets;
     c.lastEntities = static_cast<int>(infos.size());
     c.lastTargets = targets;
+    if (c.visitAoi && now >= c.aoiProgressAt) {
+        c.aoiProgressAt = now + std::chrono::seconds(3);
+        const double progressX = c.route.empty() ? 0.0 : c.route[c.cursor].x;
+        const double progressZ = c.route.empty() ? 0.0 : c.route[c.cursor].z;
+        const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+            now - c.aoiVisitStart).count();
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "AOI settle progress center=" + std::to_string(progressX) + "," +
+                std::to_string(progressZ) + " elapsedMs=" + std::to_string(elapsedMs) +
+                " entities=" + std::to_string(infos.size()) +
+                " targets=" + std::to_string(targets) +
+                " rewrites=" + std::to_string(c.presenceRewrites.load()));
+    }
     const double routeX = c.route.empty() ? player.position[0] : c.route[c.cursor].x;
     const double routeY = c.route.empty() ? player.position[1] : c.route[c.cursor].y;
     const double routeZ = c.route.empty() ? player.position[2] : c.route[c.cursor].z;
@@ -8438,6 +8456,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.40.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.40.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
