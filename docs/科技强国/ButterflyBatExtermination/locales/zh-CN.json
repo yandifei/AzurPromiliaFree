@@ -26,12 +26,14 @@
     "log.started": "循环已开始",
     "log.stopped": "循环已停止",
     "log.teleport_failed": "传送被拒绝：{0}",
+    "log.strike_diag": "伤害自检：目标 {0}，命中 {1}，击杀 {2}",
     "log.travel_failed": "传送到点超时或失败",
     "log.point_done": "点位已清空 累计击杀 {0}",
     "log.no_points": "蝴蝶点位数据不可用",
     "log.save": "蝴蝶灭绝计划设置保存失败"
   }
 }
+
 
 
 
