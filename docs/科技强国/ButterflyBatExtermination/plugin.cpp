@@ -325,8 +325,40 @@ public:
     bool HostileCamp(std::int32_t camp) const {
         return std::find(camps_.begin(), camps_.end(), camp) != camps_.end();
     }
+    struct HpSample {
+        bool ok{};
+        double hp{};
+        double total{};
+    };
+    HpSample ReadHp(std::int32_t id) {
+        HpSample sample;
+        try {
+            auto* data = Data(Lookup(id));
+            if (data == nullptr) return sample;
+            auto* property = r_.Invoke(r_.Method(ClassOf(data), "get_aliveProperty",
+                "Lens.Gameplay.Modules.BigWorld.AliveProperty"), data);
+            if (property == nullptr) return sample;
+            sample.hp = FloatProperty(property, "hp");
+            sample.total = FloatProperty(property, "TotalHp");
+            sample.ok = true;
+        } catch (...) { sample.ok = false; }
+        return sample;
+    }
 
 private:
+    Object* Lookup(std::int32_t id) {
+        return r_.Invoke(r_.Method(kManager, "GetEntity", kHandle, {"System.Int32"}, true), nullptr, {&id});
+    }
+    double FloatProperty(Object* owner, const char* name) {
+        std::string type;
+        const auto* method = OptionalGetter(owner, name, type);
+        native::Require(method != nullptr, "HP property is unavailable");
+        auto* boxed = r_.Invoke(method, owner);
+        if (type == "System.Single") return r_.Value<float>(boxed);
+        native::Require(type == "Lens.Gameplay.Modules.BigWorld.MyFloat", "HP value type mismatch");
+        return r_.Value<float>(r_.Invoke(r_.Method("Lens.Gameplay.Utility.MyFloatUtility", "GetFloat",
+            "System.Single", {type}, true), nullptr, {r_.Payload(boxed)}));
+    }
     Object* Data(Object* handle) {
         if (handle == nullptr) return nullptr;
         if (!r_.Value<bool>(r_.Invoke(r_.Method(ClassOf(handle), "IsValid", "System.Boolean"), handle)))
@@ -706,7 +738,8 @@ void TickKill(Context& c, const CabbirdIl2CppApiV2& api, Runtime& runtime, const
                 std::chrono::milliseconds(static_cast<int>(s.respawnWait * 1000.f));
         if (!butterflyAlive) {
             ++c.pointsDone;
-            const std::string_view args[]{std::to_string(c.kills.load(std::memory_order_relaxed))};
+            const std::string killsText = std::to_string(c.kills.load(std::memory_order_relaxed));
+            const std::string_view args[]{killsText};
             Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                 c.text.Format("log.point_done", "Point cleared, {0} kills so far", args));
         }
@@ -722,16 +755,25 @@ void TickKill(Context& c, const CabbirdIl2CppApiV2& api, Runtime& runtime, const
     std::vector<std::int32_t> ids;
     ids.reserve(targets.size());
     for (const auto& target : targets) ids.push_back(target.second);
+    const int firstId = ids.front();
+    const auto before = access.ReadHp(firstId);
     const auto result = c.aura.Strike(api, ids, static_cast<std::uint32_t>(s.maxHits));
     c.kills.fetch_add(result.kills, std::memory_order_relaxed);
     if (!result.error.empty()) ReportError(c, result.error);
     if ((result.hits == 0 || result.kills == 0) && now >= c.nextStrikeLog) {
         c.nextStrikeLog = now + std::chrono::seconds(5);
-        const std::string_view args[]{std::to_string(ids.size()), std::to_string(result.hits),
-            std::to_string(result.kills)};
+        const auto after = access.ReadHp(firstId);
+        const std::string targetsText = std::to_string(ids.size());
+        const std::string hitsText = std::to_string(result.hits);
+        const std::string killsText = std::to_string(result.kills);
+        const std::string beforeText = before.ok ? std::to_string(before.hp) : std::string("?");
+        const std::string afterText = after.ok ? std::to_string(after.hp) : std::string("?");
+        const std::string totalText = before.ok ? std::to_string(before.total) : std::string("?");
+        const std::string_view args[]{targetsText, hitsText, killsText, beforeText, afterText,
+            totalText};
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
-            c.text.Format("log.strike_diag", "Strike diagnostic: targets {0}, hits {1}, kills {2}",
-                args));
+            c.text.Format("log.strike_diag",
+                "Strike diagnostic: targets {0}, hits {1}, kills {2}, hp {3} -> {4} / {5}", args));
     }
     ++c.killRounds;
     if (c.killRounds >= 30) {
@@ -1179,10 +1221,11 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.butterfly-loop"), StringView("Butterfly/Bat Extermination Plan"),
-        StringView("yandifei"), StringView("0.1.3"), Load, Start, Stop, Unload, Update,
+        StringView("yandifei"), StringView("0.1.4"), Load, Start, Stop, Unload, Update,
         Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
