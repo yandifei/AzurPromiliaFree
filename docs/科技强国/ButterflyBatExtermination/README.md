@@ -4,7 +4,7 @@ Cabbird 插件：遍历整张地图的蝴蝶与蝙蝠固定刷新点，逐个传
 
 - 插件 id：`research.butterfly-loop`（沿用，避免更换启用配置）
 - 作者：yandifei
-- 当前版本：0.1.1
+- 当前版本：0.1.2
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\ButterflyBatExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -80,5 +80,7 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 | 0.0.1 | 删除击杀半径与每轮目标数（改为全量灭除）、冷却改 610 秒、点位表改为过滤后的唯一蝴蝶点、配置 schema 升 v2 |
 | 0.1.0 | 增加蝙蝠物种（小夜蝠 500573 / 夜蝠 500574 / 影蝠 500575）、点位表改为六物种固定点并按 10 米聚类去重（21 个点）、插件更名「蝴蝶/蝙蝠灭杀计划」、作者署名 yandifei |
 | 0.1.1 | 修复清空点位不进冷却导致的重复传送；实体筛选增加存活判定（死亡实体不再算作存在）；项目目录更名 ButterflyBatExtermination |
+| 0.1.2 | 修复传送到达判定过严（不再要求落点与请求坐标完全相等，改按 result_code 判定），补充传送失败日志 |
+
 
 
