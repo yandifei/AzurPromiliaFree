@@ -766,14 +766,16 @@ void TickKill(Context& c, const CabbirdIl2CppApiV2& api, Runtime& runtime, const
         const std::string targetsText = std::to_string(ids.size());
         const std::string hitsText = std::to_string(result.hits);
         const std::string killsText = std::to_string(result.kills);
+        const std::string estimateText = std::to_string(result.estimate);
         const std::string beforeText = before.ok ? std::to_string(before.hp) : std::string("?");
         const std::string afterText = after.ok ? std::to_string(after.hp) : std::string("?");
         const std::string totalText = before.ok ? std::to_string(before.total) : std::string("?");
         const std::string_view args[]{targetsText, hitsText, killsText, beforeText, afterText,
-            totalText};
+            totalText, estimateText};
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
             c.text.Format("log.strike_diag",
-                "Strike diagnostic: targets {0}, hits {1}, kills {2}, hp {3} -> {4} / {5}", args));
+                "Strike diagnostic: targets {0}, hits {1}, kills {2}, hp {3} -> {4} / {5}, estimate {6}",
+                args));
     }
     ++c.killRounds;
     if (c.killRounds >= 30) {
@@ -840,8 +842,8 @@ void ProbeDamage(Context& c, Runtime& r) {
             "Lens.Gameplay.Modules.BigWorld.Config.TElement_formula", {"System.Int32"}), data, {&id});
         return formula == nullptr ? "GetId(104) returned null" : std::string{};
     });
-    run("Protocal.Cs.SkillVerifyTypeGM", [&]() -> std::string {
-        return "value=" + std::to_string(r.Enum("Protocal.Cs.SkillVerifyType", "SkillVerifyTypeGM"));
+    run("Protocal.Cs.SkillVerifyTypeNone", [&]() -> std::string {
+        return "value=" + std::to_string(r.Enum("Protocal.Cs.SkillVerifyType", "SkillVerifyTypeNone"));
     });
     run("DamageElement.Parse", [&]() -> std::string {
         auto* cls = r.Class("Lens.Gameplay.Modules.BigWorld.DamageElement");
@@ -895,6 +897,33 @@ void ProbeDamage(Context& c, Runtime& r) {
                    {"System.Type"}, true)
             ? std::string{} : std::string("missing");
     });
+    for (const char* className : {
+             "Lens.Gameplay.Modules.BigWorld.DamageElement",
+             "Lens.Gameplay.Modules.BigWorld.Entity",
+             "Lens.Gameplay.Modules.BigWorld.AliveProperty",
+             "Lens.Gameplay.Modules.BigWorld.SkillConfigManager",
+             "Lens.Gameplay.Modules.BigWorld.FormulaUtility",
+             "Lens.Gameplay.Modules.BigWorld.EntityUtility",
+             "CustomBattleVerifyInfo"}) {
+        run(std::string("methods ") + className, [&]() -> std::string {
+            auto* cls = r.Class(className);
+            std::string list;
+            std::size_t count{};
+            void* iterator{};
+            while (const auto* method = r.Api().v1.il2cpp_class_get_methods(cls, &iterator)) {
+                const char* name = r.Api().v1.il2cpp_method_get_name(method);
+                if (name == nullptr) continue;
+                if (list.size() < 3000) {
+                    list += name;
+                    list += "/";
+                    list += std::to_string(r.Api().v1.il2cpp_method_get_param_count(method));
+                    list += " ";
+                }
+                if (++count > 300) break;
+            }
+            return "n=" + std::to_string(count) + " " + list;
+        });
+    }
 }
 
 CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noexcept {
@@ -1221,10 +1250,13 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.butterfly-loop"), StringView("Butterfly/Bat Extermination Plan"),
-        StringView("yandifei"), StringView("0.1.4"), Load, Start, Stop, Unload, Update,
+        StringView("yandifei"), StringView("0.1.6"), Load, Start, Stop, Unload, Update,
         Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
+
+
 
 
 
