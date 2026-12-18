@@ -3146,7 +3146,10 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
         const std::uint64_t passKills =
             c.kills.load(std::memory_order_relaxed) - c.aoiStaticPassKillsStart;
         const int remaining = CountRemainingCandidateGroups(c, runtime);
-        constexpr int kMaxStaticPasses = 5;
+        // Match 0.18.x: one fixed route pass. Later versions repeated the same
+        // route up to five times while waiting 15 s at every centre, which is
+        // what made the two-map round slower than the 0.4.9 9m19s run.
+        constexpr int kMaxStaticPasses = 1;
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "AOI static sweep pass=" + std::to_string(c.aoiStaticPass + 1) +
                 " scene=" + std::to_string(c.routeScene) +
@@ -3356,6 +3359,36 @@ std::vector<Visit> BuildAoiCenters(int scene, const std::vector<AoiCandidate>& c
     return route;
 }
 
+// 0.18.x ordinary AOI route: walk enemy object positions in map order, keep the
+// first 45 that are at least 120 m apart. This is the fixed dense route that
+// cleared both maps in 4m42s + 4m19s (0.4.9) and is the reference behaviour for
+// the ordinary Kibo phase.
+std::vector<Visit> BuildFixedSpacingRoute(int scene, const std::vector<AoiCandidate>& candidates,
+                                          double spacing, std::size_t limit) {
+    std::vector<Visit> route;
+    if (spacing <= 0 || limit == 0) return route;
+    const double spacing2 = spacing * spacing;
+    for (const auto& candidate : candidates) {
+        bool duplicate = false;
+        for (const auto& visit : route) {
+            const double dx = visit.x - candidate.x;
+            const double dz = visit.z - candidate.z;
+            if (dx * dx + dz * dz < spacing2) { duplicate = true; break; }
+        }
+        if (duplicate) continue;
+        Visit visit;
+        visit.scene = scene;
+        visit.x = static_cast<float>(candidate.x);
+        visit.y = static_cast<float>(candidate.y);
+        visit.z = static_cast<float>(candidate.z);
+        visit.groups = 1;
+        visit.stage = Stage::Cluster;
+        route.push_back(visit);
+        if (route.size() >= limit) break;
+    }
+    return route;
+}
+
 std::vector<Visit> BuildSnapshotSweepRoute(Context& c, Runtime& r, const WorldView& view,
                                            int scene, double coverage) {
     std::vector<Visit> route;
@@ -3425,7 +3458,10 @@ std::vector<Visit> BuildSnapshotSweepRoute(Context& c, Runtime& r, const WorldVi
             return route;
         }
         c.aoiPlannedCoverage = coverage;
-        route = BuildAoiCenters(scene, c.aoiCandidates, coverage);
+        // Restore the 0.18.x fixed route: 45 centres at 120 m spacing. The
+        // 0.36/0.37 coverage-based route reduced this to 2-4 centres and made
+        // each pass far too long for the kill count it produced.
+        route = BuildFixedSpacingRoute(scene, c.aoiCandidates, 120.0, 45);
         double maxNearest = 0.0;
         for (const auto& candidate : c.aoiCandidates) {
             double nearest = std::numeric_limits<double>::max();
@@ -3444,7 +3480,7 @@ std::vector<Visit> BuildSnapshotSweepRoute(Context& c, Runtime& r, const WorldVi
                 " objects=" + std::to_string(objects) +
                 " active=" + std::to_string(activeObjects) +
                 " coverage=" + std::to_string(coverage) +
-                " radius=" + std::to_string(coverage) +
+                " spacing=120 limit=45" +
                 " visits=" + std::to_string(route.size()));
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "AOI static coverage scene=" + std::to_string(scene) +
@@ -5543,11 +5579,13 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
                 c.aoiTargetValid = true;
                 c.aoiRefreshAt = now + std::chrono::milliseconds(500);
                 c.settleAt = now + std::chrono::milliseconds(500);
-                c.aoiLoadUntil = now + std::chrono::seconds(15);
+                // 0.18.x ordinary AOI timing: start killing as soon as a
+                // target exists; only wait 5 s when the centre is empty.
+                c.aoiLoadUntil = now;
                 // Boss visits get a longer window: the boss entity is created
                 // by the server, and this run checks whether moving only the
                 // AOI window is enough to make it appear and take damage.
-                c.settleDeadline = now + std::chrono::milliseconds(visit.boss ? 15000 : 15000);
+                c.settleDeadline = now + std::chrono::milliseconds(visit.boss ? 15000 : 5000);
                 c.killRounds = 0;
                 c.emptyRounds = 0;
                 BeginPresenceScan(c, runtime, visit.x, visit.y, visit.z, now);
@@ -8249,6 +8287,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.38.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.39.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
