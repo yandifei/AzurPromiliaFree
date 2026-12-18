@@ -4,8 +4,8 @@ Cabbird 插件：遍历整张地图的蝴蝶与蝙蝠固定刷新点，逐个传
 
 - 插件 id：`research.butterfly-loop`（沿用，避免更换启用配置）
 - 作者：yandifei
-- 当前版本：0.1.0
-- 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\ButterflyLoop`
+- 当前版本：0.1.1
+- 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\ButterflyBatExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
 ## 目标物种
@@ -40,13 +40,13 @@ Cabbird 插件：遍历整张地图的蝴蝶与蝙蝠固定刷新点，逐个传
 $cmake = "A:\Microsoft Visual Studio\Microsoft Visual Studio\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"
 $sdk   = "B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\observer-sdk\lib\cmake\CabbirdSDK"
 
-& $cmake -S "B:\AzurPromiliaFree\docs\科技强国\ButterflyLoop" `
-         -B "B:\AzurPromiliaFree\docs\科技强国\ButterflyLoop\.build" `
+& $cmake -S "B:\AzurPromiliaFree\docs\科技强国\ButterflyBatExtermination" `
+         -B "B:\AzurPromiliaFree\docs\科技强国\ButterflyBatExtermination\.build" `
          -G "Visual Studio 18 2026" -A x64 -DCabbirdSDK_DIR="$sdk"
-& $cmake --build "B:\AzurPromiliaFree\docs\科技强国\ButterflyLoop\.build" --config RelWithDebInfo
+& $cmake --build "B:\AzurPromiliaFree\docs\科技强国\ButterflyBatExtermination\.build" --config RelWithDebInfo
 ```
 
-产物：`.build\package\ButterflyLoop\`（`plugin.dll` + `manifest.json` + `locales/` + `profile/` + `assets/`）。
+产物：`.build\package\ButterflyBatExtermination\`（`plugin.dll` + `manifest.json` + `locales/` + `profile/` + `assets/`）。
 
 离线校验：
 
@@ -56,10 +56,10 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 
 ## 部署
 
-把包内容复制到 `A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\ButterflyLoop\`，宿主会热重载。
+把包内容复制到 `A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\ButterflyBatExtermination\`，宿主会热重载。
 同时在 `config\plugin-enablement.json` 写入 `"research.butterfly-loop": true`（0.1.0 部署时发现该值被重置成 false，已改回）。
 
-成品副本放在 `B:\AzurPromiliaFree\docs\科技强国\研究成品\ButterflyLoop\`。
+成品副本放在 `B:\AzurPromiliaFree\docs\科技强国\研究成品\ButterflyBatExtermination\`。
 
 ## 依赖的宿主服务
 
@@ -79,3 +79,6 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 | 0.0.0 | 首次实现：蝴蝶点位表、传送、定点清场、特殊排除、循环重扫、配置持久化 |
 | 0.0.1 | 删除击杀半径与每轮目标数（改为全量灭除）、冷却改 610 秒、点位表改为过滤后的唯一蝴蝶点、配置 schema 升 v2 |
 | 0.1.0 | 增加蝙蝠物种（小夜蝠 500573 / 夜蝠 500574 / 影蝠 500575）、点位表改为六物种固定点并按 10 米聚类去重（21 个点）、插件更名「蝴蝶/蝙蝠灭杀计划」、作者署名 yandifei |
+| 0.1.1 | 修复清空点位不进冷却导致的重复传送；实体筛选增加存活判定（死亡实体不再算作存在）；项目目录更名 ButterflyBatExtermination |
+
+
