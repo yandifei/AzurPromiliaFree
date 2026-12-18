@@ -115,6 +115,20 @@ struct Settings {
     int humanize{1};
     bool operator==(const Settings&) const = default;
 };
+
+// 0.41.0 ordinary-stage fallback: the 0.40.x AOI-radius route and live-group
+// supplement are kept in this file for research/reference, but the ordinary
+// stage executes the 0.4.9 route (45 points at 120m, 500ms settle / 5s timeout,
+// 8x AOI, no position takeover, no supplement). The 0.4.9 best run was 9m19s
+// for 1302 kills over both maps; 0.40.2 did not beat it.
+constexpr bool kLegacyOrdinarySweep = true;
+constexpr float kLegacyOrdinaryAoiScale = 8.0f;
+
+float OrdinaryAoiScale(const Settings& s) {
+    if (!kLegacyOrdinarySweep) return s.aoiScale;
+    return std::min(s.aoiScale, kLegacyOrdinaryAoiScale);
+}
+
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings, ordinary, elite, boss, weekly, verify,
     map100, map101, routeMode, clusterRadius, killInterval, maxHits, respawnWait, rescanInterval,
     aoiScale, aoiScan, createEntities, aoiBenchmark, planACreate, planATestOnly,
@@ -3150,7 +3164,8 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
         c.groupsDone += c.route[c.cursor].groups;
         ++c.cursor;
     }
-    if (c.stageOrdinary && s.aoiScan != 0 && s.routeMode == 0 && !c.route.empty() &&
+    if (!kLegacyOrdinarySweep && c.stageOrdinary && s.aoiScan != 0 && s.routeMode == 0 &&
+        !c.route.empty() &&
         c.cursor >= c.route.size()) {
         constexpr int kMaxSupplementCenters = 45;
         constexpr int kMaxZeroProgress = 3;
@@ -3242,6 +3257,13 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
                 }
             }
         }
+    }
+    if (kLegacyOrdinarySweep && c.stageOrdinary && s.aoiScan != 0 && s.routeMode == 0 &&
+        !c.route.empty() && c.cursor >= c.route.size()) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "legacy ordinary sweep done scene=" + std::to_string(c.routeScene) +
+                " points=" + std::to_string(c.route.size()) +
+                " kills=" + std::to_string(c.kills.load(std::memory_order_relaxed)));
     }
     if (StartCurrent(c, s, player, now)) return;
     RouteExhausted(c, runtime, s, player, now);
@@ -3375,6 +3397,35 @@ std::string EmptyRouteHint(Context& c, const Settings& s) {
 // AOI sweep source: cluster every fixed/random enemy object position into
 // scan points. This covers wild/random spawns the static table does not list,
 // so the planned AOI centers can be kept to the server-active objects.
+// 0.4.9 ordinary route: walk the map-object order, keep at most 45 points at
+// least 120 m apart. This is the fixed dense route that produced the historic
+// 9m19s / 1302-kill two-map run.
+std::vector<Visit> BuildFixedSpacingRoute(int scene, const std::vector<AoiCandidate>& candidates,
+                                          double spacing, std::size_t limit) {
+    std::vector<Visit> route;
+    if (spacing <= 0 || limit == 0) return route;
+    const double spacing2 = spacing * spacing;
+    for (const auto& candidate : candidates) {
+        bool duplicate = false;
+        for (const auto& visit : route) {
+            const double dx = visit.x - candidate.x;
+            const double dz = visit.z - candidate.z;
+            if (dx * dx + dz * dz < spacing2) { duplicate = true; break; }
+        }
+        if (duplicate) continue;
+        Visit visit;
+        visit.scene = scene;
+        visit.x = static_cast<float>(candidate.x);
+        visit.y = static_cast<float>(candidate.y);
+        visit.z = static_cast<float>(candidate.z);
+        visit.groups = 1;
+        visit.stage = Stage::Cluster;
+        route.push_back(visit);
+        if (route.size() >= limit) break;
+    }
+    return route;
+}
+
 std::vector<Visit> BuildAoiCenters(int scene, const std::vector<AoiCandidate>& candidates,
                                    double coverage, int minimumCenters = 0) {
     std::vector<Visit> route;
@@ -3523,8 +3574,14 @@ std::vector<Visit> BuildSnapshotSweepRoute(Context& c, Runtime& r, const WorldVi
             return route;
         }
         c.aoiPlannedCoverage = coverage;
-        const int plannedCenters = PlannedAoiCenterCount(coverage);
-        route = BuildAoiCenters(scene, c.aoiCandidates, coverage, plannedCenters);
+        int plannedCenters = 0;
+        if (kLegacyOrdinarySweep) {
+            plannedCenters = 45;
+            route = BuildFixedSpacingRoute(scene, c.aoiCandidates, 120.0, 45);
+        } else {
+            plannedCenters = PlannedAoiCenterCount(coverage);
+            route = BuildAoiCenters(scene, c.aoiCandidates, coverage, plannedCenters);
+        }
         double maxNearest = 0.0;
         for (const auto& candidate : c.aoiCandidates) {
             double nearest = std::numeric_limits<double>::max();
@@ -5063,8 +5120,14 @@ void StartStage(Context& c, Runtime& runtime, const Settings& s,
             c.ordinarySnapshotPos[1] = player.position[1];
             c.ordinarySnapshotPos[2] = player.position[2];
         }
-        if (s.ordinary != 0 && s.aoiScale != 1.f && !c.aoiScaleApplied)
-            ApplyAoiScale(c, runtime, s.aoiScale);
+        const float ordinaryScale = OrdinaryAoiScale(s);
+        if (s.ordinary != 0 && ordinaryScale != 1.f && !c.aoiScaleApplied) {
+            ApplyAoiScale(c, runtime, ordinaryScale);
+            if (kLegacyOrdinarySweep && s.aoiScale > ordinaryScale)
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "legacy ordinary AOI scale=" + std::to_string(ordinaryScale) +
+                        " (setting capped from " + std::to_string(s.aoiScale) + ")");
+        }
         if (s.ordinary != 0 && s.aoiScan != 0)
             ReadAoiCoverage(c, runtime);
     }
@@ -5652,25 +5715,28 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
                 c.aoiTargetValid = true;
                 c.aoiRefreshAt = now + std::chrono::milliseconds(500);
                 c.settleAt = now + std::chrono::milliseconds(500);
-                // 0.35.3 measured the entity stream at ~12 s to start and
-                // ~15 s to stabilise at 16x. Cutting this to 5 s (0.40.0)
-                // left only 1-3 targets per centre and broke the sweep.
-                c.aoiLoadUntil = now + std::chrono::seconds(15);
+                const bool legacyOrdinary = kLegacyOrdinarySweep && !visit.boss;
+                // 0.4.9 ordinary fallback: 500 ms settle, 5 s empty timeout,
+                // no presence takeover and no supplement. The 0.35.3 12-15 s
+                // streaming measurement belongs to the 16x presence experiment.
+                const int settleMs = legacyOrdinary ? 5000 : 15000;
+                c.aoiLoadUntil = legacyOrdinary ? now : now + std::chrono::seconds(15);
                 c.aoiVisitStart = now;
                 c.aoiProgressAt = now + std::chrono::seconds(3);
                 // Boss visits get a longer window: the boss entity is created
                 // by the server, and this run checks whether moving only the
                 // AOI window is enough to make it appear and take damage.
-                c.settleDeadline = now + std::chrono::milliseconds(visit.boss ? 15000 : 15000);
+                c.settleDeadline = now + std::chrono::milliseconds(settleMs);
                 c.killRounds = 0;
                 c.emptyRounds = 0;
-                BeginPresenceScan(c, runtime, visit.x, visit.y, visit.z, now);
+                if (!legacyOrdinary)
+                    BeginPresenceScan(c, runtime, visit.x, visit.y, visit.z, now);
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                     "AOI visit boss=" + std::to_string(visit.boss ? 1 : 0) +
                         " pet=" + std::to_string(visit.petId) +
                         " center=" + std::to_string(visit.x) + "," +
                         std::to_string(visit.z) +
-                        " settleMs=" + std::to_string(15000));
+                        " settleMs=" + std::to_string(settleMs));
                 c.phase = Phase::Settle;
                 return;
             }
@@ -6933,8 +6999,10 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
         return;
     }
     if (now < c.nextKill) return;
+    const bool legacyOrdinary = kLegacyOrdinarySweep && c.stageOrdinary && !c.visitBoss;
     double interval = s.killInterval;
-    interval *= 0.7 + static_cast<double>(std::random_device{}() % 60) / 100.0;
+    if (!legacyOrdinary)
+        interval *= 0.7 + static_cast<double>(std::random_device{}() % 60) / 100.0;
     c.nextKill = now + std::chrono::milliseconds(static_cast<int>(interval * 1000.0));
     SettleStruck(c, runtime, now);
     Access access(runtime, c.bossTable);
@@ -7036,10 +7104,16 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
         }
         return;
     }
-    // There is no target-count or nearest-Distance selection here: every legal
-    // target currently in the AOI is submitted to the game's damage pipeline in
-    // this round. The previous 4-7/8-12 chunk limit silently left most targets
-    // untouched when an AOI loaded 100+ entities.
+    // 0.4.9 ordinary fallback: nearest 16 targets per round. The 0.40.x path
+    // below keeps the later full-target submission (no 4-7/8-12 truncation).
+    if (legacyOrdinary) {
+        std::sort(targets.begin(), targets.end(),
+            [](const Target& a, const Target& b) { return a.distance < b.distance; });
+        constexpr std::size_t kLegacyChunk = 16;
+        if (targets.size() > kLegacyChunk) targets.resize(kLegacyChunk);
+    }
+    // For the 0.40.x path there is no target-count selection: every legal
+    // target currently in the AOI is submitted to the damage pipeline.
     std::vector<std::int32_t> ids;
     ids.reserve(targets.size());
     for (const auto& target : targets) {
@@ -7052,7 +7126,7 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
         ++entry.hits;
     }
     std::uint32_t hits = static_cast<std::uint32_t>(s.maxHits);
-    {
+    if (!legacyOrdinary) {
         const std::uint32_t low = std::min<std::uint32_t>(8, hits);
         hits = low + std::random_device{}() % (hits - low + 1);
     }
@@ -7064,7 +7138,18 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
     const auto killsAfterStrike = c.kills.load(std::memory_order_relaxed);
     if (killsAfterStrike == killsBeforeStrike) ++c.killNoProgressRounds;
     else c.killNoProgressRounds = 0;
-    if (c.killNoProgressRounds >= 20) {
+    if (legacyOrdinary) {
+        // 0.4.9 used an absolute 40-round cap instead of the later
+        // zero-progress guard. Keep that cap for the fallback ordinary path.
+        if (c.killRounds >= 40) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "legacy ordinary kill round cap scene=" + std::to_string(c.routeScene) +
+                    " rounds=" + std::to_string(c.killRounds) +
+                    " remainingTargets=" + std::to_string(c.lastTargets));
+            NextVisit(c, runtime, s, player, now);
+            return;
+        }
+    } else if (c.killNoProgressRounds >= 20) {
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "kill stalled with zero progress scene=" + std::to_string(c.routeScene) +
                 " rounds=" + std::to_string(c.killRounds) +
@@ -7962,8 +8047,9 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
         TickPlanAEntity(c, runtime, settings, now);
         if (c.running.load(std::memory_order_acquire)) {
             if (c.stageOrdinary && settings.ordinary != 0) {
-                if (!c.aoiScaleApplied && settings.aoiScale != 1.f)
-                    ApplyAoiScale(c, runtime, settings.aoiScale);
+                const float ordinaryScale = OrdinaryAoiScale(settings);
+                if (!c.aoiScaleApplied && ordinaryScale != 1.f)
+                    ApplyAoiScale(c, runtime, ordinaryScale);
             } else if (!c.stageOrdinary && c.aoiScaleApplied) {
                 RestoreAoiScale(c, runtime);
             }
@@ -8476,6 +8562,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.40.2"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.41.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
