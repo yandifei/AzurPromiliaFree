@@ -832,7 +832,7 @@ void CABBIRD_CALL Draw(void*, const CabbirdUiServiceV1* ui) {
 
         toggle("settings.boss", "Keep bosses at about 5% HP", edited.boss, "keep-one-hp-boss");
         const auto boss_note = g_text.Text("settings.boss-note",
-            "Bosses use the game's own HP-lock element, the same channel as the dumpling food");
+            "World bosses die by server decision; the client lock only covers normal/special Kibo");
         ui->text(ui->user, StringView(boss_note));
         toggle("settings.rare", "Keep rare / flash / color / starry Kibo at 1 HP", edited.rare,
             "keep-one-hp-rare");
