@@ -891,6 +891,11 @@ struct Context {
     int aoiEmptyCenters{};
     int aoiStaticPass{};
     std::uint64_t aoiStaticPassKillsStart{};
+    bool aoiMainSweepDone{};
+    bool aoiSupplementActive{};
+    int aoiSupplementCenters{};
+    int aoiSupplementZero{};
+    std::vector<std::pair<double, double>> aoiSupplementSkipped;
     int killNoProgressRounds{};
     int aoiRangeProbePhase{};
     Clock::time_point aoiRangeProbeAt{};
@@ -2873,6 +2878,8 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
                const CabbirdUnityPlayerSnapshotV1& player, Clock::time_point now);
 bool UpdateAoiRouteAfterVisit(Context& c, Runtime& runtime, const Settings& s);
 int CountRemainingCandidateGroups(Context& c, Runtime& runtime);
+bool BuildAoiSupplementCenter(Context& c, Runtime& runtime, Visit& visit,
+                              int& aliveGroups, int& aliveUnits);
 void RestorePresenceScan(Context& c, Runtime& runtime);
 
 void StartTravel(Context& c, const Visit& visit, const CabbirdUnityPlayerSnapshotV1& player,
@@ -3143,30 +3150,95 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
     }
     if (c.stageOrdinary && s.aoiScan != 0 && s.routeMode == 0 && !c.route.empty() &&
         c.cursor >= c.route.size()) {
-        const std::uint64_t passKills =
-            c.kills.load(std::memory_order_relaxed) - c.aoiStaticPassKillsStart;
-        const int remaining = CountRemainingCandidateGroups(c, runtime);
-        constexpr int kMaxStaticPasses = 5;
-        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-            "AOI static sweep pass=" + std::to_string(c.aoiStaticPass + 1) +
-                " scene=" + std::to_string(c.routeScene) +
-                " points=" + std::to_string(c.route.size()) +
-                " kills=" + std::to_string(passKills) +
-                " remainingCandidateGroups=" + std::to_string(remaining));
-        const bool more = c.aoiStaticPass + 1 < kMaxStaticPasses && remaining != 0 &&
-            (passKills > 0 || c.aoiStaticPass == 0);
-        if (more) {
-            ++c.aoiStaticPass;
-            c.aoiStaticPassKillsStart = c.kills.load(std::memory_order_relaxed);
-            c.cursor = 0;
+        constexpr int kMaxSupplementCenters = 45;
+        constexpr int kMaxZeroProgress = 3;
+        if (c.aoiSupplementActive) {
+            const Visit last = c.route.front();
+            c.aoiSupplementActive = false;
+            if (visitKills == 0) {
+                ++c.aoiSupplementZero;
+                c.aoiSupplementSkipped.push_back({last.x, last.z});
+            } else {
+                c.aoiSupplementZero = 0;
+            }
+            const int remaining = CountRemainingCandidateGroups(c, runtime);
             Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                "AOI static sweep pass=" + std::to_string(c.aoiStaticPass + 1) +
-                    " starting scene=" + std::to_string(c.routeScene));
-        } else if (remaining != 0) {
-            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                "AOI static sweep incomplete scene=" + std::to_string(c.routeScene) +
+                "AOI supplement visit center=" + std::to_string(last.x) + "," +
+                    std::to_string(last.z) + " kills=" + std::to_string(visitKills) +
                     " remainingCandidateGroups=" + std::to_string(remaining) +
-                    " passes=" + std::to_string(c.aoiStaticPass + 1));
+                    " zero=" + std::to_string(c.aoiSupplementZero) +
+                    " centers=" + std::to_string(c.aoiSupplementCenters));
+            const bool stop = remaining == 0 ||
+                c.aoiSupplementZero >= kMaxZeroProgress ||
+                c.aoiSupplementCenters >= kMaxSupplementCenters;
+            if (!stop) {
+                Visit next;
+                int aliveGroups = 0;
+                int aliveUnits = 0;
+                if (BuildAoiSupplementCenter(c, runtime, next, aliveGroups, aliveUnits)) {
+                    c.route.assign(1, next);
+                    c.cursor = 0;
+                    c.aoiSupplementActive = true;
+                    ++c.aoiSupplementCenters;
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        "AOI supplement center=" + std::to_string(c.aoiSupplementCenters) +
+                            " scene=" + std::to_string(c.routeScene) +
+                            " x=" + std::to_string(next.x) +
+                            " z=" + std::to_string(next.z) +
+                            " aliveGroups=" + std::to_string(aliveGroups) +
+                            " aliveUnits=" + std::to_string(aliveUnits));
+                } else {
+                    c.route.clear();
+                    c.cursor = 0;
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        "AOI supplement finished scene=" + std::to_string(c.routeScene) +
+                            " centers=" + std::to_string(c.aoiSupplementCenters) +
+                            " remainingCandidateGroups=" + std::to_string(remaining));
+                }
+            } else {
+                c.route.clear();
+                c.cursor = 0;
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "AOI supplement " + std::string(remaining == 0 ? "complete" : "incomplete") +
+                        " scene=" + std::to_string(c.routeScene) +
+                        " centers=" + std::to_string(c.aoiSupplementCenters) +
+                        " remainingCandidateGroups=" + std::to_string(remaining) +
+                        " zero=" + std::to_string(c.aoiSupplementZero));
+            }
+        } else if (!c.aoiMainSweepDone) {
+            c.aoiMainSweepDone = true;
+            const std::uint64_t mainKills =
+                c.kills.load(std::memory_order_relaxed) - c.aoiStaticPassKillsStart;
+            const int remaining = CountRemainingCandidateGroups(c, runtime);
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "AOI static sweep pass=1 scene=" + std::to_string(c.routeScene) +
+                    " points=" + std::to_string(c.route.size()) +
+                    " kills=" + std::to_string(mainKills) +
+                    " remainingCandidateGroups=" + std::to_string(remaining));
+            if (remaining != 0) {
+                Visit next;
+                int aliveGroups = 0;
+                int aliveUnits = 0;
+                if (BuildAoiSupplementCenter(c, runtime, next, aliveGroups, aliveUnits)) {
+                    c.route.assign(1, next);
+                    c.cursor = 0;
+                    c.aoiSupplementActive = true;
+                    c.aoiSupplementCenters = 1;
+                    c.aoiSupplementZero = 0;
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        "AOI supplement center=1 scene=" + std::to_string(c.routeScene) +
+                            " x=" + std::to_string(next.x) +
+                            " z=" + std::to_string(next.z) +
+                            " aliveGroups=" + std::to_string(aliveGroups) +
+                            " aliveUnits=" + std::to_string(aliveUnits));
+                } else {
+                    c.route.clear();
+                    c.cursor = 0;
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        "AOI supplement unavailable scene=" + std::to_string(c.routeScene) +
+                            " remainingCandidateGroups=" + std::to_string(remaining));
+                }
+            }
         }
     }
     if (StartCurrent(c, s, player, now)) return;
@@ -3187,6 +3259,11 @@ void BeginNextRound(Context& c, const Settings& s, Clock::time_point now) {
     c.aoiPlannedCoverage = 0.0;
     c.aoiMeasuredCoverage = 0.0;
     c.aoiEmptyCenters = 0;
+    c.aoiMainSweepDone = false;
+    c.aoiSupplementActive = false;
+    c.aoiSupplementCenters = 0;
+    c.aoiSupplementZero = 0;
+    c.aoiSupplementSkipped.clear();
     c.cursor = 0;
     c.groupsDone = 0;
     c.passKilled = false;
@@ -4976,6 +5053,11 @@ void StartStage(Context& c, Runtime& runtime, const Settings& s,
     c.aoiEmptyCenters = 0;
     c.aoiStaticPass = 0;
     c.aoiStaticPassKillsStart = c.kills.load(std::memory_order_relaxed);
+    c.aoiMainSweepDone = false;
+    c.aoiSupplementActive = false;
+    c.aoiSupplementCenters = 0;
+    c.aoiSupplementZero = 0;
+    c.aoiSupplementSkipped.clear();
     c.groupsDone = 0;
     c.cursor = 0;
     const Settings stageS = StageSettings(s, stage);
@@ -5032,6 +5114,11 @@ void StartScene(Context& c, Runtime& runtime, const Settings& s,
     c.aoiPlannedCoverage = 0.0;
     c.aoiMeasuredCoverage = 0.0;
     c.aoiEmptyCenters = 0;
+    c.aoiMainSweepDone = false;
+    c.aoiSupplementActive = false;
+    c.aoiSupplementCenters = 0;
+    c.aoiSupplementZero = 0;
+    c.aoiSupplementSkipped.clear();
     if (s.routeMode == 0) {
         const int first = FirstStage(s);
         if (first >= 4) {
@@ -5543,11 +5630,13 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
                 c.aoiTargetValid = true;
                 c.aoiRefreshAt = now + std::chrono::milliseconds(500);
                 c.settleAt = now + std::chrono::milliseconds(500);
-                c.aoiLoadUntil = now + std::chrono::seconds(15);
+                // 0.18.x ordinary AOI timing: start killing as soon as a
+                // target exists; only wait 5 s when the centre is empty.
+                c.aoiLoadUntil = now;
                 // Boss visits get a longer window: the boss entity is created
                 // by the server, and this run checks whether moving only the
                 // AOI window is enough to make it appear and take damage.
-                c.settleDeadline = now + std::chrono::milliseconds(visit.boss ? 15000 : 15000);
+                c.settleDeadline = now + std::chrono::milliseconds(visit.boss ? 15000 : 5000);
                 c.killRounds = 0;
                 c.emptyRounds = 0;
                 BeginPresenceScan(c, runtime, visit.x, visit.y, visit.z, now);
@@ -5792,6 +5881,92 @@ int CountRemainingCandidateGroups(Context& c, Runtime& runtime) {
         return remaining;
     } catch (...) {
         return -1;
+    }
+}
+
+// After the AOI-scale main route finishes, find the remaining live candidate
+// groups and choose one centre that covers the most of them within the same AOI
+// radius. The caller visits one centre at a time and re-reads the live groups;
+// this is the supplement sweep (补漏) that catches groups the main route missed.
+bool BuildAoiSupplementCenter(Context& c, Runtime& runtime, Visit& visit,
+                              int& aliveGroups, int& aliveUnits) {
+    aliveGroups = 0;
+    aliveUnits = 0;
+    try {
+        const double coverage = c.aoiPlannedCoverage;
+        if (coverage <= 0 || !std::isfinite(coverage)) return false;
+        std::vector<LiveEnemyGroup> groups;
+        int totalUnits = 0;
+        double farthest = 0.0;
+        std::string error;
+        if (!CollectLiveEnemyGroups(runtime, 0.0, 0.0, groups, totalUnits, farthest, &error))
+            return false;
+        std::unordered_map<int, const AoiCandidate*> byId;
+        byId.reserve(c.aoiCandidates.size());
+        for (const auto& candidate : c.aoiCandidates) byId[candidate.objectId] = &candidate;
+        struct AliveGroup {
+            double x, y, z;
+            int units;
+        };
+        std::vector<AliveGroup> alive;
+        for (const auto& group : groups) {
+            if (group.aliveUnits <= 0) continue;
+            const auto found = byId.find(group.objectId);
+            if (found == byId.end()) continue;
+            alive.push_back({group.x, found->second->y, group.z, group.aliveUnits});
+        }
+        aliveGroups = static_cast<int>(alive.size());
+        for (const auto& group : alive) aliveUnits += group.units;
+        if (alive.empty()) return false;
+        const double coverage2 = coverage * coverage;
+        int bestGroups = -1;
+        int bestUnits = -1;
+        std::size_t best = 0;
+        bool found = false;
+        for (std::size_t i = 0; i < alive.size(); ++i) {
+            bool skipped = false;
+            for (const auto& blocked : c.aoiSupplementSkipped) {
+                const double dx = blocked.first - alive[i].x;
+                const double dz = blocked.second - alive[i].z;
+                if (dx * dx + dz * dz <= 25.0) { skipped = true; break; }
+            }
+            if (skipped) continue;
+            int coveredGroups = 0;
+            int coveredUnits = 0;
+            for (const auto& other : alive) {
+                const double dx = other.x - alive[i].x;
+                const double dz = other.z - alive[i].z;
+                if (dx * dx + dz * dz <= coverage2) {
+                    ++coveredGroups;
+                    coveredUnits += other.units;
+                }
+            }
+            if (coveredGroups > bestGroups ||
+                (coveredGroups == bestGroups && coveredUnits > bestUnits)) {
+                bestGroups = coveredGroups;
+                bestUnits = coveredUnits;
+                best = i;
+                found = true;
+            }
+        }
+        if (!found) return false;
+        visit = Visit{};
+        visit.scene = c.routeScene;
+        visit.x = static_cast<float>(alive[best].x);
+        visit.y = static_cast<float>(alive[best].y);
+        visit.z = static_cast<float>(alive[best].z);
+        visit.groups = 1;
+        visit.stage = Stage::Cluster;
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "AOI supplement select center=" + std::to_string(visit.x) + "," +
+                std::to_string(visit.z) + " coverage=" + std::to_string(coverage) +
+                " aliveGroups=" + std::to_string(aliveGroups) +
+                " aliveUnits=" + std::to_string(aliveUnits) +
+                " coveredGroups=" + std::to_string(bestGroups) +
+                " coveredUnits=" + std::to_string(bestUnits));
+        return true;
+    } catch (...) {
+        return false;
     }
 }
 
@@ -7590,13 +7765,27 @@ void TickPlanAEntity(Context& c, Runtime& r, const Settings& s, Clock::time_poin
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             std::string("planA entity=") + (entity ? "yes" : "no"));
         if (entity != nullptr) {
-            std::vector<std::int32_t> ids{c.planACreatedId};
-            const auto strike = c.aura.Strike(r.Api(), ids, 32);
-            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                "planA strike error=" + (strike.error.empty() ? "none" : strike.error));
-            SettleStruck(c, r, now);
-            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                "planA kills=" + std::to_string(c.kills.load(std::memory_order_relaxed)));
+            bool allowed = false;
+            try {
+                Access access(r, c.bossTable);
+                for (const auto& info : access.Monsters()) {
+                    if (info.id != c.planACreatedId) continue;
+                    allowed = info.category != Category::Protected && !info.variant;
+                    break;
+                }
+            } catch (...) {}
+            if (allowed) {
+                std::vector<std::int32_t> ids{c.planACreatedId};
+                const auto strike = c.aura.Strike(r.Api(), ids, 32);
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "planA strike error=" + (strike.error.empty() ? "none" : strike.error));
+                SettleStruck(c, r, now);
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "planA kills=" + std::to_string(c.kills.load(std::memory_order_relaxed)));
+            } else {
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    "planA strike skipped: protected, variant or entity unavailable");
+            }
         }
         c.planAEntityPending = false;
         if (s.planATestOnly != 0) {
@@ -8249,6 +8438,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.38.0"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("yandifei"), StringView("0.40.0"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
