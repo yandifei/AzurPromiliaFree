@@ -304,93 +304,36 @@ Object* FindElement(Runtime& r, Object* data, std::uint64_t unique) {
         {"System.UInt64"}, false), property, {&unique});
 }
 
-// Creates the game's LockHpElement on the target. Its Execute() is what applies
-// AddLockHpData; m_lockHpId is then read back so the lock can be released.
-bool ApplyElement(Runtime& r, Object* data, Held& held, std::int32_t lower, bool total) {
-    auto entity = held.entity;
-    auto low = lower;
-    auto high = kCeiling;
-    bool lock_total = total;
-    auto* boxed = r.Invoke(r.Method(kLockHpElement, "LockHp", "System.UInt64",
-        {kInt, kInt, kInt, "System.Boolean"}, true), nullptr, {&entity, &low, &high, &lock_total});
-    const auto unique = r.Value<std::uint64_t>(boxed);
-    if (!unique) return false;
-    held.element = unique;
-    held.element_lock = 0;
-    if (auto* element = FindElement(r, data, unique)) {
-        try { held.element_lock = r.Read<std::int32_t>(element, "m_lockHpId", kInt); } catch (...) {}
-    }
-    auto* property = AlivePropertyOf(r, data);
-    const bool applied = property && LockPercent(r, property, total) >= lower;
-    if (applied && !g_element_logged.exchange(true) && g_core && g_core->log) {
-        const auto message = "element lock applied: entity=" + std::to_string(held.entity) +
-            " unique=" + std::to_string(unique) + " lock=" + std::to_string(held.element_lock);
-        g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(message));
-    }
-    return applied;
-}
-
-// Re-executes an existing element: LockHpElement.Execute removes its previous
-// lock id and adds a new one, which re-registers the lock on the server side
-// without accumulating element instances.
-bool RefreshElement(Runtime& r, Object* data, Held& held, std::int32_t lower, bool total) {
-    auto* element = FindElement(r, data, held.element);
-    if (!element) return false;
-    r.Invoke(r.Method(ClassOf(r, element), "Execute", "System.Void"), element);
-    held.element_lock = 0;
-    try { held.element_lock = r.Read<std::int32_t>(element, "m_lockHpId", kInt); } catch (...) {}
-    auto* property = AlivePropertyOf(r, data);
-    return property && LockPercent(r, property, total) >= lower;
-}
-
-// Element first, raw lock as the local fallback. `force` re-asserts even when
-// the local percentage still looks correct: bosses need that after a phase
-// change because the server may have replaced HP without clearing the element.
+// Confirmed in-game (hook capture + self->entity resolution): the dumpling's
+// lock is a plain AliveProperty.AddLockHpData(100, 0, true) that stays resident
+// for the buff's lifetime and clamps the target at 1% total HP.
+//   * AddLockHpData rewrites upper<lower to 10000, so pass kCeiling directly.
+//   * The lock must never be removed between passes: doing so opens a window in
+//     which a hit lands unclamped, which is why the earlier remove+add replay
+//     still let targets die while the real dumpling held them.
+//   * No element instance is needed, and the element path is not used any more.
 void EnsureLock(Runtime& r, Object* data, Held& held, std::int32_t lower, bool total, bool force,
     Category category) {
+    (void)category;
+    (void)force;
     if (!data) return;
     auto* property = AlivePropertyOf(r, data);
     if (!property) return;
-    const auto now = Clock::now();
-    if (!force && LockPercent(r, property, total) >= lower) return;
-    // Ordinary Kibo settle damage on this client; the raw channel is the proven
-    // path and does not need an element instance per target.
-    if (category == Category::Normal) {
-        auto high = kCeiling;
-        held.lock = r.Value<std::int32_t>(r.Invoke(
-            r.Method(ClassOf(r, property), "AddLockHpData", kInt, {kInt, kInt, "System.Boolean"}),
-            property, {&lower, &high, &total}));
-        return;
-    }
-    if (now >= held.element_retry) {
-        bool element_ok = false;
-        if (held.element) {
-            try { element_ok = RefreshElement(r, data, held, lower, total); } catch (...) {}
-            if (!element_ok) {
-                held.element = 0;
-                held.element_lock = 0;
-            }
-        }
-        if (!element_ok && !held.element) {
-            try { element_ok = ApplyElement(r, data, held, lower, total); } catch (...) {
-                held.element = 0;
-                held.element_lock = 0;
-                if (!g_element_fallback_logged.exchange(true))
-                    Publish("status.element-fallback",
-                        "Element lock unavailable, the native lock is used instead.");
-            }
-        }
-        if (element_ok) return;
-        // A refused element must not spawn one instance per pass.
-        held.element_retry = now + kElementRetryDelay;
-    }
+    // `total` is the channel the dumpling uses; every target goes through it.
+    bool lock_total = true;
+    if (LockPercent(r, property, lock_total) >= lower) return;
     auto high = kCeiling;
+    auto low = lower;
     const auto id = r.Value<std::int32_t>(r.Invoke(
         r.Method(ClassOf(r, property), "AddLockHpData", kInt, {kInt, kInt, "System.Boolean"}),
-        property, {&lower, &high, &total}));
-    held.lock = id;
+        property, {&low, &high, &lock_total}));
+    if (id > 0) held.lock = id;
+    if (!g_element_logged.exchange(true) && g_core && g_core->log) {
+        const auto message = "lock applied: entity=" + std::to_string(held.entity) +
+            " lower=" + std::to_string(lower);
+        g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(message));
+    }
 }
-
 // Releases both channels. OnReset_Internal is what the game itself calls when an
 // element expires: it removes the element-owned lock id and clears its fields.
 void ReleaseLock(Runtime& r, Object* data, Held& held) {
@@ -462,13 +405,10 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                 }
                 auto* property = AlivePropertyOf(r, data);
                 if (!property) continue;
-                // Keep-alive must clamp the CURRENT bar: ChangeHP reads lockHpPercent
-                // (per-bar). A total-only lock leaves lockHpPercent=0, so per-bar damage
-                // is not clamped and the boss still dies (observed 2026-12-30). The food
-                // locks per-bar. Bosses therefore use per-bar; single-bar targets too.
-                const auto hp_bars = Get<std::int32_t>(r, property, "hpCount", kInt);
-                const bool total = false;
-                (void)hp_bars;
+                // The dumpling uses the total channel (total=true, lower=100) and
+                // held a live monster at 1.0015% for the full 30 s buff, confirmed by
+                // hook capture plus self->entity resolution. Use the same channel.
+                const bool total = true;
                 if (held.total != total) {
                     ReleaseLock(r, data, held);
                     held = {};
