@@ -117,10 +117,15 @@ std::string SampleEntity(Runtime& r, State& s, std::int32_t entity_id) {
                 {"System.UInt64"}), ep, {&key}) != nullptr;
         } catch (...) {}
     }
+    std::int32_t et{-1}, mt{-1}, cfg{-1};
+    try { et = Get<std::int32_t>(r, d, "entityType", kEntityType); } catch (...) {}
+    try { mt = Get<std::int32_t>(r, d, "monsterType", kMonsterType); } catch (...) {}
+    try { cfg = Get<std::int32_t>(r, d, "configId", kInt); } catch (...) {}
     char buf[512]{};
     std::snprintf(buf, sizeof(buf),
-        "id=%d hp=%.0f/%.0f tot=%.0f/%.0f idx=%d/%d lock=%d/%d/%d rows=%d elem=%d alive=%d dead=%d",
-        id, Get<float>(r, p, "hp", "System.Single"), Get<float>(r, p, "maxHp", "System.Single"),
+        "id=%d et=%d mt=%d cfg=%d hp=%.0f/%.0f tot=%.0f/%.0f idx=%d/%d lock=%d/%d/%d rows=%d elem=%d alive=%d dead=%d",
+        id, static_cast<int>(et), static_cast<int>(mt), static_cast<int>(cfg),
+        Get<float>(r, p, "hp", "System.Single"), Get<float>(r, p, "maxHp", "System.Single"),
         Get<float>(r, p, "TotalHp", "System.Single"), Get<float>(r, p, "totalMaxHp", "System.Single"),
         (int)Get<std::int32_t>(r, p, "hpIndex", kInt), (int)Get<std::int32_t>(r, p, "hpCount", kInt),
         (int)Get<std::int32_t>(r, p, "lockHpPercent", kInt),
@@ -230,6 +235,22 @@ CabbirdStatusV1 CABBIRD_CALL Pass(void* raw, const CabbirdIl2CppApiV2* api) noex
             s.boss_enum = r.Enum(kEntityType, "KiBoBoss");
             s.monster_boss = r.Enum(kMonsterType, "BOSS");
             s.alive = r.Enum("Lens.Gameplay.Modules.BigWorld.EEntityAliveState", "Alive");
+        }
+        if (s.entity <= 0) {
+            // Challenge bosses (e.g. the lizard duel) are NOT in GetAllMonsters;
+            // GlobalExtermination documents this. Try the boss accessor first.
+            try {
+                auto* bossHandle = r.Invoke(r.Method(kManager, "GetKiBoBoss", kHandle, {}, true));
+                auto* bd = DataOf(r, bossHandle);
+                if (bd) {
+                    const auto bid = Get<std::int32_t>(r, bd, "entityId", kInt);
+                    if (bid > 0) {
+                        s.entity = bid;
+                        s.handle = bossHandle;
+                        Log("[DUMPLING] found boss via GetKiBoBoss entity=" + std::to_string(bid));
+                    }
+                }
+            } catch (...) {}
         }
         if (s.entity <= 0) {
             auto* list = r.Invoke(r.Method(kManager, "GetAllMonsters", kMonsters, {}, true));
