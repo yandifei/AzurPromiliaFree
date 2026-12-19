@@ -1,7 +1,7 @@
 import os, re, struct, sys
 
 DLL = r"A:\AzurPromilia\AzurPromilia_Game\GameAssembly.dll"
-DUMP = r"B:\AzurPromiliaFree\docs\科技强国\.temp\dump-bigworld.txt"
+DUMP = r"B:\AzurPromiliaFree\docs\科技强国\.temp\hudtrack-old-dumps\probe_full.txt"
 IMAGE_BASE = 0x180000000
 
 
@@ -41,19 +41,29 @@ def main():
     print("calls to RVA 0x%X: %d" % (target_rva, len(hits)))
     # method map from dump
     methods = []
+    names = {}
     if os.path.exists(DUMP):
         rx = re.compile(r"// RVA: 0x([0-9A-Fa-f]+) ")
         with open(DUMP, "r", encoding="utf-8", errors="replace") as f:
             for line in f:
                 m = rx.search(line)
                 if m:
-                    methods.append(int(m.group(1), 16))
+                    rva = int(m.group(1), 16)
+                    methods.append(rva)
+                    head = line.split(";")[0].strip()
+                    head = head[head.find(" ") + 1:] if " " in head else head
+                    paren = head.find("(")
+                    if paren > 0:
+                        head = head[:paren]
+                    parts = head.split(".")
+                    names.setdefault(rva, ".".join(parts[-2:]) if len(parts) >= 2 else head)
     methods = sorted(set(methods))
     import bisect
     for rva in sorted(hits):
         idx = bisect.bisect_right(methods, rva) - 1
         start = methods[idx] if idx >= 0 else 0
-        print("  caller RVA 0x%X  (method start 0x%X, +0x%X)" % (rva, start, rva - start))
+        print("  caller RVA 0x%X  (method 0x%X %s +0x%X)" %
+            (rva, start, names.get(start, "?"), rva - start))
 
 
 main()
