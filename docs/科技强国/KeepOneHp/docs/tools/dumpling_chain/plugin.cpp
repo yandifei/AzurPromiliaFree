@@ -60,6 +60,7 @@ struct State {
     std::int32_t last_lock{};
     bool replay_lock{};
     std::string last_log;
+    double ratio{1.0};
     std::mutex mutex;
     std::string report;
     Clock::time_point next{};
@@ -289,6 +290,7 @@ CabbirdStatusV1 CABBIRD_CALL Pass(void* raw, const CabbirdIl2CppApiV2* api) noex
             }
             s.entity = hurt_id ? hurt_id : (boss_id ? boss_id : normal_id);
             s.handle = hurt_id ? hurt_handle : (boss_id ? boss_handle : normal_handle);
+            s.ratio = hurt_id ? best_ratio : 1.0;
         } else {
             // Drop a dead/despawned target so the probe follows the next fight.
             auto dead_id = s.entity;
@@ -304,6 +306,27 @@ CabbirdStatusV1 CABBIRD_CALL Pass(void* raw, const CabbirdIl2CppApiV2* api) noex
                 s.last_lock = 0;
                 s.element_signature.clear();
                 s.last_log.clear();
+            } else {
+                // Follow whoever is actually being damaged; staying on an untouched
+                // monster made earlier runs measure the wrong entity.
+                double current_ratio = 1.0;
+                try {
+                    auto* dd2 = DataOf(r, hh);
+                    auto* pp2 = dd2 ? Property(r, dd2, "aliveProperty", kAliveProperty) : nullptr;
+                    if (pp2) {
+                        const auto hp2 = Get<float>(r, pp2, "hp", "System.Single");
+                        const auto max2 = Get<float>(r, pp2, "maxHp", "System.Single");
+                        if (max2 > 0.f) current_ratio = static_cast<double>(hp2) / max2;
+                    }
+                } catch (...) {}
+                if (current_ratio + 0.15 < s.ratio) {
+                    s.entity = 0;
+                    s.last_lock = 0;
+                    s.element_signature.clear();
+                    s.last_log.clear();
+                } else {
+                    s.ratio = current_ratio;
+                }
             }
         }
         std::string rep = s.entity > 0 ? Sample(r, s) : "no boss found";

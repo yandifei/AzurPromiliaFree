@@ -19,10 +19,13 @@
 ## 结论速记
 
 - 旧实现：`AliveProperty.AddLockHpData` 只写本地字典，本机扣血时生效。
-- BOSS：多段血由服务器 `ObjBattlePhaseInfo` 驱动，
-  `ApplyServerPhaseHp → SetHp` 不查锁字典，本地锁被覆盖。
-- 修复：BOSS 走 `LockHpElement`（友爱团子的机制），锁由真实元素持有并参与同步；
-  普通/特殊奇波保留原生锁并补元素锁。
+- BOSS 与多段血目标：血量由服务器 `OnServerDamageInfoSync` / `ApplyServerPhaseHp`
+  直接 `SetHp` 写入，**不查锁字典**，客户端锁会被覆盖（已用调用扫描确证）。
+- 团子的真实链路（method hook 实测）：`AddLockHpData(100, 0, true)` 以约 0.37 s
+  反复重放，来自 `LockHpElement` 子元素；其载体是 `BuffElement cfg=300000`（`remote=0`）。
+- **当前状态：客户端锁方案尚未成功**。裸锁、元素就地激活、注入 `BuffElement 300000`
+  三种方式实测均未能阻止小怪/BOSS 死亡。详见
+  [友爱团子锁血链路实现](友爱团子锁血链路实现.md) 第 4.3–4.7 节。
 
 ## 三条锁血链
 
