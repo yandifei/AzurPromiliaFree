@@ -42,6 +42,9 @@ constexpr const char* kMonsters =
 constexpr const char* kInt = "System.Int32";
 // COMMON_LOCK_HP_ELEMENT_CONFIG_ID, observed as mov ecx,0x2A09C6B2 in LockHp.
 constexpr std::int32_t kLockConfig = 0x2A09C6B2;
+// The buff the dumpling leaves on wild Kibo, observed in-game as
+// "BuffElement type=8 eid=300000 cfg=300000 layer=1 remote=0".
+constexpr std::int32_t kDumplingBuff = 300000;
 
 struct State {
     cabbird::plugins::native::Cache cache;
@@ -229,6 +232,17 @@ CabbirdStatusV1 CABBIRD_CALL Pass(void* raw, const CabbirdIl2CppApiV2* api) noex
         }
         if (s.entity <= 0) {
             auto* list = r.Invoke(r.Method(kManager, "GetAllMonsters", kMonsters, {}, true));
+            // Prefer a live boss; otherwise follow a live ordinary monster so the
+            // same probe can measure the small-mob case the dumpling also covers.
+            std::int32_t boss_id{};
+            Object* boss_handle{};
+            std::int32_t normal_id{};
+            Object* normal_handle{};
+            // Follow the most-damaged target: that is the one the player is hitting,
+            // and the only one whose lock behaviour is observable.
+            double best_ratio{2.0};
+            std::int32_t hurt_id{};
+            Object* hurt_handle{};
             for (auto* h : r.Items(list)) {
                 try {
                     auto* d = DataOf(r, h);
@@ -236,25 +250,45 @@ CabbirdStatusV1 CABBIRD_CALL Pass(void* raw, const CabbirdIl2CppApiV2* api) noex
                     std::int32_t mt = -1;
                     try { mt = Get<std::int32_t>(r, d, "monsterType", kMonsterType); } catch (...) {}
                     const auto et = Get<std::int32_t>(r, d, "entityType", kEntityType);
-                    if (mt == s.monster_boss || et == s.boss_enum) {
-                        const auto candidate = Get<std::int32_t>(r, d, "entityId", kInt);
-                        auto probe = candidate;
-                        bool dead = false;
-                        try {
-                            dead = r.Value<bool>(r.Invoke(r.Method(kManager, "IsEntityDead",
-                                "System.Boolean", {kInt}, true), nullptr, {&probe}));
-                        } catch (...) {}
-                        // Corpses linger in GetAllMonsters; never re-attach to one.
-                        if (dead) continue;
-                        const auto st = Get<std::int32_t>(r, d, "aliveState",
-                            "Lens.Gameplay.Modules.BigWorld.EEntityAliveState");
-                        if (st != s.alive) continue;
-                        s.entity = candidate;
-                        s.handle = h;
-                        break;
+                    const auto candidate = Get<std::int32_t>(r, d, "entityId", kInt);
+                    if (candidate <= 0) continue;
+                    auto probe = candidate;
+                    bool dead = false;
+                    try {
+                        dead = r.Value<bool>(r.Invoke(r.Method(kManager, "IsEntityDead",
+                            "System.Boolean", {kInt}, true), nullptr, {&probe}));
+                    } catch (...) {}
+                    // Corpses linger in GetAllMonsters; never re-attach to one.
+                    if (dead) continue;
+                    const auto st = Get<std::int32_t>(r, d, "aliveState",
+                        "Lens.Gameplay.Modules.BigWorld.EEntityAliveState");
+                    if (st != s.alive) continue;
+                    const bool is_boss = mt == s.monster_boss || et == s.boss_enum;
+                    if (is_boss) {
+                        if (!boss_id) { boss_id = candidate; boss_handle = h; }
+                    } else if (!normal_id) {
+                        normal_id = candidate;
+                        normal_handle = h;
                     }
+                    try {
+                        auto* pp = Property(r, d, "aliveProperty", kAliveProperty);
+                        if (pp) {
+                            const auto hp = Get<float>(r, pp, "hp", "System.Single");
+                            const auto maxHp = Get<float>(r, pp, "maxHp", "System.Single");
+                            if (maxHp > 0.f) {
+                                const auto ratio = static_cast<double>(hp) / maxHp;
+                                if (ratio < best_ratio) {
+                                    best_ratio = ratio;
+                                    hurt_id = candidate;
+                                    hurt_handle = h;
+                                }
+                            }
+                        }
+                    } catch (...) {}
                 } catch (...) {}
             }
+            s.entity = hurt_id ? hurt_id : (boss_id ? boss_id : normal_id);
+            s.handle = hurt_id ? hurt_handle : (boss_id ? boss_handle : normal_handle);
         } else {
             // Drop a dead/despawned target so the probe follows the next fight.
             auto dead_id = s.entity;
@@ -385,6 +419,38 @@ CabbirdStatusV1 CABBIRD_CALL Act(void* raw, const CabbirdIl2CppApiV2* api) noexc
                     log += " set+execute ok";
                 } else log += " element not found";
             }
+        } else if (a == 8) {
+            // Inject the dumpling's own buff instead of a bare lock: the buff carries
+            // the lifetime/condition state the sub-element alone does not.
+            auto* addCls = r.Class(kAdd);
+            auto* verCls = r.Class(kVerify);
+            std::uint32_t align{};
+            const auto addSize = r.Api().il2cpp_class_value_size(addCls, &align);
+            const auto verSize = r.Api().il2cpp_class_value_size(verCls, &align);
+            std::vector<std::uint8_t> add(addSize), ver(verSize);
+            auto* defF = r.Field(kAdd, "DEFAULT", kAdd, true);
+            auto* nullF = r.Field(kVerify, "s_null", kVerify, true);
+            r.Api().v1.il2cpp_field_static_get_value(defF, add.data());
+            r.Api().v1.il2cpp_field_static_get_value(nullF, ver.data());
+            std::int32_t zero{};
+            std::uint64_t zero64{};
+            auto cfg = kDumplingBuff;
+            void* args[]{&cfg, &zero, &id, &id, add.data(), ver.data(), nullptr, &zero,
+                nullptr, &zero, &zero64, &zero};
+            r.Invoke(r.Method(kElements, "InjectElement", "System.Void",
+                {kInt, kInt, kInt, kInt, kAdd, kVerify,
+                 "System.Collections.Generic.List<Protocal.Cs.AttributeEntry>", kInt,
+                 "System.Collections.Generic.List<Protocal.Cs.BattleLinkNode>", kInt,
+                 "System.UInt64", kInt}, true), nullptr, args);
+            std::uint64_t unique{};
+            bool present{};
+            void* has[]{s.handle, &cfg, &unique};
+            r.Invoke(r.Method(kElements, "HasElement", "System.Boolean",
+                {kHandle, kInt, "System.UInt64&"}, true), nullptr, has);
+            s.unique = unique;
+            s.element_signature.clear();
+            log += " dumpling-buff present=" + std::to_string(present ? 1 : 0) +
+                " unique=" + std::to_string(unique);
         } else if (a == 2) {
             std::int32_t low = 500, high = 10000; bool total = false;
             auto* b = r.Invoke(r.Method(kLockHpElement, "LockHp", "System.UInt64",
@@ -492,6 +558,7 @@ void CABBIRD_CALL Draw(void*, const CabbirdUiServiceV1* ui) {
         if (ui->button(ui->user, StringView("Activate existing element 5% per-bar"), 0, 0)) g_action.store(5);
         if (ui->button(ui->user, StringView("Activate existing element 5% total"), 0, 0)) g_action.store(6);
         if (ui->button(ui->user, StringView("Lock nearest normal monster (raw 1/10000)"), 0, 0)) g_action.store(7);
+        if (ui->button(ui->user, StringView("Inject dumpling buff 300000"), 0, 0)) g_action.store(8);
         int replay = g_state.replay_lock ? 1 : 0;
         if (ui->checkbox(ui->user, StringView("Replay dumpling lock (100/0/total)"), &replay))
             g_state.replay_lock = replay != 0;
