@@ -78,8 +78,9 @@ constexpr const char* kInt = "System.Int32";
 
 // HP lock band in ten-thousandths of the maximum HP.
 constexpr std::int32_t kFloor = 1;
-// Bosses keep 5% of their maximum HP instead of the last unit.
-constexpr std::int32_t kBossFloor = 500;
+// The dumpling holds a multi-bar world boss at 1% (measured 3768/376765);
+// a 5% total floor can land in a non-current bar and empty it, so bosses use 1%.
+constexpr std::int32_t kBossFloor = 100;
 constexpr std::int32_t kCeiling = 10000;
 // The element channel is retried at this pace after a failure so a game-side
 // refusal cannot spawn one element per pass.

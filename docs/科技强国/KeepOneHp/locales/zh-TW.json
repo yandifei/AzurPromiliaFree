@@ -7,7 +7,7 @@
     "settings.enabled": "啟用",
     "settings.interval": "刷新間隔（毫秒）",
     "settings.interval-hint": "範圍 10–5000 毫秒，目前 {0} 毫秒",
-    "settings.boss": "保證 BOSS 保留約 5% 血量",
+    "settings.boss": "保證 BOSS 保留約 1% 血量",
     "settings.rare": "保證稀有/閃光/異色/星彩奇波只剩一滴血",
     "settings.normal": "保證普通奇波只剩一滴血",
     "status.locked": "已鎖定的怪物：{0}",
@@ -36,3 +36,4 @@
     "status.element-fallback": "元素鎖不可用，已退回原生鎖"
   }
 }
+
