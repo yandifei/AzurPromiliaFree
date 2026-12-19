@@ -55,6 +55,8 @@ struct State {
     std::int32_t normal_entity{};
     std::string normal_signature;
     std::int32_t last_lock{};
+    bool replay_lock{};
+    std::string last_log;
     std::mutex mutex;
     std::string report;
     Clock::time_point next{};
@@ -149,16 +151,21 @@ std::string Elements(Runtime& r, State& s) {
             const auto name = r.View().TypeName(
                 r.Api().v1.il2cpp_class_get_type(ClassOf(r, el)));
             std::int32_t cfg = -1, layers = -1, low = -1, high = -1, lockId = -1;
+            std::int32_t etype = -1, eid = -1;
             float dur = -1.f;
             bool total = false;
             std::int32_t remote = -1;
             try { cfg = Get<std::int32_t>(r, el, "elementConfigId", kInt); } catch (...) {}
+            try { etype = Get<std::int32_t>(r, el, "elementType", "Lens.Gameplay.Modules.BigWorld.EElementType"); } catch (...) {}
+            try { eid = Get<std::int32_t>(r, el, "elementId", kInt); } catch (...) {}
             try { layers = Get<std::int32_t>(r, el, "numberLayers", kInt); } catch (...) {}
             try { dur = Get<float>(r, el, "duration", "System.Single"); } catch (...) {}
             // isRemote tells whether the element arrived from the server (true) or was
             // created locally (false); it is the discriminator for "server accepted".
+            // The field is a backing field (<isRemote>k__BackingField); read the getter.
             try {
-                remote = r.Read<bool>(el, "isRemote", "System.Boolean") ? 1 : 0;
+                if (auto* boxed = Property(r, el, "isRemote", "System.Boolean"))
+                    remote = r.Value<bool>(boxed) ? 1 : 0;
             } catch (...) {}
             try { low = r.Read<std::int32_t>(el, "m_lowPercent", kInt); } catch (...) {}
             try { high = r.Read<std::int32_t>(el, "m_highPercent", kInt); } catch (...) {}
@@ -166,8 +173,9 @@ std::string Elements(Runtime& r, State& s) {
             try { lockId = r.Read<std::int32_t>(el, "m_lockHpId", kInt); } catch (...) {}
             char line[320]{};
             std::snprintf(line, sizeof(line),
-                " | %s cfg=%d layer=%d dur=%.1f remote=%d lock=%d/%d/%d id=%d",
-                name.c_str(), cfg, layers, dur, remote, low, high, total ? 1 : 0, lockId);
+                " | %s type=%d eid=%d cfg=%d layer=%d dur=%.1f remote=%d lock=%d/%d/%d id=%d",
+                name.c_str(), etype, eid, cfg, layers, dur, remote, low, high, total ? 1 : 0,
+                lockId);
             out += line;
         } catch (...) {}
     }
@@ -229,11 +237,39 @@ CabbirdStatusV1 CABBIRD_CALL Pass(void* raw, const CabbirdIl2CppApiV2* api) noex
                     try { mt = Get<std::int32_t>(r, d, "monsterType", kMonsterType); } catch (...) {}
                     const auto et = Get<std::int32_t>(r, d, "entityType", kEntityType);
                     if (mt == s.monster_boss || et == s.boss_enum) {
-                        s.entity = Get<std::int32_t>(r, d, "entityId", kInt);
+                        const auto candidate = Get<std::int32_t>(r, d, "entityId", kInt);
+                        auto probe = candidate;
+                        bool dead = false;
+                        try {
+                            dead = r.Value<bool>(r.Invoke(r.Method(kManager, "IsEntityDead",
+                                "System.Boolean", {kInt}, true), nullptr, {&probe}));
+                        } catch (...) {}
+                        // Corpses linger in GetAllMonsters; never re-attach to one.
+                        if (dead) continue;
+                        const auto st = Get<std::int32_t>(r, d, "aliveState",
+                            "Lens.Gameplay.Modules.BigWorld.EEntityAliveState");
+                        if (st != s.alive) continue;
+                        s.entity = candidate;
                         s.handle = h;
                         break;
                     }
                 } catch (...) {}
+            }
+        } else {
+            // Drop a dead/despawned target so the probe follows the next fight.
+            auto dead_id = s.entity;
+            bool dead = false;
+            try {
+                dead = r.Value<bool>(r.Invoke(r.Method(kManager, "IsEntityDead", "System.Boolean",
+                    {kInt}, true), nullptr, {&dead_id}));
+            } catch (...) {}
+            auto* hh = r.Invoke(r.Method(kManager, "GetEntity", kHandle, {kInt}, true),
+                nullptr, {&s.entity});
+            if (dead || !DataOf(r, hh)) {
+                s.entity = 0;
+                s.last_lock = 0;
+                s.element_signature.clear();
+                s.last_log.clear();
             }
         }
         std::string rep = s.entity > 0 ? Sample(r, s) : "no boss found";
@@ -246,12 +282,11 @@ CabbirdStatusV1 CABBIRD_CALL Pass(void* raw, const CabbirdIl2CppApiV2* api) noex
                 s.list_elements = false;
                 rep += " || " + now_elements;
             }
-            // Replay the dumpling exactly: hook capture showed it calls
-            // AddLockHpData(lower=100, upper=0, total=true) about every 0.37 s,
-            // repeatedly, on the same target. upper=0 is rewritten to 10000 by
-            // AddLockHpData itself (cmp upper,lower / cmovl upper,0x2710).
+            // Replay is off by default so a real-dumpling run is not mixed with it.
+            // Enable with the "Replay dumpling lock" toggle when comparing.
+            const bool replay = s.replay_lock;
             const auto now = Clock::now();
-            if (now >= s.next_activate) {
+            if (replay && now >= s.next_activate) {
                 auto* hh = r.Invoke(r.Method(kManager, "GetEntity", kHandle, {kInt}, true),
                     nullptr, {&s.entity});
                 auto* dd = DataOf(r, hh);
@@ -286,7 +321,11 @@ CabbirdStatusV1 CABBIRD_CALL Pass(void* raw, const CabbirdIl2CppApiV2* api) noex
             }
         }
         { std::scoped_lock g(s.mutex); s.report = rep; }
-        if (s.entity > 0) Log("[DUMPLING] " + rep);
+        // 100 ms sampling would flood the log; only publish when something changed.
+        if (s.entity > 0 && rep != s.last_log) {
+            s.last_log = rep;
+            Log("[DUMPLING] " + rep);
+        }
         return Success();
     } catch (const std::exception& e) {
         Log(std::string("[DUMPLING] pass failed: ") + e.what());
@@ -431,7 +470,7 @@ void CABBIRD_CALL Update(void*, double) {
             static_cast<void>(g_il2cpp->with_runtime_v2(g_il2cpp->user, Act, &g_state));
         const auto now = Clock::now();
         if (now < g_state.next) return;
-        g_state.next = now + std::chrono::milliseconds(500);
+        g_state.next = now + std::chrono::milliseconds(100);
         static_cast<void>(g_il2cpp->with_runtime_v2(g_il2cpp->user, Pass, &g_state));
     } catch (...) {}
 }
@@ -453,6 +492,9 @@ void CABBIRD_CALL Draw(void*, const CabbirdUiServiceV1* ui) {
         if (ui->button(ui->user, StringView("Activate existing element 5% per-bar"), 0, 0)) g_action.store(5);
         if (ui->button(ui->user, StringView("Activate existing element 5% total"), 0, 0)) g_action.store(6);
         if (ui->button(ui->user, StringView("Lock nearest normal monster (raw 1/10000)"), 0, 0)) g_action.store(7);
+        int replay = g_state.replay_lock ? 1 : 0;
+        if (ui->checkbox(ui->user, StringView("Replay dumpling lock (100/0/total)"), &replay))
+            g_state.replay_lock = replay != 0;
         ui->end_window(ui->user);
     } catch (...) {}
 }

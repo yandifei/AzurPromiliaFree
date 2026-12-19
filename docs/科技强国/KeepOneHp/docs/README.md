@@ -12,6 +12,7 @@
 | [锁血模式修正 per-bar](锁血模式修正per-bar.md) | 模块一实测时间线：total 锁不住 BOSS 的根因与 per-bar 修正 |
 | [2026-12-31 dump 实证](2026-12-31_dump实证与预置锁血元素.md) | cabbird.unity.dump 用法与踩坑、准确签名、BOSS 自带的未激活 LockHpElement |
 | [友爱团子锁血链路](友爱团子锁血链路.md) | 团子的运行时落点、两条元素路径、各类奇波的调度差异 |
+| [友爱团子锁血链路实现](友爱团子锁血链路实现.md) | method hook 抓到的团子真实加锁调用与参数，以及复刻实现与踩坑 |
 | [探针与验证](探针与验证.md) | 临时探针、采样字段、反汇编工具、实机验证清单 |
 | [tools](tools/) | `rva_disasm.py`、`find_callers.py`，均以本机 dump 为输入 |
 
