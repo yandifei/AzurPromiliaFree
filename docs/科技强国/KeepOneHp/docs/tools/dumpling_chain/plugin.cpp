@@ -54,6 +54,7 @@ struct State {
     Clock::time_point next_activate{};
     std::int32_t normal_entity{};
     std::string normal_signature;
+    std::int32_t last_lock{};
     std::mutex mutex;
     std::string report;
     Clock::time_point next{};
@@ -245,19 +246,33 @@ CabbirdStatusV1 CABBIRD_CALL Pass(void* raw, const CabbirdIl2CppApiV2* api) noex
                 s.list_elements = false;
                 rep += " || " + now_elements;
             }
-            // Auto-activate the pre-existing LockHpElement when it is not engaged.
-            // This runs without any button so one walk-up produces the timeline.
+            // Replay the dumpling exactly: hook capture showed it calls
+            // AddLockHpData(lower=100, upper=0, total=true) about every 0.37 s,
+            // repeatedly, on the same target. upper=0 is rewritten to 10000 by
+            // AddLockHpData itself (cmp upper,lower / cmovl upper,0x2710).
             const auto now = Clock::now();
             if (now >= s.next_activate) {
                 auto* hh = r.Invoke(r.Method(kManager, "GetEntity", kHandle, {kInt}, true),
                     nullptr, {&s.entity});
                 auto* dd = DataOf(r, hh);
                 auto* pp = dd ? Property(r, dd, "aliveProperty", kAliveProperty) : nullptr;
-                const auto lockNow = pp ? Get<std::int32_t>(r, pp, "lockHpPercent", kInt) : 0;
-                if (lockNow < 500) {
-                    rep += " ||" + ActivateExisting(r, s, 500, false);
-                    s.next_activate = now + std::chrono::seconds(3);
+                if (pp) {
+                    // LockHpElement.Execute removes its previous id first; mirror that
+                    // or the lock dictionary grows by one row per tick.
+                    if (s.last_lock > 0) {
+                        auto previous = s.last_lock;
+                        r.Invoke(r.Method(ClassOf(r, pp), "RemoveLockHpData", "System.Void", {kInt}),
+                            pp, {&previous});
+                    }
+                    std::int32_t low = 100, high = 0;
+                    bool total = true;
+                    const auto lockId = r.Value<std::int32_t>(r.Invoke(
+                        r.Method(ClassOf(r, pp), "AddLockHpData", kInt, {kInt, kInt, "System.Boolean"}),
+                        pp, {&low, &high, &total}));
+                    s.last_lock = lockId;
+                    rep += " || dumpling-replay id=" + std::to_string(lockId);
                 }
+                s.next_activate = now + std::chrono::milliseconds(370);
             }
         }
         // Optional second timeline: a nearby non-boss monster locked with the raw
