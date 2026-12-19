@@ -49,6 +49,9 @@ struct State {
     std::int32_t entity{};
     std::uint64_t unique{};
     Object* handle{};
+    bool list_elements{};
+    std::string element_signature;
+    Clock::time_point next_activate{};
     std::mutex mutex;
     std::string report;
     Clock::time_point next{};
@@ -121,6 +124,78 @@ std::string Sample(Runtime& r, State& s) {
     return buf;
 }
 
+// Lists every element on the target. The "friend dumpling" effect reaches the
+// target as a BuffElement that injects child elements, so a bare LockHpElement
+// may not be the shape the server accepts. This dump is how we compare the two.
+std::string Elements(Runtime& r, State& s) {
+    auto id = s.entity;
+    auto* h = r.Invoke(r.Method(kManager, "GetEntity", kHandle, {kInt}, true), nullptr, {&id});
+    auto* d = DataOf(r, h);
+    if (!d) return "entity gone";
+    auto* ep = Property(r, d, "elementProperty", kElementProperty);
+    if (!ep) return "no elementProperty";
+    auto* list = r.Invoke(r.Method(ClassOf(r, ep), "get_existElements", "@ref"), ep);
+    const auto items = r.Items(list);
+    std::string out = "elements=" + std::to_string(items.size());
+    std::size_t shown{};
+    for (auto* el : items) {
+        if (shown++ >= 10) break;
+        try {
+            const auto name = r.View().TypeName(
+                r.Api().v1.il2cpp_class_get_type(ClassOf(r, el)));
+            std::int32_t cfg = -1, layers = -1, low = -1, high = -1, lockId = -1;
+            float dur = -1.f;
+            bool total = false;
+            try { cfg = Get<std::int32_t>(r, el, "elementConfigId", kInt); } catch (...) {}
+            try { layers = Get<std::int32_t>(r, el, "numberLayers", kInt); } catch (...) {}
+            try { dur = Get<float>(r, el, "duration", "System.Single"); } catch (...) {}
+            try { low = r.Read<std::int32_t>(el, "m_lowPercent", kInt); } catch (...) {}
+            try { high = r.Read<std::int32_t>(el, "m_highPercent", kInt); } catch (...) {}
+            try { total = r.Read<bool>(el, "m_lockTotalHp", "System.Boolean"); } catch (...) {}
+            try { lockId = r.Read<std::int32_t>(el, "m_lockHpId", kInt); } catch (...) {}
+            char line[320]{};
+            std::snprintf(line, sizeof(line), " | %s cfg=%d layer=%d dur=%.1f lock=%d/%d/%d id=%d",
+                name.c_str(), cfg, layers, dur, low, high, total ? 1 : 0, lockId);
+            out += line;
+        } catch (...) {}
+    }
+    return out;
+}
+
+// The target already carries a LockHpElement (cfg 705283762) with
+// m_lockHpId=0: present but never executed. Activating that instance in place
+// is the shape the dumpling relies on; creating a second element is not.
+std::string ActivateExisting(Runtime& r, State& s, std::int32_t low, bool total) {
+    auto id = s.entity;
+    auto* h = r.Invoke(r.Method(kManager, "GetEntity", kHandle, {kInt}, true), nullptr, {&id});
+    auto* d = DataOf(r, h);
+    if (!d) return "entity gone";
+    auto* ep = Property(r, d, "elementProperty", kElementProperty);
+    if (!ep) return "no elementProperty";
+    auto* list = r.Invoke(r.Method(ClassOf(r, ep), "get_existElements", "@ref"), ep);
+    std::string out;
+    for (auto* el : r.Items(list)) {
+        const auto name = r.View().TypeName(r.Api().v1.il2cpp_class_get_type(ClassOf(r, el)));
+        if (name.find("LockHpElement") == std::string::npos) continue;
+        std::int32_t before = -1, after = -1, lockIdBefore = -1, lockIdAfter = -1;
+        try { before = r.Read<std::int32_t>(el, "m_lowPercent", kInt); } catch (...) {}
+        try { lockIdBefore = r.Read<std::int32_t>(el, "m_lockHpId", kInt); } catch (...) {}
+        std::int32_t lowV = low, highV = 10000;
+        bool totalV = total;
+        r.Invoke(r.Method(ClassOf(r, el), "SetLockPercent", "System.Void",
+            {kInt, kInt, "System.Boolean"}), el, {&lowV, &highV, &totalV});
+        r.Invoke(r.Method(ClassOf(r, el), "Execute", "System.Void"), el);
+        try { after = r.Read<std::int32_t>(el, "m_lowPercent", kInt); } catch (...) {}
+        try { lockIdAfter = r.Read<std::int32_t>(el, "m_lockHpId", kInt); } catch (...) {}
+        char buf[256]{};
+        std::snprintf(buf, sizeof(buf),
+            " activated low %d->%d high=%d total=%d lockId %d->%d",
+            before, after, highV, totalV ? 1 : 0, lockIdBefore, lockIdAfter);
+        out += buf;
+    }
+    return out.empty() ? " no LockHpElement on target" : out;
+}
+
 CabbirdStatusV1 CABBIRD_CALL Pass(void* raw, const CabbirdIl2CppApiV2* api) noexcept {
     auto& s = *static_cast<State*>(raw);
     try {
@@ -150,6 +225,30 @@ CabbirdStatusV1 CABBIRD_CALL Pass(void* raw, const CabbirdIl2CppApiV2* api) noex
             }
         }
         std::string rep = s.entity > 0 ? Sample(r, s) : "no boss found";
+        if (s.entity > 0) {
+            // Auto-report every change of the target's element set, so eating the
+            // dumpling leaves evidence without any button press.
+            const auto now_elements = Elements(r, s);
+            if (s.list_elements || now_elements != s.element_signature) {
+                s.element_signature = now_elements;
+                s.list_elements = false;
+                rep += " || " + now_elements;
+            }
+            // Auto-activate the pre-existing LockHpElement when it is not engaged.
+            // This runs without any button so one walk-up produces the timeline.
+            const auto now = Clock::now();
+            if (now >= s.next_activate) {
+                auto* hh = r.Invoke(r.Method(kManager, "GetEntity", kHandle, {kInt}, true),
+                    nullptr, {&s.entity});
+                auto* dd = DataOf(r, hh);
+                auto* pp = dd ? Property(r, dd, "aliveProperty", kAliveProperty) : nullptr;
+                const auto lockNow = pp ? Get<std::int32_t>(r, pp, "lockHpPercent", kInt) : 0;
+                if (lockNow < 500) {
+                    rep += " ||" + ActivateExisting(r, s, 500, false);
+                    s.next_activate = now + std::chrono::seconds(3);
+                }
+            }
+        }
         { std::scoped_lock g(s.mutex); s.report = rep; }
         if (s.entity > 0) Log("[DUMPLING] " + rep);
         return Success();
@@ -223,6 +322,13 @@ CabbirdStatusV1 CABBIRD_CALL Act(void* raw, const CabbirdIl2CppApiV2* api) noexc
                 {"System.UInt64", kInt}, true), nullptr, {&s.unique, &cfg});
             log += " freed";
             s.unique = 0;
+        } else if (a == 4) {
+            s.list_elements = true;
+            log += " list elements requested";
+        } else if (a == 5) {
+            log += ActivateExisting(r, s, 500, false);
+        } else if (a == 6) {
+            log += ActivateExisting(r, s, 500, true);
         }
         log += " | " + Sample(r, s);
         Log("[DUMPLING] " + log);
@@ -281,6 +387,9 @@ void CABBIRD_CALL Draw(void*, const CabbirdUiServiceV1* ui) {
         if (ui->button(ui->user, StringView("Inject lock element (food chain)"), 0, 0)) g_action.store(1);
         if (ui->button(ui->user, StringView("LockHp static (compare)"), 0, 0)) g_action.store(2);
         if (ui->button(ui->user, StringView("Free element"), 0, 0)) g_action.store(3);
+        if (ui->button(ui->user, StringView("List elements on target"), 0, 0)) g_action.store(4);
+        if (ui->button(ui->user, StringView("Activate existing element 5% per-bar"), 0, 0)) g_action.store(5);
+        if (ui->button(ui->user, StringView("Activate existing element 5% total"), 0, 0)) g_action.store(6);
         ui->end_window(ui->user);
     } catch (...) {}
 }
