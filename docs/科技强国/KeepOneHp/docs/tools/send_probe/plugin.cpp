@@ -5,6 +5,7 @@
 #include "cabbird/sdk/services/core.h"
 #include "cabbird/sdk/services/interop.h"
 #include "cabbird/sdk/services/unity_metadata.h"
+#include "cabbird/plugin_support/native_runtime.hpp"
 
 #include <atomic>
 #include <cstdint>
@@ -65,7 +66,32 @@ void __fastcall SendDetour(void* self, void* message, void* method) noexcept {
     }
 }
 
-CabbirdStatusV1 CABBIRD_CALL Install(void*, const CabbirdIl2CppApiV2*) noexcept {
+CabbirdStatusV1 CABBIRD_CALL Install(void* raw, const CabbirdIl2CppApiV2* api) noexcept {
+    try {
+        if (!api) return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
+        cabbird::plugins::native::Cache cache;
+        cabbird::plugins::native::Runtime r(*api, &cache);
+        const char* classes[] = {
+            "Lens.Gameplay.Modules.BigWorld.Service.DamageNetwork",
+            "Lens.Gameplay.Modules.BigWorld.Service.BasicInfoNetwork",
+            "Lens.Gameplay.Modules.BigWorld.Service.AliveStateNetwork",
+            "Lens.Gameplay.Modules.BigWorld.Service.BattlePropertyNetWork",
+            "Lens.Framework.Utility.ICombatNumericalUnit"};
+        for (const char* className : classes) {
+        auto* cls = r.Class(className);
+        if (cls) {
+            std::string out;
+            void* iter = nullptr;
+            while (auto* m = r.Api().v1.il2cpp_class_get_methods(cls, &iter)) {
+                try {
+                    out += std::string(r.Api().v1.il2cpp_method_get_name(m)) + "/" +
+                        std::to_string(r.Api().v1.il2cpp_method_get_param_count(m)) + " ";
+                } catch (...) {}
+            }
+            Log(std::string(className) + " methods: " + out);
+        }
+        }
+    } catch (...) {}
     try {
         if (!g_meta || !g_hook) return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
         const CabbirdStringViewV1 args[]{StringView(kMsg)};
@@ -78,6 +104,7 @@ CabbirdStatusV1 CABBIRD_CALL Install(void*, const CabbirdIl2CppApiV2*) noexcept 
             Log("send hook: resolve failed code=" + std::to_string(st.code));
             return Status(CABBIRD_STATUS_V1_NOT_FOUND);
         }
+
         CabbirdHookRequestV1 hr{sizeof(hr), CABBIRD_HOOK_V1_FUNCTION, res.address,
             reinterpret_cast<void*>(&SendDetour), StringView("send-probe")};
         const auto created = g_hook->create(g_hook->user, &hr, &g_orig, &g_handle);
