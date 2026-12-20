@@ -787,7 +787,10 @@ void CABBIRD_CALL Update(void*, double) {
         g_applied = true;
         const auto now = Clock::now();
         if (now < g_next_pass) return;
-        g_next_pass = now + std::chrono::milliseconds(ClampInterval(effective.interval));
+        // A2/B variant: write the floor back as fast as possible so the corrected HP is
+        // what reaches the server, instead of waiting a full 300 ms pass.
+        g_next_pass = now + std::chrono::milliseconds(
+            (std::min)(ClampInterval(effective.interval), 50u));
         PassRequest request{&g_state, effective};
         static_cast<void>(g_il2cpp->with_runtime_v2(g_il2cpp->user, LockPass, &request));
     } catch (...) {}
