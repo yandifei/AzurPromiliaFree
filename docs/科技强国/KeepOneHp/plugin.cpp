@@ -151,6 +151,7 @@ std::atomic_bool g_running{};
 std::atomic<std::uint32_t> g_locked{};
 std::atomic_bool g_failed{};
 std::atomic_bool g_element_logged{};
+std::atomic_bool g_set_hp_logged{};
 std::atomic_bool g_element_fallback_logged{};
 bool g_applied{};
 bool g_reported_enabled{};
@@ -435,6 +436,29 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                 // Always re-assert: the dumpling does not skip passes. The interval
                 // still bounds the work because LockPass itself runs on that cadence.
                 EnsureLock(r, data, held, FloorOf(category), total, force, category);
+                // A2 experiment: the lock only clamps ChangeHP, while phase HP is
+                // written by SetHp from the server. Read the current bar and write the
+                // floor back when it has gone below, so the death threshold is never
+                // crossed locally. This is an experiment, not a proven mechanism.
+                try {
+                    const auto floor_percent = FloorOf(category);
+                    const auto hp_now = Get<float>(r, property, "hp", "System.Single");
+                    const auto max_now = Get<float>(r, property, "maxHp", "System.Single");
+                    if (max_now > 0.f && hp_now > 0.f) {
+                        const auto floor_value = max_now * floor_percent / 10000.0f;
+                        if (hp_now < floor_value) {
+                            auto value = floor_value;
+                            bool notify = true;
+                            r.Invoke(r.Method(ClassOf(r, property), "SetHp", "System.Void",
+                                {"System.Single", "System.Boolean"}), property, {&value, &notify});
+                            if (!g_set_hp_logged.exchange(true) && g_core && g_core->log) {
+                                g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                                    StringView("A2: wrote hp back to floor for entity " +
+                                        std::to_string(entity)));
+                            }
+                        }
+                    }
+                } catch (...) {}
                 held.asserted = now;
                 live[entity] = held;
             } catch (...) {
