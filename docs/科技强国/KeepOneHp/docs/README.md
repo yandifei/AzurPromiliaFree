@@ -19,7 +19,7 @@
 ## 结论速记
 
 - **普通奇波锁血已实机成功（5/5）**：`AddLockHpData(lower, 10000, total=true)`，
-  只补不删；**世界 BOSS 会在约 1 秒后清空锁字典（rows 1→0），故仍失败**，清锁来源待定位。
+  只补不删；**世界 BOSS 团子可锁约 30–60 秒（实测），插件用同样参数却无效，差异待定位**。
 - 旧实现：`AliveProperty.AddLockHpData` 只写本地字典，本机扣血时生效。
 - BOSS 与多段血目标：血量由服务器 `OnServerDamageInfoSync` / `ApplyServerPhaseHp`
   直接 `SetHp` 写入，**不查锁字典**，客户端锁会被覆盖（已用调用扫描确证）。
