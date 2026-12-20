@@ -1,0 +1,144 @@
+// Network probe: hooks Azur.Gameplay.Core.Net.MainChannel.Send and records the
+// message id of every outbound packet. Read-only; the original is always called.
+// Offsets (msgId=2, protoData=8) come from GlobalExtermination's working hook.
+#include "cabbird/sdk/cpp.hpp"
+#include "cabbird/sdk/services/core.h"
+#include "cabbird/sdk/services/interop.h"
+#include "cabbird/sdk/services/unity_metadata.h"
+
+#include <atomic>
+#include <cstdint>
+#include <cstring>
+#include <string>
+
+namespace {
+using namespace cabbird::sdk;
+CabbirdStatusV1 Status(std::uint32_t c);
+CabbirdStatusV1 Success();
+
+constexpr std::string_view kModule = "GameAssembly.dll";
+constexpr const char* kChannel = "Azur.Gameplay.Core.Net.MainChannel";
+constexpr const char* kMsg = "Azur.Gameplay.Core.Net.INetMsg";
+
+constexpr std::uint32_t kRing = 1024;
+struct Rec { std::uint32_t tick; std::uint16_t msgId; std::uint16_t pad; std::uintptr_t proto; };
+Rec g_ring[kRing];
+std::atomic<std::uint32_t> g_write{};
+std::atomic<std::uint32_t> g_read{};
+std::atomic<std::uint32_t> g_calls{};
+
+const CabbirdCoreServiceV1* g_core{};
+const CabbirdHookServiceV1* g_hook{};
+std::uintptr_t g_orig{};
+CabbirdGenerationHandleV1 g_handle{};
+std::atomic_bool g_running{};
+std::atomic_bool g_installed{};
+const CabbirdUnityMetadataServiceV1* g_meta{};
+const CabbirdIl2CppServiceV2* g_il2cpp{};
+
+CabbirdStatusV1 Status(std::uint32_t c) { return {c, 0, {}}; }
+CabbirdStatusV1 Success() { return Status(CABBIRD_STATUS_V1_OK); }
+void Log(const std::string& t) {
+    if (g_core && g_core->log) g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(t));
+}
+
+// MainChannel.Send(INetMsg): ABI is (self=rcx, message=rdx, method=r8).
+void __fastcall SendDetour(void* self, void* message, void* method) noexcept {
+    try {
+        g_calls.fetch_add(1, std::memory_order_relaxed);
+        if (message) {
+            const auto base = reinterpret_cast<std::uintptr_t>(message);
+            std::uint16_t msgId{};
+            std::uintptr_t proto{};
+            std::memcpy(&msgId, reinterpret_cast<const void*>(base + 2), sizeof(msgId));
+            std::memcpy(&proto, reinterpret_cast<const void*>(base + 8), sizeof(proto));
+            const auto i = g_write.load(std::memory_order_relaxed);
+            if (i - g_read.load(std::memory_order_acquire) < kRing) {
+                g_ring[i % kRing] = {i, msgId, 0, proto};
+                g_write.store(i + 1, std::memory_order_release);
+            }
+        }
+    } catch (...) {}
+    if (g_orig) {
+        using Fn = void(__fastcall*)(void*, void*, void*);
+        reinterpret_cast<Fn>(g_orig)(self, message, method);
+    }
+}
+
+CabbirdStatusV1 CABBIRD_CALL Install(void*, const CabbirdIl2CppApiV2*) noexcept {
+    try {
+        if (!g_meta || !g_hook) return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
+        const CabbirdStringViewV1 args[]{StringView(kMsg)};
+        CabbirdUnityMethodRequestV1 req{sizeof(req), CABBIRD_UNITY_METHOD_V1_INSTANCE,
+            StringView(kModule), StringView(kChannel), StringView("Send"),
+            StringView("System.Void"), args, 1};
+        CabbirdUnityMethodResultV1 res{sizeof(res)};
+        const auto st = g_meta->resolve_method(g_meta->user, &req, &res);
+        if (!Succeeded(st) || !res.address) {
+            Log("send hook: resolve failed code=" + std::to_string(st.code));
+            return Status(CABBIRD_STATUS_V1_NOT_FOUND);
+        }
+        CabbirdHookRequestV1 hr{sizeof(hr), CABBIRD_HOOK_V1_FUNCTION, res.address,
+            reinterpret_cast<void*>(&SendDetour), StringView("send-probe")};
+        const auto created = g_hook->create(g_hook->user, &hr, &g_orig, &g_handle);
+        Log("send hook: rva=0x" + std::to_string(res.rva) + " create=" +
+            std::to_string(created.code) + " orig=" + std::to_string(g_orig));
+        g_installed.store(true);
+        return created;
+    } catch (...) { return Status(CABBIRD_STATUS_V1_FAILED); }
+}
+
+CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** ctx) {
+    if (!host || !ctx) return Status(CABBIRD_STATUS_V1_INVALID_ARGUMENT);
+    *ctx = nullptr;
+    try {
+        const Host sv(host);
+        g_core = sv.Query<CabbirdCoreServiceV1>(CABBIRD_CORE_SERVICE_V1_ID).get();
+        g_hook = sv.Query<CabbirdHookServiceV1>(CABBIRD_HOOK_SERVICE_V1_ID).get();
+        auto meta = sv.Query<CabbirdUnityMetadataServiceV1>(CABBIRD_UNITY_METADATA_SERVICE_V1_ID);
+        g_meta = meta.get();
+        const auto il = Host(host).Query<CabbirdIl2CppServiceV2>(CABBIRD_IL2CPP_SERVICE_V2_ID, 2);
+        g_il2cpp = il && il->struct_size >= sizeof(CabbirdIl2CppServiceV2) ? il.get() : nullptr;
+        if (!g_core || !g_hook || !g_meta || !g_il2cpp || !g_il2cpp->with_runtime_v2)
+            return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
+        return Success();
+    } catch (...) { return Status(CABBIRD_STATUS_V1_FAILED); }
+}
+CabbirdStatusV1 CABBIRD_CALL Start(void*) { g_running.store(true); return Success(); }
+CabbirdStatusV1 CABBIRD_CALL Stop(void*, std::uint32_t) {
+    g_running.store(false);
+    if (g_hook && g_handle.id) static_cast<void>(g_hook->release(g_hook->user, g_handle));
+    g_handle = {};
+    g_orig = 0;
+    return Success();
+}
+void CABBIRD_CALL Unload(void*) { g_core = nullptr; g_hook = nullptr; g_meta = nullptr; g_il2cpp = nullptr; }
+void CABBIRD_CALL Draw(void*, const CabbirdUiServiceV1*) {}
+
+void CABBIRD_CALL Update(void*, double) {
+    if (!g_running.load()) return;
+    if (!g_installed.load()) {
+        // resolve_method and hook creation are Game-domain only (code 7 otherwise).
+        static_cast<void>(g_il2cpp->with_runtime_v2(g_il2cpp->user, Install, nullptr));
+    }
+    auto r = g_read.load(std::memory_order_acquire);
+    const auto w = g_write.load(std::memory_order_acquire);
+    if (r == w) return;
+    std::string out = "send calls=" + std::to_string(g_calls.load()) + "\n";
+    std::uint32_t shown{};
+    for (; r != w && shown < 40; ++r, ++shown) {
+        const auto& rec = g_ring[r % kRing];
+        out += "  msgId=" + std::to_string(rec.msgId) + " proto=" + std::to_string(rec.proto) + "\n";
+    }
+    g_read.store(r, std::memory_order_release);
+    Log("[SEND-PROBE]\n" + out);
+}
+} // namespace
+
+CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPluginDescriptorV1* d) {
+    if (!d || d->struct_size < sizeof(*d)) return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
+    *d = {sizeof(*d), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
+        StringView("yandifei.send-probe"), StringView("Send Probe"), StringView("yandifei"),
+        StringView("0.0.1"), Load, Start, Stop, Unload, Update, Draw};
+    return Success();
+}
