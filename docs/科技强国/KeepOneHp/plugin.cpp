@@ -317,21 +317,30 @@ void EnsureLock(Runtime& r, Object* data, Held& held, std::int32_t lower, bool t
     Category category) {
     (void)category;
     (void)force;
+    (void)total;
     if (!data) return;
     auto* property = AlivePropertyOf(r, data);
     if (!property) return;
-    // `total` is the channel the dumpling uses; every target goes through it.
+    // The dumpling re-applies its lock continuously (664 AddLockHpData calls in one
+    // fight, ~0.37 s apart), each time replacing the previous id. A plugin that only
+    // tops the lock up when the percentage looks low applies it once or twice and
+    // then stops, and a boss survives only until the first window where the stored
+    // id no longer holds. Replicate the dumpling: drop our previous id and add a
+    // fresh one every pass, so the lock is always re-asserted.
+    if (held.lock > 0) {
+        try { RemoveLock(r, property, held.lock); } catch (...) {}
+        held.lock = 0;
+    }
     bool lock_total = true;
-    if (LockPercent(r, property, lock_total) >= lower) return;
-    auto high = kCeiling;
     auto low = lower;
+    auto high = kCeiling;
     const auto id = r.Value<std::int32_t>(r.Invoke(
         r.Method(ClassOf(r, property), "AddLockHpData", kInt, {kInt, kInt, "System.Boolean"}),
         property, {&low, &high, &lock_total}));
     if (id > 0) held.lock = id;
     if (!g_element_logged.exchange(true) && g_core && g_core->log) {
         const auto message = "lock applied: entity=" + std::to_string(held.entity) +
-            " lower=" + std::to_string(lower);
+            " lower=" + std::to_string(lower) + " id=" + std::to_string(id);
         g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(message));
     }
 }
@@ -423,11 +432,8 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                 held.category = static_cast<std::int32_t>(category);
                 held.total = total;
                 held.index = index;
-                if (!force && now - held.asserted < std::chrono::milliseconds(settings.interval) &&
-                    LockPercent(r, property, total) >= FloorOf(category)) {
-                    live.emplace(entity, held);
-                    continue;
-                }
+                // Always re-assert: the dumpling does not skip passes. The interval
+                // still bounds the work because LockPass itself runs on that cadence.
                 EnsureLock(r, data, held, FloorOf(category), total, force, category);
                 held.asserted = now;
                 live[entity] = held;
