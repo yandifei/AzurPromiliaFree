@@ -495,6 +495,8 @@ struct GuardedTarget {
     std::atomic<float> hp{0.0f};
     std::atomic<float> floor{0.0f};
     std::atomic<std::uint32_t> tick{0};
+    std::atomic<std::int32_t> id{};
+    std::atomic<std::int32_t> category{};
 };
 GuardedTarget g_guarded_entities[kMaxGuardedEntities]{};
 std::atomic<std::uint32_t> g_guarded_cursor{};
@@ -509,6 +511,12 @@ GuardedTarget* FindGuarded(std::uintptr_t entity) {
         if (slot.entity.load(std::memory_order_relaxed) == entity) return &slot;
     return nullptr;
 }
+GuardedTarget* FindGuardedById(std::int32_t id) {
+    if (id <= 0) return nullptr;
+    for (auto& slot : g_guarded_entities)
+        if (slot.id.load(std::memory_order_relaxed) == id) return &slot;
+    return nullptr;
+}
 bool IsGuardedEntity(std::uintptr_t entity) {
     return FindGuarded(entity) != nullptr;
 }
@@ -520,15 +528,22 @@ void UpdateGuardedHp(std::uintptr_t entity, float hp, float floor) {
             std::memory_order_relaxed);
     }
 }
-void RegisterGuardedEntity(std::uintptr_t entity) {
+void RegisterGuardedEntity(std::uintptr_t entity, std::int32_t id, std::int32_t category) {
     if (!entity) return;
     for (auto& slot : g_guarded_entities) {
         const auto current = slot.entity.load(std::memory_order_relaxed);
-        if (current == entity) return;
+        if (current == entity) {
+            slot.id.store(id, std::memory_order_relaxed);
+            slot.category.store(category, std::memory_order_relaxed);
+            return;
+        }
         if (current == 0) {
             std::uintptr_t empty{};
-            if (slot.entity.compare_exchange_strong(empty, entity, std::memory_order_relaxed))
+            if (slot.entity.compare_exchange_strong(empty, entity, std::memory_order_relaxed)) {
+                slot.id.store(id, std::memory_order_relaxed);
+                slot.category.store(category, std::memory_order_relaxed);
                 return;
+            }
         }
     }
     // Table full: replace round-robin. Stale slots are harmless because every
@@ -537,6 +552,8 @@ void RegisterGuardedEntity(std::uintptr_t entity) {
         1, std::memory_order_relaxed) % kMaxGuardedEntities];
     slot.hp.store(0.0f, std::memory_order_relaxed);
     slot.floor.store(0.0f, std::memory_order_relaxed);
+    slot.id.store(id, std::memory_order_relaxed);
+    slot.category.store(category, std::memory_order_relaxed);
     slot.entity.store(entity, std::memory_order_relaxed);
 }
 
@@ -634,6 +651,48 @@ void __fastcall DamageDetour(void* self, void* record, void* handle, bool sync,
     if (g_dmg_orig)
         reinterpret_cast<void(__fastcall*)(void*, void*, void*, bool, void*)>(g_dmg_orig)(
             self, record, handle, sync, method);
+}
+// ---------------------------------------------------------------------------
+// Entity removal. Measured 04:26: a world boss was removed with FULL HP
+// (hp=14876/14876) and without a single AliveStateNetwork.Dead call, so it was
+// never "killed" on the client -- it was taken out of the entity manager.
+// EntityManager exposes an explicit removal chain that takes an Int32 id, so
+// blocking it for a guarded boss is the last client-side gate.
+// ---------------------------------------------------------------------------
+std::uintptr_t g_remove_orig{}, g_remove_now_orig{};
+CabbirdGenerationHandleV1 g_remove_handle{}, g_remove_now_handle{};
+std::atomic<std::uint32_t> g_remove_calls{}, g_remove_blocked{};
+std::atomic<std::int32_t> g_remove_last{-1};
+
+bool ShouldBlockRemoval(std::int32_t id) {
+    auto* slot = FindGuardedById(id);
+    if (slot == nullptr) return false;
+    return slot->category.load(std::memory_order_relaxed) ==
+        static_cast<std::int32_t>(Category::Boss);
+}
+void __fastcall RemoveEntityDetour(std::int32_t id, void* method) noexcept {
+    g_remove_calls.fetch_add(1, std::memory_order_relaxed);
+    g_remove_last.store(id, std::memory_order_relaxed);
+    try {
+        if (ShouldBlockRemoval(id)) {
+            g_remove_blocked.fetch_add(1, std::memory_order_relaxed);
+            return;
+        }
+    } catch (...) {}
+    if (g_remove_orig)
+        reinterpret_cast<void(__fastcall*)(std::int32_t, void*)>(g_remove_orig)(id, method);
+}
+void __fastcall RemoveImmediateDetour(std::int32_t id, void* method) noexcept {
+    g_remove_calls.fetch_add(1, std::memory_order_relaxed);
+    g_remove_last.store(id, std::memory_order_relaxed);
+    try {
+        if (ShouldBlockRemoval(id)) {
+            g_remove_blocked.fetch_add(1, std::memory_order_relaxed);
+            return;
+        }
+    } catch (...) {}
+    if (g_remove_now_orig)
+        reinterpret_cast<void(__fastcall*)(std::int32_t, void*)>(g_remove_now_orig)(id, method);
 }
 void __fastcall RemoteDeadDetour(void* self, void* method) noexcept {
     g_remote_calls.fetch_add(1, std::memory_order_relaxed);
@@ -784,6 +843,40 @@ CabbirdStatusV1 CABBIRD_CALL InstallDeathHook(void*, const CabbirdIl2CppApiV2*) 
                 }
             }
         }
+        {
+            const CabbirdStringViewV1 idArgs[] = {StringView("System.Int32")};
+            const auto hookStatic = [&](const char* name, void* detour, std::uintptr_t& orig,
+                                        CabbirdGenerationHandleV1& handle) {
+                const CabbirdUnityMethodRequestV1 rq{sizeof(rq), CABBIRD_UNITY_METHOD_V1_STATIC,
+                    StringView("GameAssembly.dll"),
+                    StringView("Lens.Gameplay.Modules.BigWorld.EntityManager"),
+                    StringView(name), StringView("System.Void"), idArgs, 1};
+                CabbirdUnityMethodResultV1 rs{sizeof(rs)};
+                const auto resolved = g_meta->resolve_method(g_meta->user, &rq, &rs);
+                if (Succeeded(resolved) && rs.address) {
+                    CabbirdHookRequestV1 rq2{sizeof(rq2), CABBIRD_HOOK_V1_FUNCTION, rs.address,
+                        detour, StringView(name)};
+                    const auto made = g_hook->create(g_hook->user, &rq2, &orig, &handle);
+                    if (g_core && g_core->log) {
+                        const auto message = std::string("removal hook ") + name +
+                            " resolve=" + std::to_string(static_cast<int>(resolved.code)) +
+                            " create=" + std::to_string(static_cast<int>(made.code));
+                        g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                            StringView(message));
+                    }
+                } else if (g_core && g_core->log) {
+                    const auto message = std::string("removal hook ") + name +
+                        " resolve FAILED code=" + std::to_string(static_cast<int>(resolved.code));
+                    g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        StringView(message));
+                }
+            };
+            hookStatic("RemoveEntityWithEntityId",
+                reinterpret_cast<void*>(&RemoveEntityDetour), g_remove_orig, g_remove_handle);
+            hookStatic("RemoveImmediateEntityWithEntityId",
+                reinterpret_cast<void*>(&RemoveImmediateDetour), g_remove_now_orig,
+                g_remove_now_handle);
+        }
         return created;
     } catch (...) { return Status(CABBIRD_STATUS_V1_FAILED); }
 }
@@ -900,7 +993,8 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                 try {
                     auto* ent = r.Invoke(r.Method(ClassOf(r, handle), "get_entity", kEntity), handle);
                     if (ent) {
-                        RegisterGuardedEntity(reinterpret_cast<std::uintptr_t>(ent));
+                        RegisterGuardedEntity(reinterpret_cast<std::uintptr_t>(ent), entity,
+                            static_cast<std::int32_t>(category));
                         // Cache HP and the absolute floor for the packet-level
                         // guard in the damage hook.
                         try {
@@ -1246,7 +1340,10 @@ void CABBIRD_CALL Update(void*, double) {
                         " status=" + std::to_string(g_status_calls.load()) +
                         " statusHit=" + std::to_string(g_status_hit.load()) +
                         " emDead=" + std::to_string(g_emdead_calls.load()) +
-                        " emDeadLast=" + std::to_string(g_emdead_last.load());
+                        " emDeadLast=" + std::to_string(g_emdead_last.load()) +
+                        " remove=" + std::to_string(g_remove_calls.load()) +
+                        " removeBlocked=" + std::to_string(g_remove_blocked.load()) +
+                        " removeLast=" + std::to_string(g_remove_last.load());
                     g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
                 }
             }
