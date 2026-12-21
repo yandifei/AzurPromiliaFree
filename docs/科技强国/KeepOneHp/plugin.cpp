@@ -154,6 +154,16 @@ std::atomic<std::uint32_t> g_locked{};
 std::atomic_bool g_failed{};
 std::atomic_bool g_element_logged{};
 std::atomic_bool g_set_hp_logged{};
+std::mutex g_log_mutex;
+std::set<std::uint64_t> g_logged_locks;
+void LogOnce(std::uint64_t key, const std::string& message) {
+    try {
+        std::scoped_lock guard(g_log_mutex);
+        if (!g_logged_locks.insert(key).second) return;
+        if (g_core && g_core->log)
+            g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(message));
+    } catch (...) {}
+}
 std::atomic_bool g_element_fallback_logged{};
 bool g_applied{};
 bool g_reported_enabled{};
@@ -360,11 +370,9 @@ void EnsureLock(Runtime& r, Object* data, Held& held, std::int32_t lower, bool t
             property, {&low, &high, &lock_total}));
         if (id > 0) held.lock = id;
     }
-    if (!g_element_logged.exchange(true) && g_core && g_core->log) {
-        const auto message = "lock applied: entity=" + std::to_string(held.entity) +
-            " lower=" + std::to_string(lower) + (driven ? " via element" : " via raw");
-        g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(message));
-    }
+    LogOnce((static_cast<std::uint64_t>(held.entity) << 8) | 1,
+        "lock applied: entity=" + std::to_string(held.entity) +
+        " lower=" + std::to_string(lower) + (driven ? " via element" : " via raw"));
 }
 // Releases both channels. OnReset_Internal is what the game itself calls when an
 // element expires: it removes the element-owned lock id and clears its fields.
@@ -398,6 +406,7 @@ CabbirdGenerationHandleV1 g_dead_handle{};
 std::atomic_bool g_hook_installed{};
 std::mutex g_guard_mutex;
 std::set<std::uintptr_t> g_guard_networks;
+std::map<std::uintptr_t, std::int32_t> g_guard_entities;
 
 bool IsGuarded(std::uintptr_t network) {
     if (!network) return false;
@@ -412,6 +421,35 @@ std::uintptr_t g_main_orig{};
 CabbirdGenerationHandleV1 g_main_handle{};
 std::atomic<std::uint32_t> g_main_calls{};
 std::atomic<int> g_main_hit{-1};
+std::uintptr_t g_remote_orig{}, g_check_orig{}, g_status_orig{};
+CabbirdGenerationHandleV1 g_remote_handle{}, g_check_handle{}, g_status_handle{};
+std::atomic<std::uint32_t> g_remote_calls{}, g_check_calls{}, g_status_calls{};
+std::atomic<int> g_status_hit{-1};
+void __fastcall RemoteDeadDetour(void* self, void* method) noexcept {
+    g_remote_calls.fetch_add(1, std::memory_order_relaxed);
+    try {
+        if (IsGuarded(reinterpret_cast<std::uintptr_t>(self))) return;
+    } catch (...) {}
+    if (g_remote_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*)>(g_remote_orig)(self, method);
+}
+void __fastcall CheckLocalDetour(void* self, void* method) noexcept {
+    g_check_calls.fetch_add(1, std::memory_order_relaxed);
+    if (g_check_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*)>(g_check_orig)(self, method);
+}
+// OnStatusChange(EAliveSpHpChangeType, Int32): two 32-bit scalar arguments.
+void __fastcall StatusChangeDetour(void* self, std::int32_t kind, std::int32_t value,
+    void* method) noexcept {
+    g_status_calls.fetch_add(1, std::memory_order_relaxed);
+    try {
+        g_status_hit.store(IsGuarded(reinterpret_cast<std::uintptr_t>(self)) ? 1 : 0,
+            std::memory_order_relaxed);
+    } catch (...) {}
+    if (g_status_orig)
+        reinterpret_cast<void(__fastcall*)(void*, std::int32_t, std::int32_t, void*)>(
+            g_status_orig)(self, kind, value, method);
+}
 void __fastcall MainDeadDetour(void* self, void* method) noexcept {
     g_main_calls.fetch_add(1, std::memory_order_relaxed);
     try {
@@ -457,6 +495,38 @@ CabbirdStatusV1 CABBIRD_CALL InstallDeathHook(void*, const CabbirdIl2CppApiV2*) 
             CabbirdHookRequestV1 hr2{sizeof(hr2), CABBIRD_HOOK_V1_FUNCTION, res2.address,
                 reinterpret_cast<void*>(&MainDeadDetour), StringView("keep-one-hp.maindead")};
             static_cast<void>(g_hook->create(g_hook->user, &hr2, &g_main_orig, &g_main_handle));
+        }
+        const auto hookVoid = [&](const char* name, void* detour, std::uintptr_t& orig,
+                                  CabbirdGenerationHandleV1& handle) {
+            const CabbirdUnityMethodRequestV1 rq{sizeof(rq), CABBIRD_UNITY_METHOD_V1_INSTANCE,
+                StringView("GameAssembly.dll"),
+                StringView("Lens.Gameplay.Modules.BigWorld.Service.AliveStateNetwork"),
+                StringView(name), StringView("System.Void"), nullptr, 0};
+            CabbirdUnityMethodResultV1 rs{sizeof(rs)};
+            if (Succeeded(g_meta->resolve_method(g_meta->user, &rq, &rs)) && rs.address) {
+                CabbirdHookRequestV1 rq2{sizeof(rq2), CABBIRD_HOOK_V1_FUNCTION, rs.address,
+                    detour, StringView(name)};
+                static_cast<void>(g_hook->create(g_hook->user, &rq2, &orig, &handle));
+            }
+        };
+        hookVoid("RemoteEntityDead", reinterpret_cast<void*>(&RemoteDeadDetour),
+            g_remote_orig, g_remote_handle);
+        hookVoid("CheckLocalLiveState", reinterpret_cast<void*>(&CheckLocalDetour),
+            g_check_orig, g_check_handle);
+        {
+            const CabbirdStringViewV1 statusArgs[] = {
+                StringView("Lens.Gameplay.Modules.BigWorld.EAliveSpHpChangeType"),
+                StringView("System.Int32")};
+            const CabbirdUnityMethodRequestV1 rq{sizeof(rq), CABBIRD_UNITY_METHOD_V1_INSTANCE,
+                StringView("GameAssembly.dll"),
+                StringView("Lens.Gameplay.Modules.BigWorld.Service.AliveStateNetwork"),
+                StringView("OnStatusChange"), StringView("System.Void"), statusArgs, 2};
+            CabbirdUnityMethodResultV1 rs{sizeof(rs)};
+            if (Succeeded(g_meta->resolve_method(g_meta->user, &rq, &rs)) && rs.address) {
+                CabbirdHookRequestV1 rq2{sizeof(rq2), CABBIRD_HOOK_V1_FUNCTION, rs.address,
+                    reinterpret_cast<void*>(&StatusChangeDetour), StringView("OnStatusChange")};
+                static_cast<void>(g_hook->create(g_hook->user, &rq2, &g_status_orig, &g_status_handle));
+            }
         }
         return created;
     } catch (...) { return Status(CABBIRD_STATUS_V1_FAILED); }
@@ -513,6 +583,12 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                         held = {};
                     }
                 }
+                if (found == state.held.end())
+                    LogOnce((static_cast<std::uint64_t>(entity) << 8) | 2,
+                        "target acquired: entity=" + std::to_string(entity) +
+                        " kind=" + std::to_string(kind) +
+                        " mt=" + std::to_string(monster_type) +
+                        " cat=" + std::to_string(static_cast<int>(category)));
                 auto* property = AlivePropertyOf(r, data);
                 if (!property) continue;
                 // The dumpling uses the total channel (total=true, lower=100) and
@@ -571,6 +647,7 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                         if (net) {
                             std::scoped_lock guard(g_guard_mutex);
                             g_guard_networks.insert(reinterpret_cast<std::uintptr_t>(net));
+                            g_guard_entities[reinterpret_cast<std::uintptr_t>(net)] = entity;
                             g_guard_count.store(static_cast<std::uint32_t>(g_guard_networks.size()));
                         }
                     }
@@ -619,6 +696,10 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
             stale.emplace_back(held, data);
         }
         for (auto& [held, data] : stale) {
+            if (held.category == static_cast<std::int32_t>(Category::Boss))
+                LogOnce((static_cast<std::uint64_t>(held.entity) << 8) | 3,
+                    "boss lost: entity=" + std::to_string(held.entity) +
+                    (data ? " (data present)" : " (data gone)"));
             if (data) {
                 try { ReleaseLock(r, data, held); } catch (...) {}
             }
@@ -887,7 +968,11 @@ void CABBIRD_CALL Update(void*, double) {
                         " lastSelf=" + std::to_string(g_last_dead_self.load()) +
                         " hit=" + std::to_string(g_last_dead_hit.load()) +
                         " mainCalls=" + std::to_string(g_main_calls.load()) +
-                        " mainHit=" + std::to_string(g_main_hit.load());
+                        " mainHit=" + std::to_string(g_main_hit.load()) +
+                        " remote=" + std::to_string(g_remote_calls.load()) +
+                        " check=" + std::to_string(g_check_calls.load()) +
+                        " status=" + std::to_string(g_status_calls.load()) +
+                        " statusHit=" + std::to_string(g_status_hit.load());
                     g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
                 }
             }
