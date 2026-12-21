@@ -444,6 +444,79 @@ void __fastcall EmDeadDetour(std::int32_t id, bool fromServer, void* method) noe
         reinterpret_cast<void(__fastcall*)(std::int32_t, bool, void*)>(g_emdead_orig)(
             id, fromServer, method);
 }
+// ---------------------------------------------------------------------------
+// Network layer. DamageRecord / EntityHandle are reference types, so hooking
+// DamageService.AddDamageData(DamageRecord, EntityHandle, Boolean) is a
+// pointer-only ABI -- unlike AliveElementSystem.InjectElement, which passes two
+// large value types by value and crashed when forwarded.
+//
+// DamageRecord.IsLockBlood (offset 0x68) is copied into HurtInfo.hpLocked by
+// DamageService.ParseInfo (disassembled: ParseInfo+0x323 does
+// `movzx edx,[rdi+0x68]; call set_hpLocked`). That flag is what the server
+// reads to decide whether a target may die. Local HP clamping alone was not
+// enough: the server still removed the boss, so the flag is what we set.
+// ---------------------------------------------------------------------------
+constexpr std::size_t kMaxGuardedEntities = 64;
+std::atomic<std::uintptr_t> g_guarded_entities[kMaxGuardedEntities]{};
+std::atomic<std::uint32_t> g_guarded_cursor{};
+
+bool IsGuardedEntity(std::uintptr_t entity) {
+    if (!entity) return false;
+    for (auto& slot : g_guarded_entities)
+        if (slot.load(std::memory_order_relaxed) == entity) return true;
+    return false;
+}
+void RegisterGuardedEntity(std::uintptr_t entity) {
+    if (!entity) return;
+    for (auto& slot : g_guarded_entities) {
+        const auto current = slot.load(std::memory_order_relaxed);
+        if (current == entity) return;
+        if (current == 0) {
+            std::uintptr_t empty{};
+            if (slot.compare_exchange_strong(empty, entity, std::memory_order_relaxed)) return;
+        }
+    }
+    // Table full: replace round-robin. Stale slots are harmless because every
+    // live target re-registers on each lock pass.
+    g_guarded_entities[g_guarded_cursor.fetch_add(1, std::memory_order_relaxed) %
+        kMaxGuardedEntities].store(entity, std::memory_order_relaxed);
+}
+
+std::uintptr_t g_dmg_orig{};
+CabbirdGenerationHandleV1 g_dmg_handle{};
+std::atomic<std::uint32_t> g_dmg_calls{}, g_dmg_guarded{}, g_dmg_flagged{};
+std::atomic<std::int32_t> g_dmg_lock{-1}, g_dmg_expect{}, g_dmg_real{};
+
+void __fastcall DamageDetour(void* self, void* record, void* handle, bool sync,
+    void* method) noexcept {
+    g_dmg_calls.fetch_add(1, std::memory_order_relaxed);
+    try {
+        auto* raw = static_cast<std::uint8_t*>(record);
+        if (raw != nullptr) {
+            // 0x60 TargetEntity (EntityHandle), 0x10 its Entity.
+            const auto target = *reinterpret_cast<const std::uintptr_t*>(raw + 0x60);
+            std::uintptr_t entity{};
+            if (target) entity = *reinterpret_cast<const std::uintptr_t*>(target + 0x10);
+            if (IsGuardedEntity(entity)) {
+                g_dmg_guarded.fetch_add(1, std::memory_order_relaxed);
+                g_dmg_lock.store(raw[0x68], std::memory_order_relaxed);
+                g_dmg_expect.store(
+                    *reinterpret_cast<const std::int32_t*>(raw + 0x70),
+                    std::memory_order_relaxed);
+                g_dmg_real.store(
+                    *reinterpret_cast<const std::int32_t*>(raw + 0x6C),
+                    std::memory_order_relaxed);
+                if (raw[0x68] == 0) {
+                    raw[0x68] = 1;
+                    g_dmg_flagged.fetch_add(1, std::memory_order_relaxed);
+                }
+            }
+        }
+    } catch (...) {}
+    if (g_dmg_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*, void*, bool, void*)>(g_dmg_orig)(
+            self, record, handle, sync, method);
+}
 void __fastcall RemoteDeadDetour(void* self, void* method) noexcept {
     g_remote_calls.fetch_add(1, std::memory_order_relaxed);
     try {
@@ -561,6 +634,38 @@ CabbirdStatusV1 CABBIRD_CALL InstallDeathHook(void*, const CabbirdIl2CppApiV2*) 
                 static_cast<void>(g_hook->create(g_hook->user, &rq2, &g_emdead_orig, &g_emdead_handle));
             }
         }
+        // Network layer: stamp IsLockBlood on the damage records that become the
+        // outbound HurtInfo packet for a target this plugin holds.
+        {
+            const CabbirdStringViewV1 dmgArgs[] = {
+                StringView("Lens.Gameplay.Modules.BigWorld.DamageRecord"),
+                StringView("Lens.Gameplay.Modules.BigWorld.EntityHandle"),
+                StringView("System.Boolean")};
+            const CabbirdUnityMethodRequestV1 rq{sizeof(rq), CABBIRD_UNITY_METHOD_V1_INSTANCE,
+                StringView("GameAssembly.dll"), StringView("DamageService"),
+                StringView("AddDamageData"), StringView("System.Void"), dmgArgs, 3};
+            CabbirdUnityMethodResultV1 rs{sizeof(rs)};
+            const auto damageStatus = g_meta->resolve_method(g_meta->user, &rq, &rs);
+            if (g_core && g_core->log) {
+                const auto message = "damage hook resolve code=" +
+                    std::to_string(static_cast<int>(damageStatus.code)) +
+                    " addr=" + std::to_string(rs.address);
+                g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(message));
+            }
+            if (Succeeded(damageStatus) && rs.address) {
+                CabbirdHookRequestV1 rq2{sizeof(rq2), CABBIRD_HOOK_V1_FUNCTION, rs.address,
+                    reinterpret_cast<void*>(&DamageDetour), StringView("keep-one-hp.damage")};
+                const auto damageCreated =
+                    g_hook->create(g_hook->user, &rq2, &g_dmg_orig, &g_dmg_handle);
+                if (g_core && g_core->log) {
+                    const auto message = "damage hook create code=" +
+                        std::to_string(static_cast<int>(damageCreated.code)) +
+                        " orig=" + std::to_string(g_dmg_orig);
+                    g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        StringView(message));
+                }
+            }
+        }
         return created;
     } catch (...) { return Status(CABBIRD_STATUS_V1_FAILED); }
 }
@@ -676,6 +781,7 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                 try {
                     auto* ent = r.Invoke(r.Method(ClassOf(r, handle), "get_entity", kEntity), handle);
                     if (ent) {
+                        RegisterGuardedEntity(reinterpret_cast<std::uintptr_t>(ent));
                         auto* net = r.Ref(ent, "<aliveStateNetwork>k__BackingField", "@ref");
                         if (net) {
                             std::scoped_lock guard(g_guard_mutex);
@@ -1010,6 +1116,26 @@ void CABBIRD_CALL Update(void*, double) {
                         " statusHit=" + std::to_string(g_status_hit.load()) +
                         " emDead=" + std::to_string(g_emdead_calls.load()) +
                         " emDeadLast=" + std::to_string(g_emdead_last.load());
+                    g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
+                }
+            }
+        }
+        {
+            static std::uint32_t last_dmg{}, last_guarded{}, last_flagged{};
+            const auto dmg = g_dmg_calls.load();
+            const auto guarded = g_dmg_guarded.load();
+            const auto flagged = g_dmg_flagged.load();
+            if (dmg != last_dmg || guarded != last_guarded || flagged != last_flagged) {
+                last_dmg = dmg;
+                last_guarded = guarded;
+                last_flagged = flagged;
+                if (g_core && g_core->log) {
+                    const auto msg = "damage diag: records=" + std::to_string(dmg) +
+                        " guardedHits=" + std::to_string(guarded) +
+                        " flagged=" + std::to_string(flagged) +
+                        " lastLockBlood=" + std::to_string(g_dmg_lock.load()) +
+                        " lastExpectedHpChange=" + std::to_string(g_dmg_expect.load()) +
+                        " lastRealDamage=" + std::to_string(g_dmg_real.load());
                     g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
                 }
             }
