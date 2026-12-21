@@ -111,6 +111,10 @@ struct Held {
     std::int32_t entity{};
     std::int32_t version{};
     std::int32_t lock{};
+    // Per-HP-bar lock (AddLockHpData total=false -> AliveProperty.lockHpPercent).
+    // A multi-bar boss (hpCount=2) drains its current bar to 0 with only the
+    // total lock in place, which is exactly what was measured at 04:23:40.
+    std::int32_t lock_bar{};
     std::int32_t element_lock{};
     std::uint64_t element{};
     std::int32_t category{};
@@ -382,6 +386,24 @@ void EnsureLock(Runtime& r, Object* data, Held& held, std::int32_t lower, bool t
                 property, {&low, &high, &lock_total}));
             if (id > 0) held.lock = id;
         }
+        // Second, independent lock on the current HP bar. Measured 04:23:40:
+        // with only the total lock, a two-bar boss went 1339 -> 298 (floor) -> 0,
+        // i.e. the bar itself was never clamped. lockHpPercent is the per-bar
+        // percentage, so request it explicitly.
+        std::int32_t per_bar{};
+        try {
+            per_bar = Get<std::int32_t>(r, property, "lockHpPercent", kInt);
+        } catch (...) {}
+        if (!(per_bar > 0 && per_bar <= lower)) {
+            bool bar_total = false;
+            auto bar_low = lower;
+            auto bar_high = kCeiling;
+            const auto bar_id = r.Value<std::int32_t>(r.Invoke(
+                r.Method(ClassOf(r, property), "AddLockHpData", kInt,
+                    {kInt, kInt, "System.Boolean"}),
+                property, {&bar_low, &bar_high, &bar_total}));
+            if (bar_id > 0) held.lock_bar = bar_id;
+        }
     }
     LogOnce((static_cast<std::uint64_t>(held.entity) << 8) | 1,
         "lock applied: entity=" + std::to_string(held.entity) +
@@ -397,7 +419,7 @@ void ReleaseLock(Runtime& r, Object* data, Held& held) {
         } catch (...) {}
     }
     if (auto* property = AlivePropertyOf(r, data)) {
-        for (const auto id : {held.element_lock, held.lock}) {
+        for (const auto id : {held.element_lock, held.lock, held.lock_bar}) {
             if (id <= 0) continue;
             try { RemoveLock(r, property, id); } catch (...) {}
         }
@@ -595,6 +617,16 @@ void __fastcall DamageDetour(void* self, void* record, void* handle, bool sync,
                     *expect = allowed;
                     *real = 0;
                     g_dmg_cancelled.fetch_add(1, std::memory_order_relaxed);
+                }
+                // Advance the projection so the next record in the same batch is
+                // judged against the post-hit HP instead of the value cached by
+                // the last lock pass (<=50 ms old). Without this, consecutive
+                // small hits each looked non-lethal and the bar reached 0 --
+                // measured 04:23:40, cancelled only 2 out of 30 damage records.
+                if (known_hp > 0.0f) {
+                    auto projected = known_hp + static_cast<float>(lethal ? allowed : before);
+                    if (projected < 0.0f) projected = 0.0f;
+                    slot->hp.store(projected, std::memory_order_relaxed);
                 }
             }
         }
