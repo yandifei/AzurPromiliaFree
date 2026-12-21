@@ -25,6 +25,8 @@
 #include "cabbird/sdk/localization.hpp"
 #include "cabbird/sdk/services/game_lifecycle.h"
 #include "cabbird/sdk/services/il2cpp.h"
+#include "cabbird/sdk/services/interop.h"
+#include "cabbird/sdk/services/unity_metadata.h"
 #include "cabbird/sdk/services/platform.h"
 
 #include <algorithm>
@@ -363,6 +365,51 @@ void ReleaseLock(Runtime& r, Object* data, Held& held) {
     held = {};
 }
 
+// ---------------------------------------------------------------------------
+// Death suppression (locked targets only)
+// Measured 2026-12-31: a world boss dies through the LOCAL
+// AliveStateNetwork.Dead call (local=1 remote=0), not RemoteEntityDead.
+// Blocking that call for a locked target keeps it alive; every other entity is
+// passed through so the rest of the game behaves normally.
+// ---------------------------------------------------------------------------
+const CabbirdHookServiceV1* g_hook{};
+const CabbirdUnityMetadataServiceV1* g_meta{};
+std::uintptr_t g_dead_orig{};
+CabbirdGenerationHandleV1 g_dead_handle{};
+std::atomic_bool g_hook_installed{};
+std::mutex g_guard_mutex;
+std::set<std::uintptr_t> g_guard_networks;
+
+bool IsGuarded(std::uintptr_t network) {
+    if (!network) return false;
+    std::scoped_lock guard(g_guard_mutex);
+    return g_guard_networks.count(network) != 0;
+}
+void __fastcall DeadDetour(void* self, void* method) noexcept {
+    try {
+        if (IsGuarded(reinterpret_cast<std::uintptr_t>(self))) return;
+    } catch (...) {}
+    if (g_dead_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*)>(g_dead_orig)(self, method);
+}
+CabbirdStatusV1 CABBIRD_CALL InstallDeathHook(void*, const CabbirdIl2CppApiV2*) noexcept {
+    try {
+        if (!g_meta || !g_hook) return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
+        const CabbirdUnityMethodRequestV1 req{sizeof(req), CABBIRD_UNITY_METHOD_V1_INSTANCE,
+            StringView("GameAssembly.dll"),
+            StringView("Lens.Gameplay.Modules.BigWorld.Service.AliveStateNetwork"),
+            StringView("Dead"), StringView("System.Void"), nullptr, 0};
+        CabbirdUnityMethodResultV1 res{sizeof(res)};
+        const auto st = g_meta->resolve_method(g_meta->user, &req, &res);
+        if (!Succeeded(st) || !res.address) return Status(CABBIRD_STATUS_V1_NOT_FOUND);
+        CabbirdHookRequestV1 hr{sizeof(hr), CABBIRD_HOOK_V1_FUNCTION, res.address,
+            reinterpret_cast<void*>(&DeadDetour), StringView("keep-one-hp.dead")};
+        const auto created = g_hook->create(g_hook->user, &hr, &g_dead_orig, &g_dead_handle);
+        if (Succeeded(created)) g_hook_installed.store(true);
+        return created;
+    } catch (...) { return Status(CABBIRD_STATUS_V1_FAILED); }
+}
+
 // Locks every live hostile monster that passes the filters at its family floor,
 // and releases locks whose target left, changed identity, or no longer qualifies.
 CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) noexcept {
@@ -444,7 +491,9 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                     const auto floor_percent = FloorOf(category);
                     const auto hp_now = Get<float>(r, property, "hp", "System.Single");
                     const auto max_now = Get<float>(r, property, "maxHp", "System.Single");
-                    if (max_now > 0.f && hp_now > 0.f) {
+                    // Also recover from 0: with the death call blocked the entity can sit
+                    // at 0 HP, and writing the floor back restores the 1% display.
+                    if (max_now > 0.f) {
                         const auto floor_value = max_now * floor_percent / 10000.0f;
                         if (hp_now < floor_value) {
                             auto value = floor_value;
@@ -461,6 +510,18 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                 } catch (...) {}
                 held.asserted = now;
                 live[entity] = held;
+                // Register this target's AliveStateNetwork so ONLY it gets death
+                // suppression; every other entity keeps the game's normal death.
+                try {
+                    auto* ent = r.Invoke(r.Method(ClassOf(r, handle), "get_entity", kEntity), handle);
+                    if (ent) {
+                        auto* net = r.Ref(ent, "<aliveStateNetwork>k__BackingField", "@ref");
+                        if (net) {
+                            std::scoped_lock guard(g_guard_mutex);
+                            g_guard_networks.insert(reinterpret_cast<std::uintptr_t>(net));
+                        }
+                    }
+                } catch (...) {}
             } catch (...) {
                 // One malformed target must not drop the whole pass.
             }
@@ -670,6 +731,8 @@ CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** context) 
         g_config = services.Query<CabbirdConfigServiceV1>(CABBIRD_CONFIG_SERVICE_V1_ID).get();
         g_json = services.Query<CabbirdJsonServiceV1>(CABBIRD_JSON_SERVICE_V1_ID).get();
         g_notify = services.Query<CabbirdNotificationsServiceV1>(CABBIRD_NOTIFICATIONS_SERVICE_V1_ID).get();
+        g_hook = services.Query<CabbirdHookServiceV1>(CABBIRD_HOOK_SERVICE_V1_ID).get();
+        g_meta = services.Query<CabbirdUnityMetadataServiceV1>(CABBIRD_UNITY_METADATA_SERVICE_V1_ID).get();
         g_lifecycle = services.Query<CabbirdGameLifecycleServiceV1>(CABBIRD_GAME_LIFECYCLE_SERVICE_V1_ID).get();
         const auto il2cpp = Host(host).Query<CabbirdIl2CppServiceV2>(CABBIRD_IL2CPP_SERVICE_V2_ID, 2);
         g_il2cpp = il2cpp && il2cpp->struct_size >= sizeof(CabbirdIl2CppServiceV2) ? il2cpp.get() : nullptr;
@@ -760,6 +823,8 @@ void CABBIRD_CALL Unload(void*) {
 void CABBIRD_CALL Update(void*, double) {
     try {
         if (!g_running.load()) return;
+        if (!g_hook_installed.load() && g_il2cpp && g_meta && g_hook)
+            static_cast<void>(g_il2cpp->with_runtime_v2(g_il2cpp->user, InstallDeathHook, nullptr));
         // Desired first, then the hotkey helper may override the effective copy.
         {
             std::scoped_lock guard(g_lock);

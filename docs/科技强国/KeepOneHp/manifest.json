@@ -59,6 +59,14 @@
     {
       "id": "cabbird.game-lifecycle",
       "minVersion": 1
+    },
+    {
+      "id": "cabbird.interop.hook",
+      "minVersion": 1
+    },
+    {
+      "id": "cabbird.unity.metadata",
+      "minVersion": 1
     }
   ],
   "capabilities": [
@@ -68,6 +76,8 @@
     "json",
     "input",
     "unity-il2cpp",
-    "notifications"
+    "notifications",
+    "interop-hook",
+    "unity-metadata"
   ]
 }
