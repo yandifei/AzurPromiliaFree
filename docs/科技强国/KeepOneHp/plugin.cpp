@@ -362,19 +362,26 @@ void EnsureLock(Runtime& r, Object* data, Held& held, std::int32_t lower, bool t
     } catch (...) {}
     // 2) Fallback: raw lock, same parameters as the dumpling.
     if (!driven) {
-        // Replace our previous id instead of stacking a new one every pass
-        // (observed rows growing by ~17/s without this).
-        if (held.lock > 0) {
-            try { RemoveLock(r, property, held.lock); } catch (...) {}
-            held.lock = 0;
+        // Never remove-then-add. The pass runs every <=50 ms, so removing the
+        // lock first opens ~20 windows per second in which a hit lands
+        // unclamped. Measured on a world boss: the 1% floor held for a while
+        // (hp=1339/14876), then one hit took it to 0 and the entity was removed.
+        // The dumpling never removes its lock; neither do we. "Already locked"
+        // is read from the property's own lockTotalHpPercent.
+        std::int32_t current{};
+        try {
+            current = Get<std::int32_t>(r, property, "lockTotalHpPercent", kInt);
+        } catch (...) {}
+        if (!(current > 0 && current <= lower)) {
+            bool lock_total = true;
+            auto low = lower;
+            auto high = kCeiling;
+            const auto id = r.Value<std::int32_t>(r.Invoke(
+                r.Method(ClassOf(r, property), "AddLockHpData", kInt,
+                    {kInt, kInt, "System.Boolean"}),
+                property, {&low, &high, &lock_total}));
+            if (id > 0) held.lock = id;
         }
-        bool lock_total = true;
-        auto low = lower;
-        auto high = kCeiling;
-        const auto id = r.Value<std::int32_t>(r.Invoke(
-            r.Method(ClassOf(r, property), "AddLockHpData", kInt, {kInt, kInt, "System.Boolean"}),
-            property, {&low, &high, &lock_total}));
-        if (id > 0) held.lock = id;
     }
     LogOnce((static_cast<std::uint64_t>(held.entity) << 8) | 1,
         "lock applied: entity=" + std::to_string(held.entity) +
@@ -484,8 +491,10 @@ void RegisterGuardedEntity(std::uintptr_t entity) {
 
 std::uintptr_t g_dmg_orig{};
 CabbirdGenerationHandleV1 g_dmg_handle{};
-std::atomic<std::uint32_t> g_dmg_calls{}, g_dmg_guarded{}, g_dmg_flagged{};
+std::atomic<std::uint32_t> g_dmg_calls{}, g_dmg_guarded{}, g_dmg_flagged{}, g_dmg_nonzero{},
+    g_dmg_cancelled{};
 std::atomic<std::int32_t> g_dmg_lock{-1}, g_dmg_expect{}, g_dmg_real{};
+std::atomic<std::int32_t> g_dmg_min{0}, g_dmg_max{0};
 
 void __fastcall DamageDetour(void* self, void* record, void* handle, bool sync,
     void* method) noexcept {
@@ -500,15 +509,40 @@ void __fastcall DamageDetour(void* self, void* record, void* handle, bool sync,
             if (IsGuardedEntity(entity)) {
                 g_dmg_guarded.fetch_add(1, std::memory_order_relaxed);
                 g_dmg_lock.store(raw[0x68], std::memory_order_relaxed);
-                g_dmg_expect.store(
-                    *reinterpret_cast<const std::int32_t*>(raw + 0x70),
-                    std::memory_order_relaxed);
-                g_dmg_real.store(
-                    *reinterpret_cast<const std::int32_t*>(raw + 0x6C),
-                    std::memory_order_relaxed);
+                auto* expect = reinterpret_cast<std::int32_t*>(raw + 0x70);
+                auto* real = reinterpret_cast<std::int32_t*>(raw + 0x6C);
+                auto* hp_before = reinterpret_cast<float*>(raw + 0xB8);
+                auto* hp_after = reinterpret_cast<float*>(raw + 0xBC);
+                const auto before = *expect;
+                g_dmg_expect.store(before, std::memory_order_relaxed);
+                g_dmg_real.store(*real, std::memory_order_relaxed);
+                if (before != 0) {
+                    g_dmg_nonzero.fetch_add(1, std::memory_order_relaxed);
+                    // Track the signed range so a probe can tell clamped
+                    // (0) from damage that really went out.
+                    auto low = g_dmg_min.load(std::memory_order_relaxed);
+                    while (before < low &&
+                           !g_dmg_min.compare_exchange_weak(low, before,
+                               std::memory_order_relaxed)) {}
+                    auto high = g_dmg_max.load(std::memory_order_relaxed);
+                    while (before > high &&
+                           !g_dmg_max.compare_exchange_weak(high, before,
+                               std::memory_order_relaxed)) {}
+                }
                 if (raw[0x68] == 0) {
                     raw[0x68] = 1;
                     g_dmg_flagged.fetch_add(1, std::memory_order_relaxed);
+                }
+                // Packet-level floor. The client clamp can be bypassed by a hit
+                // that lands while the lock dictionary has no row (or when the
+                // boss swaps its HP bar on phase change). If this record would
+                // take the target to 0 or below, cancel it here -- before it is
+                // serialised into HurtInfo -- instead of writing HP back later.
+                if (*hp_before > 0.0f && *hp_after <= 0.0f) {
+                    *hp_after = *hp_before;
+                    *expect = 0;
+                    *real = 0;
+                    g_dmg_cancelled.fetch_add(1, std::memory_order_relaxed);
                 }
             }
         }
@@ -1121,21 +1155,31 @@ void CABBIRD_CALL Update(void*, double) {
             }
         }
         {
-            static std::uint32_t last_dmg{}, last_guarded{}, last_flagged{};
+            static std::uint32_t last_dmg{}, last_guarded{}, last_flagged{},
+                last_nonzero{}, last_cancelled{};
             const auto dmg = g_dmg_calls.load();
             const auto guarded = g_dmg_guarded.load();
             const auto flagged = g_dmg_flagged.load();
-            if (dmg != last_dmg || guarded != last_guarded || flagged != last_flagged) {
+            const auto nonzero = g_dmg_nonzero.load();
+            const auto cancelled = g_dmg_cancelled.load();
+            if (dmg != last_dmg || guarded != last_guarded || flagged != last_flagged ||
+                nonzero != last_nonzero || cancelled != last_cancelled) {
                 last_dmg = dmg;
                 last_guarded = guarded;
                 last_flagged = flagged;
+                last_nonzero = nonzero;
+                last_cancelled = cancelled;
                 if (g_core && g_core->log) {
                     const auto msg = "damage diag: records=" + std::to_string(dmg) +
                         " guardedHits=" + std::to_string(guarded) +
                         " flagged=" + std::to_string(flagged) +
+                        " nonzero=" + std::to_string(nonzero) +
+                        " cancelled=" + std::to_string(cancelled) +
                         " lastLockBlood=" + std::to_string(g_dmg_lock.load()) +
                         " lastExpectedHpChange=" + std::to_string(g_dmg_expect.load()) +
-                        " lastRealDamage=" + std::to_string(g_dmg_real.load());
+                        " lastRealDamage=" + std::to_string(g_dmg_real.load()) +
+                        " expectedMin=" + std::to_string(g_dmg_min.load()) +
+                        " expectedMax=" + std::to_string(g_dmg_max.load());
                     g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
                 }
             }
