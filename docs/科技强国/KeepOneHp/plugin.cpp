@@ -316,34 +316,53 @@ Object* FindElement(Runtime& r, Object* data, std::uint64_t unique) {
 //     which a hit lands unclamped, which is why the earlier remove+add replay
 //     still let targets die while the real dumpling held them.
 //   * No element instance is needed, and the element path is not used any more.
+// Confirmed by hook (2026-12-31, dumplings eaten): the dumpling's lock is driven by
+// LockHpElement.Execute, called ~117 times while the buff runs. BuffElement merely
+// injects that element; SpecialElement is not involved (counter stayed at 0).
+// So: drive the target's own LockHpElement every pass, exactly like the dumpling's
+// element does, and keep the raw AddLockHpData only as a fallback.
 void EnsureLock(Runtime& r, Object* data, Held& held, std::int32_t lower, bool total, bool force,
     Category category) {
-    (void)category;
-    (void)force;
     (void)total;
+    (void)force;
     if (!data) return;
     auto* property = AlivePropertyOf(r, data);
     if (!property) return;
-    // The dumpling re-applies its lock continuously (664 AddLockHpData calls in one
-    // fight, ~0.37 s apart), each time replacing the previous id. A plugin that only
-    // tops the lock up when the percentage looks low applies it once or twice and
-    // then stops, and a boss survives only until the first window where the stored
-    // id no longer holds. Replicate the dumpling: drop our previous id and add a
-    // fresh one every pass, so the lock is always re-asserted.
-    if (held.lock > 0) {
-        try { RemoveLock(r, property, held.lock); } catch (...) {}
-        held.lock = 0;
+    // 1) Drive the game's own LockHpElement if the target carries one.
+    bool driven = false;
+    try {
+        auto* elements = ElementPropertyOf(r, data);
+        if (elements) {
+            auto* list = r.Invoke(r.Method(ClassOf(r, elements), "get_existElements", "@ref"), elements);
+            for (auto* el : r.Items(list, 64)) {
+                try {
+                    const auto name = r.View().TypeName(
+                        r.Api().v1.il2cpp_class_get_type(ClassOf(r, el)));
+                    if (name.find("LockHpElement") == std::string::npos) continue;
+                    std::int32_t low = lower, high = kCeiling;
+                    bool lock_total = true;
+                    r.Invoke(r.Method(ClassOf(r, el), "SetLockPercent", "System.Void",
+                        {kInt, kInt, "System.Boolean"}), el, {&low, &high, &lock_total});
+                    r.Invoke(r.Method(ClassOf(r, el), "Execute", "System.Void"), el);
+                    driven = true;
+                    break;
+                } catch (...) {}
+            }
+        }
+    } catch (...) {}
+    // 2) Fallback: raw lock, same parameters as the dumpling.
+    if (!driven) {
+        bool lock_total = true;
+        auto low = lower;
+        auto high = kCeiling;
+        const auto id = r.Value<std::int32_t>(r.Invoke(
+            r.Method(ClassOf(r, property), "AddLockHpData", kInt, {kInt, kInt, "System.Boolean"}),
+            property, {&low, &high, &lock_total}));
+        if (id > 0) held.lock = id;
     }
-    bool lock_total = true;
-    auto low = lower;
-    auto high = kCeiling;
-    const auto id = r.Value<std::int32_t>(r.Invoke(
-        r.Method(ClassOf(r, property), "AddLockHpData", kInt, {kInt, kInt, "System.Boolean"}),
-        property, {&low, &high, &lock_total}));
-    if (id > 0) held.lock = id;
     if (!g_element_logged.exchange(true) && g_core && g_core->log) {
         const auto message = "lock applied: entity=" + std::to_string(held.entity) +
-            " lower=" + std::to_string(lower) + " id=" + std::to_string(id);
+            " lower=" + std::to_string(lower) + (driven ? " via element" : " via raw");
         g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(message));
     }
 }

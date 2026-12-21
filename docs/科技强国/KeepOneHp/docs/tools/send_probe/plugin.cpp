@@ -98,11 +98,14 @@ bool HookVoid(const char* type, const char* name, void* detour,
     Log(std::string("death hook ") + name + " create=" + std::to_string(created.code));
     return Succeeded(created);
 }
-std::atomic<std::uint32_t> g_buff_exec{}, g_inject_exec{}, g_lock_exec{};
+std::atomic<std::uint32_t> g_buff_exec{}, g_inject_exec{}, g_lock_exec{}, g_special_exec{};
 
-std::uintptr_t g_orig_buffexec{}, g_orig_injectexec{}, g_orig_lockexec{};
-CabbirdGenerationHandleV1 g_h_buffexec{}, g_h_injectexec{}, g_h_lockexec{};
-void __fastcall BuffExecDetour(void* self, void* method) noexcept {
+std::uintptr_t g_orig_buffexec{}, g_orig_injectexec{}, g_orig_lockexec{}, g_orig_special{};
+CabbirdGenerationHandleV1 g_h_buffexec{}, g_h_injectexec{}, g_h_lockexec{}, g_h_special{};
+void __fastcall SpecialExecDetour(void* self, void* method) noexcept {
+    g_special_exec.fetch_add(1, std::memory_order_relaxed);
+    if (g_orig_special) reinterpret_cast<void(__fastcall*)(void*, void*)>(g_orig_special)(self, method);
+}void __fastcall BuffExecDetour(void* self, void* method) noexcept {
     g_buff_exec.fetch_add(1, std::memory_order_relaxed);
     if (g_orig_buffexec) reinterpret_cast<void(__fastcall*)(void*, void*)>(g_orig_buffexec)(self, method);
 }
@@ -205,6 +208,8 @@ CabbirdStatusV1 CABBIRD_CALL Install(void* raw, const CabbirdIl2CppApiV2* api) n
             reinterpret_cast<void*>(&BuffExecDetour), g_orig_buffexec, g_h_buffexec);
         HookVoid("Lens.Gameplay.Modules.BigWorld.BuffElement", "ExecuteInjectElements",
             reinterpret_cast<void*>(&InjectExecDetour), g_orig_injectexec, g_h_injectexec);
+        HookVoid("Lens.Gameplay.Modules.BigWorld.SpecialElement", "Execute",
+            reinterpret_cast<void*>(&SpecialExecDetour), g_orig_special, g_h_special);
         HookVoid("Lens.Gameplay.Modules.BigWorld.LockHpElement", "Execute",
             reinterpret_cast<void*>(&LockExecDetour), g_orig_lockexec, g_h_lockexec);
         HookVoid("Lens.Gameplay.Modules.BigWorld.Service.AliveStateNetwork", "Dead",
@@ -265,6 +270,7 @@ void CABBIRD_CALL Update(void*, double) {
         " buffExec=" + std::to_string(g_buff_exec.load()) +
         " injExec=" + std::to_string(g_inject_exec.load()) +
         " lockExec=" + std::to_string(g_lock_exec.load()) +
+        " specialExec=" + std::to_string(g_special_exec.load()) +
         " | recv=" + std::to_string(g_recv_calls.load()) +
         " recvMsg=" + std::to_string(g_recv_msg.load()) + "\n");
 }
