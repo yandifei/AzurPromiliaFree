@@ -69,8 +69,12 @@ void __fastcall SendDetour(void* self, void* message, void* method) noexcept {
 std::uintptr_t g_deadOrig{}, g_remoteOrig{};
 CabbirdGenerationHandleV1 g_deadH{}, g_remoteH{};
 std::atomic<std::uint32_t> g_deadCalls{}, g_remoteCalls{};
+std::atomic_bool g_block_dead{true};
 void __fastcall DeadDetour(void* self, void* method) noexcept {
     g_deadCalls.fetch_add(1, std::memory_order_relaxed);
+    // The boss death arrives through this LOCAL path (measured: local=1 remote=0),
+    // so skipping the original here is what actually keeps it alive.
+    if (g_block_dead.load(std::memory_order_relaxed)) return;
     if (g_deadOrig) reinterpret_cast<void(__fastcall*)(void*, void*)>(g_deadOrig)(self, method);
 }
 void __fastcall RemoteDeadDetour(void* self, void* method) noexcept {
@@ -202,7 +206,7 @@ void CABBIRD_CALL Update(void*, double) {
         out += "  msgId=" + std::to_string(rec.msgId) + " proto=" + std::to_string(rec.proto) + "\n";
     }
     g_read.store(r, std::memory_order_release);
-    Log("[SEND-PROBE]\n" + out + "  death calls: local=" +
+    Log("[SEND-PROBE]\n" + out + "  block_dead=1 death calls: local=" +
         std::to_string(g_deadCalls.load()) + " remote=" + std::to_string(g_remoteCalls.load()) + "\n");
 }
 } // namespace
