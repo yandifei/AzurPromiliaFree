@@ -385,9 +385,17 @@ bool IsGuarded(std::uintptr_t network) {
     std::scoped_lock guard(g_guard_mutex);
     return g_guard_networks.count(network) != 0;
 }
+std::atomic<std::uintptr_t> g_last_dead_self{};
+std::atomic<int> g_last_dead_hit{-1};
+std::atomic<std::uint32_t> g_dead_total{};
+std::atomic<std::uint32_t> g_guard_count{};
 void __fastcall DeadDetour(void* self, void* method) noexcept {
+    g_dead_total.fetch_add(1, std::memory_order_relaxed);
     try {
-        if (IsGuarded(reinterpret_cast<std::uintptr_t>(self))) return;
+        const auto hit = IsGuarded(reinterpret_cast<std::uintptr_t>(self));
+        g_last_dead_self.store(reinterpret_cast<std::uintptr_t>(self), std::memory_order_relaxed);
+        g_last_dead_hit.store(hit ? 1 : 0, std::memory_order_relaxed);
+        if (hit) return;
     } catch (...) {}
     if (g_dead_orig)
         reinterpret_cast<void(__fastcall*)(void*, void*)>(g_dead_orig)(self, method);
@@ -519,6 +527,7 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                         if (net) {
                             std::scoped_lock guard(g_guard_mutex);
                             g_guard_networks.insert(reinterpret_cast<std::uintptr_t>(net));
+                            g_guard_count.store(static_cast<std::uint32_t>(g_guard_networks.size()));
                         }
                     }
                 } catch (...) {}
@@ -823,6 +832,20 @@ void CABBIRD_CALL Unload(void*) {
 void CABBIRD_CALL Update(void*, double) {
     try {
         if (!g_running.load()) return;
+        {
+            static std::uint32_t last_reported{};
+            const auto total = g_dead_total.load();
+            if (total != last_reported) {
+                last_reported = total;
+                if (g_core && g_core->log) {
+                    const auto msg = "dead diag: calls=" + std::to_string(total) +
+                        " guards=" + std::to_string(g_guard_count.load()) +
+                        " lastSelf=" + std::to_string(g_last_dead_self.load()) +
+                        " hit=" + std::to_string(g_last_dead_hit.load());
+                    g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
+                }
+            }
+        }
         if (!g_hook_installed.load() && g_il2cpp && g_meta && g_hook)
             static_cast<void>(g_il2cpp->with_runtime_v2(g_il2cpp->user, InstallDeathHook, nullptr));
         // Desired first, then the hotkey helper may override the effective copy.
