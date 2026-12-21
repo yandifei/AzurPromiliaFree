@@ -98,22 +98,10 @@ bool HookVoid(const char* type, const char* name, void* detour,
     Log(std::string("death hook ") + name + " create=" + std::to_string(created.code));
     return Succeeded(created);
 }
-std::atomic<std::uint32_t> g_inject_calls{}, g_buff_exec{}, g_inject_exec{}, g_lock_exec{};
-std::atomic<std::int32_t> g_last_cfg{-1}, g_last_t1{-1}, g_last_t2{-1}, g_last_a2{-1};
-std::uintptr_t g_orig_inject{}, g_orig_buffexec{}, g_orig_injectexec{}, g_orig_lockexec{};
-CabbirdGenerationHandleV1 g_h_inject{}, g_h_buffexec{}, g_h_injectexec{}, g_h_lockexec{};
-void __fastcall InjectDetour(std::int32_t a, std::int32_t b, std::int32_t c, std::int32_t d,
-    void* rest) noexcept {
-    g_inject_calls.fetch_add(1, std::memory_order_relaxed);
-    g_last_cfg.store(a, std::memory_order_relaxed);
-    g_last_a2.store(b, std::memory_order_relaxed);
-    g_last_t1.store(c, std::memory_order_relaxed);
-    g_last_t2.store(d, std::memory_order_relaxed);
-    if (g_orig_inject) {
-        using Fn = void(__fastcall*)(std::int32_t, std::int32_t, std::int32_t, std::int32_t, void*);
-        reinterpret_cast<Fn>(g_orig_inject)(a, b, c, d, rest);
-    }
-}
+std::atomic<std::uint32_t> g_buff_exec{}, g_inject_exec{}, g_lock_exec{};
+
+std::uintptr_t g_orig_buffexec{}, g_orig_injectexec{}, g_orig_lockexec{};
+CabbirdGenerationHandleV1 g_h_buffexec{}, g_h_injectexec{}, g_h_lockexec{};
 void __fastcall BuffExecDetour(void* self, void* method) noexcept {
     g_buff_exec.fetch_add(1, std::memory_order_relaxed);
     if (g_orig_buffexec) reinterpret_cast<void(__fastcall*)(void*, void*)>(g_orig_buffexec)(self, method);
@@ -182,30 +170,6 @@ CabbirdStatusV1 CABBIRD_CALL Install(void* raw, const CabbirdIl2CppApiV2* api) n
         // Death paths: RemoteEntityDead is the server-driven one; Dead is the local one.
         HookVoid("Lens.Gameplay.Modules.BigWorld.Service.AliveStateNetwork", "RemoteEntityDead",
             reinterpret_cast<void*>(&RemoteDeadDetour), g_remoteOrig, g_remoteH);
-        // Element chain: everything the dumpling touches.
-        {
-            const CabbirdStringViewV1 injArgs[] = {
-                StringView("System.Int32"), StringView("System.Int32"), StringView("System.Int32"),
-                StringView("System.Int32"),
-                StringView("Lens.Gameplay.Modules.BigWorld.AddElementStruct"),
-                StringView("CustomBattleVerifyInfo"),
-                StringView("System.Collections.Generic.List<Protocal.Cs.AttributeEntry>"),
-                StringView("System.Int32"),
-                StringView("System.Collections.Generic.List<Protocal.Cs.BattleLinkNode>"),
-                StringView("System.Int32"), StringView("System.UInt64"), StringView("System.Int32")};
-            const CabbirdUnityMethodRequestV1 ireq{sizeof(ireq), CABBIRD_UNITY_METHOD_V1_STATIC,
-                StringView("GameAssembly.dll"),
-                StringView("Lens.Gameplay.Modules.BigWorld.AliveElementSystem"),
-                StringView("InjectElement"), StringView("System.Void"), injArgs, 12};
-            CabbirdUnityMethodResultV1 ires{sizeof(ires)};
-            const auto ist = g_meta->resolve_method(g_meta->user, &ireq, &ires);
-            Log("inject resolve code=" + std::to_string(ist.code));
-            if (Succeeded(ist) && ires.address) {
-                CabbirdHookRequestV1 ihr{sizeof(ihr), CABBIRD_HOOK_V1_FUNCTION, ires.address,
-                    reinterpret_cast<void*>(&InjectDetour), StringView("inject")};
-                static_cast<void>(g_hook->create(g_hook->user, &ihr, &g_orig_inject, &g_h_inject));
-            }
-        }
         HookVoid("Lens.Gameplay.Modules.BigWorld.BuffElement", "Execute",
             reinterpret_cast<void*>(&BuffExecDetour), g_orig_buffexec, g_h_buffexec);
         HookVoid("Lens.Gameplay.Modules.BigWorld.BuffElement", "ExecuteInjectElements",
@@ -267,11 +231,6 @@ void CABBIRD_CALL Update(void*, double) {
     g_read.store(r, std::memory_order_release);
     Log("[SEND-PROBE]\n" + out + "  elem: inject=" +
         std::to_string(g_deadCalls.load()) + " remote=" + std::to_string(g_remoteCalls.load()) +
-        " | inject=" + std::to_string(g_inject_calls.load()) +
-        " cfg=" + std::to_string(g_last_cfg.load()) +
-        " t1=" + std::to_string(g_last_t1.load()) +
-        " t2=" + std::to_string(g_last_t2.load()) +
-        " a2=" + std::to_string(g_last_a2.load()) +
         " buffExec=" + std::to_string(g_buff_exec.load()) +
         " injExec=" + std::to_string(g_inject_exec.load()) +
         " lockExec=" + std::to_string(g_lock_exec.load()) + "\n");
