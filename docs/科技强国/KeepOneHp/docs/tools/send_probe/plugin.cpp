@@ -66,6 +66,34 @@ void __fastcall SendDetour(void* self, void* message, void* method) noexcept {
     }
 }
 
+std::uintptr_t g_deadOrig{}, g_remoteOrig{};
+CabbirdGenerationHandleV1 g_deadH{}, g_remoteH{};
+std::atomic<std::uint32_t> g_deadCalls{}, g_remoteCalls{};
+void __fastcall DeadDetour(void* self, void* method) noexcept {
+    g_deadCalls.fetch_add(1, std::memory_order_relaxed);
+    if (g_deadOrig) reinterpret_cast<void(__fastcall*)(void*, void*)>(g_deadOrig)(self, method);
+}
+void __fastcall RemoteDeadDetour(void* self, void* method) noexcept {
+    g_remoteCalls.fetch_add(1, std::memory_order_relaxed);
+    if (g_remoteOrig) reinterpret_cast<void(__fastcall*)(void*, void*)>(g_remoteOrig)(self, method);
+}
+bool HookVoid(const char* type, const char* name, void* detour,
+    std::uintptr_t& orig, CabbirdGenerationHandleV1& handle) {
+    const CabbirdUnityMethodRequestV1 req{sizeof(req), CABBIRD_UNITY_METHOD_V1_INSTANCE,
+        StringView(kModule), StringView(type), StringView(name),
+        StringView("System.Void"), nullptr, 0};
+    CabbirdUnityMethodResultV1 res{sizeof(res)};
+    const auto st = g_meta->resolve_method(g_meta->user, &req, &res);
+    if (!Succeeded(st) || !res.address) {
+        Log(std::string("death hook resolve failed: ") + name + " code=" + std::to_string(st.code));
+        return false;
+    }
+    CabbirdHookRequestV1 hr{sizeof(hr), CABBIRD_HOOK_V1_FUNCTION, res.address, detour,
+        StringView(name)};
+    const auto created = g_hook->create(g_hook->user, &hr, &orig, &handle);
+    Log(std::string("death hook ") + name + " create=" + std::to_string(created.code));
+    return Succeeded(created);
+}
 CabbirdStatusV1 CABBIRD_CALL Install(void* raw, const CabbirdIl2CppApiV2* api) noexcept {
     try {
         if (!api) return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
@@ -89,6 +117,17 @@ CabbirdStatusV1 CABBIRD_CALL Install(void* raw, const CabbirdIl2CppApiV2* api) n
                 } catch (...) {}
             }
             Log(std::string(className) + " methods: " + out);
+            // Resolve the AliveStateNetwork field by name+type via the metadata
+            // service; no hardcoded offset and no ABI guessing.
+            CabbirdUnityFieldRequestV1 freq{sizeof(freq), sizeof(void*),
+                StringView("Lens.Gameplay.Modules.BigWorld.AliveEntity"),
+                StringView("<aliveStateNetwork>k__BackingField"),
+                StringView("Lens.Gameplay.Modules.BigWorld.Service.AliveStateNetwork")};
+            CabbirdUnityFieldResultV1 fres{sizeof(fres)};
+            const auto fst = g_meta->resolve_instance_field(g_meta->user, &freq, &fres);
+            Log("AliveEntity.aliveStateNetwork code=" + std::to_string(fst.code) +
+                " offset=" + std::to_string(fres.offset) +
+                " size=" + std::to_string(fres.storage_size));
         }
         }
     } catch (...) {}
@@ -108,6 +147,11 @@ CabbirdStatusV1 CABBIRD_CALL Install(void* raw, const CabbirdIl2CppApiV2* api) n
         CabbirdHookRequestV1 hr{sizeof(hr), CABBIRD_HOOK_V1_FUNCTION, res.address,
             reinterpret_cast<void*>(&SendDetour), StringView("send-probe")};
         const auto created = g_hook->create(g_hook->user, &hr, &g_orig, &g_handle);
+        // Death paths: RemoteEntityDead is the server-driven one; Dead is the local one.
+        HookVoid("Lens.Gameplay.Modules.BigWorld.Service.AliveStateNetwork", "RemoteEntityDead",
+            reinterpret_cast<void*>(&RemoteDeadDetour), g_remoteOrig, g_remoteH);
+        HookVoid("Lens.Gameplay.Modules.BigWorld.Service.AliveStateNetwork", "Dead",
+            reinterpret_cast<void*>(&DeadDetour), g_deadOrig, g_deadH);
         Log("send hook: rva=0x" + std::to_string(res.rva) + " create=" +
             std::to_string(created.code) + " orig=" + std::to_string(g_orig));
         g_installed.store(true);
@@ -158,7 +202,8 @@ void CABBIRD_CALL Update(void*, double) {
         out += "  msgId=" + std::to_string(rec.msgId) + " proto=" + std::to_string(rec.proto) + "\n";
     }
     g_read.store(r, std::memory_order_release);
-    Log("[SEND-PROBE]\n" + out);
+    Log("[SEND-PROBE]\n" + out + "  death calls: local=" +
+        std::to_string(g_deadCalls.load()) + " remote=" + std::to_string(g_remoteCalls.load()) + "\n");
 }
 } // namespace
 
