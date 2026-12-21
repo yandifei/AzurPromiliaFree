@@ -114,6 +114,24 @@ void __fastcall LockExecDetour(void* self, void* method) noexcept {
     g_lock_exec.fetch_add(1, std::memory_order_relaxed);
     if (g_orig_lockexec) reinterpret_cast<void(__fastcall*)(void*, void*)>(g_orig_lockexec)(self, method);
 }
+std::atomic<std::uint32_t> g_recv_calls{};
+std::atomic<std::uint16_t> g_recv_msg{0};
+std::uintptr_t g_recv_orig{};
+CabbirdGenerationHandleV1 g_recv_handle{};
+// Inbound side of the same channel: same NetMsgData layout, so msgId sits at +2.
+void __fastcall RecvDetour(void* self, void* message, void* method) noexcept {
+    try {
+        g_recv_calls.fetch_add(1, std::memory_order_relaxed);
+        if (message) {
+            std::uint16_t id{};
+            std::memcpy(&id, reinterpret_cast<const void*>(
+                reinterpret_cast<std::uintptr_t>(message) + 2), sizeof(id));
+            g_recv_msg.store(id, std::memory_order_relaxed);
+        }
+    } catch (...) {}
+    if (g_recv_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*, void*)>(g_recv_orig)(self, message, method);
+}
 CabbirdStatusV1 CABBIRD_CALL Install(void* raw, const CabbirdIl2CppApiV2* api) noexcept {
     try {
         if (!api) return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
@@ -167,6 +185,19 @@ CabbirdStatusV1 CABBIRD_CALL Install(void* raw, const CabbirdIl2CppApiV2* api) n
         CabbirdHookRequestV1 hr{sizeof(hr), CABBIRD_HOOK_V1_FUNCTION, res.address,
             reinterpret_cast<void*>(&SendDetour), StringView("send-probe")};
         const auto created = g_hook->create(g_hook->user, &hr, &g_orig, &g_handle);
+        // Inbound: OnReceiveMsg(INetMsg) on the same class.
+        {
+            const CabbirdStringViewV1 args2[]{StringView(kMsg)};
+            const CabbirdUnityMethodRequestV1 rreq{sizeof(rreq), CABBIRD_UNITY_METHOD_V1_INSTANCE,
+                StringView(kModule), StringView(kChannel), StringView("OnReceiveMsg"),
+                StringView("System.Void"), args2, 1};
+            CabbirdUnityMethodResultV1 rres{sizeof(rres)};
+            if (Succeeded(g_meta->resolve_method(g_meta->user, &rreq, &rres)) && rres.address) {
+                CabbirdHookRequestV1 rhr{sizeof(rhr), CABBIRD_HOOK_V1_FUNCTION, rres.address,
+                    reinterpret_cast<void*>(&RecvDetour), StringView("recv")};
+                static_cast<void>(g_hook->create(g_hook->user, &rhr, &g_recv_orig, &g_recv_handle));
+            }
+        }
         // Death paths: RemoteEntityDead is the server-driven one; Dead is the local one.
         HookVoid("Lens.Gameplay.Modules.BigWorld.Service.AliveStateNetwork", "RemoteEntityDead",
             reinterpret_cast<void*>(&RemoteDeadDetour), g_remoteOrig, g_remoteH);
@@ -233,7 +264,9 @@ void CABBIRD_CALL Update(void*, double) {
         std::to_string(g_deadCalls.load()) + " remote=" + std::to_string(g_remoteCalls.load()) +
         " buffExec=" + std::to_string(g_buff_exec.load()) +
         " injExec=" + std::to_string(g_inject_exec.load()) +
-        " lockExec=" + std::to_string(g_lock_exec.load()) + "\n");
+        " lockExec=" + std::to_string(g_lock_exec.load()) +
+        " | recv=" + std::to_string(g_recv_calls.load()) +
+        " recvMsg=" + std::to_string(g_recv_msg.load()) + "\n");
 }
 } // namespace
 
