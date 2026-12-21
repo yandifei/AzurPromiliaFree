@@ -95,15 +95,28 @@ if (!(current > 0 && current <= lower)) {        // 已锁且不比我们宽松 
 
 ### 3.2 包级兜底（`DamageService.AddDamageData` detour）
 
-在伤害记录被序列化成 `HurtInfo` **之前**做最后一道闸：
+在伤害记录被序列化成 `HurtInfo` **之前**做最后一道闸。
+
+为什么这一层必须有：04:15 的日志里，打在锁血目标上的记录是
+`nonzero=5 lastExpectedHpChange=-27 lastLockBlood=0` —— **非 0 伤害、且 `IsLockBlood` 为 0
+时就已经在往外发了**。只靠客户端 clamp 不够。
+
+判定用两路独立信号，任一命中就钳制：
 
 ```cpp
-if (*hp_before > 0.0f && *hp_after <= 0.0f) {   // 这一击会打死
-    *hp_after  = *hp_before;                    // 血量不动
-    *expect    = 0;                             // HurtInfo.hpChange = 0
-    *real      = 0;                             // HurtInfo.realDamage = 0
+// 信号一：记录自带的 hpBefore/hpAfter（可能还没填）
+if (hpBefore > 0 && hpAfter <= 0) { hpAfter = hpBefore; allowed = 0; lethal = true; }
+// 信号二：插件上一轮 pass 缓存的当前血量与地板（1% × maxHp）
+else if (expect < 0 && hp + expect < floor) {
+    allowed = max(0, floor - hp);   // 只允许掉到地板
+    hpAfter = hp + allowed;
+    lethal  = true;
 }
+if (lethal) { expect = allowed; real = 0; }   // 写进 HurtInfo.hpChange / realDamage
 ```
+
+缓存（`hp`、`floor`）每轮 pass 刷新，并带 `tick`；超过 40 轮未刷新视为过期、不再参与钳制——
+避免实体地址被复用后误锁到别的怪。
 
 只对**本插件正在锁血的目标**生效；普通怪、队友、场景物一个字节都不动。
 
@@ -133,6 +146,9 @@ damage diag: records=R guardedHits=G flagged=F nonzero=N cancelled=C
 | `nonzero` | 上报血量变化 ≠ 0 的记录数；一直涨说明锁没 clamp 住 |
 | `cancelled` | 被包级兜底拦下的致死记录数 |
 | `expectedMin/Max` | 上报伤害的区间；`Max` 若是很大的正数 = 在给 BOSS 回血，负数才是伤害 |
+
+注意：`nonzero` **正常就应该涨**（说明伤害确实在往外发），关键看 `cancelled` 有没有在血量接近地板时增长，
+以及 BOSS 有没有活下来。
 
 配合 DumplingChain 的实体时间线（保持开启）：
 

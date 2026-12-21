@@ -464,29 +464,58 @@ void __fastcall EmDeadDetour(std::int32_t id, bool fromServer, void* method) noe
 // enough: the server still removed the boss, so the flag is what we set.
 // ---------------------------------------------------------------------------
 constexpr std::size_t kMaxGuardedEntities = 64;
-std::atomic<std::uintptr_t> g_guarded_entities[kMaxGuardedEntities]{};
+// Per locked target we cache the current bar HP and the absolute floor (1% of
+// maxHp). The damage hook uses them to decide whether a record would be lethal
+// without depending on DamageRecord.hpBefore/hpAfter, which may not be filled in
+// yet when AddDamageData runs.
+struct GuardedTarget {
+    std::atomic<std::uintptr_t> entity{};
+    std::atomic<float> hp{0.0f};
+    std::atomic<float> floor{0.0f};
+    std::atomic<std::uint32_t> tick{0};
+};
+GuardedTarget g_guarded_entities[kMaxGuardedEntities]{};
 std::atomic<std::uint32_t> g_guarded_cursor{};
+// Incremented once per lock pass. Entries that stop being refreshed (target
+// died, slot reused by the allocator) go stale and are ignored by the damage
+// hook instead of freezing an unrelated entity.
+std::atomic<std::uint32_t> g_pass_tick{};
 
-bool IsGuardedEntity(std::uintptr_t entity) {
-    if (!entity) return false;
+GuardedTarget* FindGuarded(std::uintptr_t entity) {
+    if (!entity) return nullptr;
     for (auto& slot : g_guarded_entities)
-        if (slot.load(std::memory_order_relaxed) == entity) return true;
-    return false;
+        if (slot.entity.load(std::memory_order_relaxed) == entity) return &slot;
+    return nullptr;
+}
+bool IsGuardedEntity(std::uintptr_t entity) {
+    return FindGuarded(entity) != nullptr;
+}
+void UpdateGuardedHp(std::uintptr_t entity, float hp, float floor) {
+    if (auto* slot = FindGuarded(entity)) {
+        slot->hp.store(hp, std::memory_order_relaxed);
+        slot->floor.store(floor, std::memory_order_relaxed);
+        slot->tick.store(g_pass_tick.load(std::memory_order_relaxed),
+            std::memory_order_relaxed);
+    }
 }
 void RegisterGuardedEntity(std::uintptr_t entity) {
     if (!entity) return;
     for (auto& slot : g_guarded_entities) {
-        const auto current = slot.load(std::memory_order_relaxed);
+        const auto current = slot.entity.load(std::memory_order_relaxed);
         if (current == entity) return;
         if (current == 0) {
             std::uintptr_t empty{};
-            if (slot.compare_exchange_strong(empty, entity, std::memory_order_relaxed)) return;
+            if (slot.entity.compare_exchange_strong(empty, entity, std::memory_order_relaxed))
+                return;
         }
     }
     // Table full: replace round-robin. Stale slots are harmless because every
     // live target re-registers on each lock pass.
-    g_guarded_entities[g_guarded_cursor.fetch_add(1, std::memory_order_relaxed) %
-        kMaxGuardedEntities].store(entity, std::memory_order_relaxed);
+    auto& slot = g_guarded_entities[g_guarded_cursor.fetch_add(
+        1, std::memory_order_relaxed) % kMaxGuardedEntities];
+    slot.hp.store(0.0f, std::memory_order_relaxed);
+    slot.floor.store(0.0f, std::memory_order_relaxed);
+    slot.entity.store(entity, std::memory_order_relaxed);
 }
 
 std::uintptr_t g_dmg_orig{};
@@ -506,7 +535,12 @@ void __fastcall DamageDetour(void* self, void* record, void* handle, bool sync,
             const auto target = *reinterpret_cast<const std::uintptr_t*>(raw + 0x60);
             std::uintptr_t entity{};
             if (target) entity = *reinterpret_cast<const std::uintptr_t*>(target + 0x10);
-            if (IsGuardedEntity(entity)) {
+            auto* slot = FindGuarded(entity);
+            if (slot != nullptr &&
+                g_pass_tick.load(std::memory_order_relaxed) -
+                    slot->tick.load(std::memory_order_relaxed) > 40)
+                slot = nullptr; // stale: target no longer refreshed by a lock pass
+            if (slot != nullptr) {
                 g_dmg_guarded.fetch_add(1, std::memory_order_relaxed);
                 g_dmg_lock.store(raw[0x68], std::memory_order_relaxed);
                 auto* expect = reinterpret_cast<std::int32_t*>(raw + 0x70);
@@ -535,12 +569,30 @@ void __fastcall DamageDetour(void* self, void* record, void* handle, bool sync,
                 }
                 // Packet-level floor. The client clamp can be bypassed by a hit
                 // that lands while the lock dictionary has no row (or when the
-                // boss swaps its HP bar on phase change). If this record would
-                // take the target to 0 or below, cancel it here -- before it is
-                // serialised into HurtInfo -- instead of writing HP back later.
+                // boss swaps its HP bar on phase change). Clamp the reported
+                // change here -- before it is serialised into HurtInfo -- so the
+                // server never receives a lethal amount.
+                //
+                // Two independent signals: the record's own hpBefore/hpAfter
+                // (may still be zero at this point) and the HP/floor this plugin
+                // cached during the last lock pass.
+                const auto known_hp = slot->hp.load(std::memory_order_relaxed);
+                const auto floor_hp = slot->floor.load(std::memory_order_relaxed);
+                std::int32_t allowed = before;
+                bool lethal = false;
                 if (*hp_before > 0.0f && *hp_after <= 0.0f) {
+                    lethal = true;
+                    allowed = 0;
                     *hp_after = *hp_before;
-                    *expect = 0;
+                } else if (before < 0 && known_hp > 0.0f && floor_hp > 0.0f &&
+                           known_hp + static_cast<float>(before) < floor_hp) {
+                    lethal = true;
+                    const auto room = floor_hp - known_hp;
+                    allowed = room > 0.0f ? static_cast<std::int32_t>(room) : 0;
+                    *hp_after = known_hp + static_cast<float>(allowed);
+                }
+                if (lethal) {
+                    *expect = allowed;
                     *real = 0;
                     g_dmg_cancelled.fetch_add(1, std::memory_order_relaxed);
                 }
@@ -717,6 +769,7 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
         ResolveEnums(r, state);
 
         std::map<std::int32_t, Held> live;
+        g_pass_tick.fetch_add(1, std::memory_order_relaxed);
         auto* list = r.Invoke(r.Method(kManager, "GetAllMonsters", kMonsters, {}, true));
         for (auto* handle : r.Items(list)) {
             try {
@@ -816,6 +869,18 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                     auto* ent = r.Invoke(r.Method(ClassOf(r, handle), "get_entity", kEntity), handle);
                     if (ent) {
                         RegisterGuardedEntity(reinterpret_cast<std::uintptr_t>(ent));
+                        // Cache HP and the absolute floor for the packet-level
+                        // guard in the damage hook.
+                        try {
+                            if (auto* prop = AlivePropertyOf(r, data)) {
+                                const auto hp = Get<float>(r, prop, "hp", "System.Single");
+                                const auto max_hp = Get<float>(r, prop, "maxHp", "System.Single");
+                                const auto floor_hp = max_hp *
+                                    static_cast<float>(FloorOf(category)) / 10000.0f;
+                                UpdateGuardedHp(reinterpret_cast<std::uintptr_t>(ent),
+                                    hp, floor_hp);
+                            }
+                        } catch (...) {}
                         auto* net = r.Ref(ent, "<aliveStateNetwork>k__BackingField", "@ref");
                         if (net) {
                             std::scoped_lock guard(g_guard_mutex);
