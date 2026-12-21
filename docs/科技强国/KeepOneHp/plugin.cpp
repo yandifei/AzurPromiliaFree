@@ -362,6 +362,12 @@ void EnsureLock(Runtime& r, Object* data, Held& held, std::int32_t lower, bool t
     } catch (...) {}
     // 2) Fallback: raw lock, same parameters as the dumpling.
     if (!driven) {
+        // Replace our previous id instead of stacking a new one every pass
+        // (observed rows growing by ~17/s without this).
+        if (held.lock > 0) {
+            try { RemoveLock(r, property, held.lock); } catch (...) {}
+            held.lock = 0;
+        }
         bool lock_total = true;
         auto low = lower;
         auto high = kCeiling;
@@ -425,6 +431,19 @@ std::uintptr_t g_remote_orig{}, g_check_orig{}, g_status_orig{};
 CabbirdGenerationHandleV1 g_remote_handle{}, g_check_handle{}, g_status_handle{};
 std::atomic<std::uint32_t> g_remote_calls{}, g_check_calls{}, g_status_calls{};
 std::atomic<int> g_status_hit{-1};
+std::uintptr_t g_emdead_orig{};
+CabbirdGenerationHandleV1 g_emdead_handle{};
+std::atomic<std::uint32_t> g_emdead_calls{};
+std::atomic<std::int32_t> g_emdead_last{-1};
+// EntityManager.OnEntityDead(Int32, Boolean) is the game's own death notification
+// (GlobalExtermination already hooks it for kill counting).
+void __fastcall EmDeadDetour(std::int32_t id, bool fromServer, void* method) noexcept {
+    g_emdead_calls.fetch_add(1, std::memory_order_relaxed);
+    g_emdead_last.store(id, std::memory_order_relaxed);
+    if (g_emdead_orig)
+        reinterpret_cast<void(__fastcall*)(std::int32_t, bool, void*)>(g_emdead_orig)(
+            id, fromServer, method);
+}
 void __fastcall RemoteDeadDetour(void* self, void* method) noexcept {
     g_remote_calls.fetch_add(1, std::memory_order_relaxed);
     try {
@@ -526,6 +545,20 @@ CabbirdStatusV1 CABBIRD_CALL InstallDeathHook(void*, const CabbirdIl2CppApiV2*) 
                 CabbirdHookRequestV1 rq2{sizeof(rq2), CABBIRD_HOOK_V1_FUNCTION, rs.address,
                     reinterpret_cast<void*>(&StatusChangeDetour), StringView("OnStatusChange")};
                 static_cast<void>(g_hook->create(g_hook->user, &rq2, &g_status_orig, &g_status_handle));
+            }
+        }
+        {
+            const CabbirdStringViewV1 emArgs[] = {
+                StringView("System.Int32"), StringView("System.Boolean")};
+            const CabbirdUnityMethodRequestV1 rq{sizeof(rq), CABBIRD_UNITY_METHOD_V1_STATIC,
+                StringView("GameAssembly.dll"),
+                StringView("Lens.Gameplay.Modules.BigWorld.EntityManager"),
+                StringView("OnEntityDead"), StringView("System.Void"), emArgs, 2};
+            CabbirdUnityMethodResultV1 rs{sizeof(rs)};
+            if (Succeeded(g_meta->resolve_method(g_meta->user, &rq, &rs)) && rs.address) {
+                CabbirdHookRequestV1 rq2{sizeof(rq2), CABBIRD_HOOK_V1_FUNCTION, rs.address,
+                    reinterpret_cast<void*>(&EmDeadDetour), StringView("OnEntityDead")};
+                static_cast<void>(g_hook->create(g_hook->user, &rq2, &g_emdead_orig, &g_emdead_handle));
             }
         }
         return created;
@@ -958,10 +991,12 @@ void CABBIRD_CALL Update(void*, double) {
     try {
         if (!g_running.load()) return;
         {
-            static std::uint32_t last_reported{};
+            static std::uint32_t last_reported{}, last_em{};
             const auto total = g_dead_total.load();
-            if (total != last_reported) {
+            const auto em = g_emdead_calls.load();
+            if (total != last_reported || em != last_em) {
                 last_reported = total;
+                last_em = em;
                 if (g_core && g_core->log) {
                     const auto msg = "dead diag: calls=" + std::to_string(total) +
                         " guards=" + std::to_string(g_guard_count.load()) +
@@ -972,7 +1007,9 @@ void CABBIRD_CALL Update(void*, double) {
                         " remote=" + std::to_string(g_remote_calls.load()) +
                         " check=" + std::to_string(g_check_calls.load()) +
                         " status=" + std::to_string(g_status_calls.load()) +
-                        " statusHit=" + std::to_string(g_status_hit.load());
+                        " statusHit=" + std::to_string(g_status_hit.load()) +
+                        " emDead=" + std::to_string(g_emdead_calls.load()) +
+                        " emDeadLast=" + std::to_string(g_emdead_last.load());
                     g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
                 }
             }
