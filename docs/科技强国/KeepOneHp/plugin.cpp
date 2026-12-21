@@ -389,6 +389,19 @@ std::atomic<std::uintptr_t> g_last_dead_self{};
 std::atomic<int> g_last_dead_hit{-1};
 std::atomic<std::uint32_t> g_dead_total{};
 std::atomic<std::uint32_t> g_guard_count{};
+std::uintptr_t g_main_orig{};
+CabbirdGenerationHandleV1 g_main_handle{};
+std::atomic<std::uint32_t> g_main_calls{};
+std::atomic<int> g_main_hit{-1};
+void __fastcall MainDeadDetour(void* self, void* method) noexcept {
+    g_main_calls.fetch_add(1, std::memory_order_relaxed);
+    try {
+        const auto hit = IsGuarded(reinterpret_cast<std::uintptr_t>(self));
+        g_main_hit.store(hit ? 1 : 0, std::memory_order_relaxed);
+        if (hit) return;
+    } catch (...) {}
+    if (g_main_orig) reinterpret_cast<void(__fastcall*)(void*, void*)>(g_main_orig)(self, method);
+}
 void __fastcall DeadDetour(void* self, void* method) noexcept {
     g_dead_total.fetch_add(1, std::memory_order_relaxed);
     try {
@@ -414,6 +427,18 @@ CabbirdStatusV1 CABBIRD_CALL InstallDeathHook(void*, const CabbirdIl2CppApiV2*) 
             reinterpret_cast<void*>(&DeadDetour), StringView("keep-one-hp.dead")};
         const auto created = g_hook->create(g_hook->user, &hr, &g_dead_orig, &g_dead_handle);
         if (Succeeded(created)) g_hook_installed.store(true);
+        // Same class, second death entry: MainControlDead. Measured Dead hit=1 but the
+        // boss still died, so one of the other entries must be the real path.
+        const CabbirdUnityMethodRequestV1 req2{sizeof(req2), CABBIRD_UNITY_METHOD_V1_INSTANCE,
+            StringView("GameAssembly.dll"),
+            StringView("Lens.Gameplay.Modules.BigWorld.Service.AliveStateNetwork"),
+            StringView("MainControlDead"), StringView("System.Void"), nullptr, 0};
+        CabbirdUnityMethodResultV1 res2{sizeof(res2)};
+        if (Succeeded(g_meta->resolve_method(g_meta->user, &req2, &res2)) && res2.address) {
+            CabbirdHookRequestV1 hr2{sizeof(hr2), CABBIRD_HOOK_V1_FUNCTION, res2.address,
+                reinterpret_cast<void*>(&MainDeadDetour), StringView("keep-one-hp.maindead")};
+            static_cast<void>(g_hook->create(g_hook->user, &hr2, &g_main_orig, &g_main_handle));
+        }
         return created;
     } catch (...) { return Status(CABBIRD_STATUS_V1_FAILED); }
 }
@@ -841,7 +866,9 @@ void CABBIRD_CALL Update(void*, double) {
                     const auto msg = "dead diag: calls=" + std::to_string(total) +
                         " guards=" + std::to_string(g_guard_count.load()) +
                         " lastSelf=" + std::to_string(g_last_dead_self.load()) +
-                        " hit=" + std::to_string(g_last_dead_hit.load());
+                        " hit=" + std::to_string(g_last_dead_hit.load()) +
+                        " mainCalls=" + std::to_string(g_main_calls.load()) +
+                        " mainHit=" + std::to_string(g_main_hit.load());
                     g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
                 }
             }
