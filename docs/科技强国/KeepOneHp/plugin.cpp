@@ -987,6 +987,94 @@ CabbirdGenerationHandleV1 g_inject_handle{};
 std::atomic<std::uint32_t> g_inject_calls{};
 std::atomic<std::int32_t> g_inject_a{}, g_inject_b{}, g_inject_c{}, g_inject_d{};
 std::atomic<std::int64_t> g_inject_g{};
+// ---------------------------------------------------------------------------
+// Element creation chain. Measured 06:54: eating a dumpling does NOT go through
+// AliveElementSystem.InjectElement (inject=0), it goes through
+// BuffElement.ExecuteInjectElements (injExec=7) -> BaseElement.ParseChild(...)
+// and the change is reported with BattleService.AddBuffInfo.
+//
+//   BaseElement.ParseChild(UObjectId)         protected, structure by hidden ptr
+//   BaseElement.ParseChild(ConfigObject)      protected, 1 reference
+//   BaseElement.SetChildElement(IElement)     virtual, 1 reference
+//   BaseElement.OnSycServerElementData(SCElementDataSync)  1 reference (inbound)
+//   LockHpElement.LockHp(Int32,Int32,Int32,Boolean)  public static, returns UInt64
+//   LockHpElement.Execute()                   virtual, no arguments
+//
+// LockHp disassembly (0x19245D0) calls EntityManager.GetEntity with its first
+// argument, then ConfigManager.GetElement with the constant 0x2A09C6B2, so it is
+// "create the common lock element on this entity id". That is the cleanest way to
+// give a boss a real LockHpElement instead of hand-editing the lock dictionary.
+// ---------------------------------------------------------------------------
+std::uintptr_t g_lockhp_orig{};
+CabbirdGenerationHandleV1 g_lockhp_handle{};
+std::atomic<std::uint32_t> g_lockhp_calls{};
+std::atomic<std::int32_t> g_lockhp_a{}, g_lockhp_b{}, g_lockhp_c{}, g_lockhp_flag{};
+std::uint64_t __fastcall LockHpDetour(std::int32_t a, std::int32_t b, std::int32_t c, bool flag,
+    void* method) noexcept {
+    g_lockhp_calls.fetch_add(1, std::memory_order_relaxed);
+    g_lockhp_a.store(a, std::memory_order_relaxed);
+    g_lockhp_b.store(b, std::memory_order_relaxed);
+    g_lockhp_c.store(c, std::memory_order_relaxed);
+    g_lockhp_flag.store(flag ? 1 : 0, std::memory_order_relaxed);
+    if (g_lockhp_orig)
+        return reinterpret_cast<std::uint64_t(__fastcall*)(std::int32_t, std::int32_t,
+            std::int32_t, bool, void*)>(g_lockhp_orig)(a, b, c, flag, method);
+    return 0;
+}
+std::uintptr_t g_parseu_orig{};
+CabbirdGenerationHandleV1 g_parseu_handle{};
+std::atomic<std::uint32_t> g_parseu_calls{};
+std::atomic<std::int64_t> g_parseu_local{};
+Object* __fastcall ParseChildUObjectDetour(void* self, const void* object_id, void* method) noexcept {
+    g_parseu_calls.fetch_add(1, std::memory_order_relaxed);
+    try {
+        if (object_id) {
+            std::int64_t local{};
+            std::memcpy(&local, object_id, sizeof(local)); // UObjectId.localId @+0
+            g_parseu_local.store(local, std::memory_order_relaxed);
+        }
+    } catch (...) {}
+    if (g_parseu_orig)
+        return reinterpret_cast<Object*(__fastcall*)(void*, const void*, void*)>(g_parseu_orig)(
+            self, object_id, method);
+    return nullptr;
+}
+std::uintptr_t g_parsec_orig{};
+CabbirdGenerationHandleV1 g_parsec_handle{};
+std::atomic<std::uint32_t> g_parsec_calls{};
+Object* __fastcall ParseChildConfigDetour(void* self, void* config, void* method) noexcept {
+    g_parsec_calls.fetch_add(1, std::memory_order_relaxed);
+    if (g_parsec_orig)
+        return reinterpret_cast<Object*(__fastcall*)(void*, void*, void*)>(g_parsec_orig)(
+            self, config, method);
+    return nullptr;
+}
+std::uintptr_t g_setchild_orig{};
+CabbirdGenerationHandleV1 g_setchild_handle{};
+std::atomic<std::uint32_t> g_setchild_calls{};
+void __fastcall SetChildDetour(void* self, void* element, void* method) noexcept {
+    g_setchild_calls.fetch_add(1, std::memory_order_relaxed);
+    if (g_setchild_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*, void*)>(g_setchild_orig)(
+            self, element, method);
+}
+std::uintptr_t g_elemsync_orig{};
+CabbirdGenerationHandleV1 g_elemsync_handle{};
+std::atomic<std::uint32_t> g_elemsync_calls{};
+void __fastcall ElemSyncDetour(void* self, void* data, void* method) noexcept {
+    g_elemsync_calls.fetch_add(1, std::memory_order_relaxed);
+    if (g_elemsync_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*, void*)>(g_elemsync_orig)(
+            self, data, method);
+}
+std::uintptr_t g_lockexec_orig{};
+CabbirdGenerationHandleV1 g_lockexec_handle{};
+std::atomic<std::uint32_t> g_lockexec_calls{};
+void __fastcall LockExecDetour(void* self, void* method) noexcept {
+    g_lockexec_calls.fetch_add(1, std::memory_order_relaxed);
+    if (g_lockexec_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*)>(g_lockexec_orig)(self, method);
+}
 void __fastcall InjectDetour(std::int32_t a, std::int32_t b, std::int32_t c, std::int32_t d,
     const void* element, const void* verify, void* list1, std::int32_t e, void* list2,
     std::int32_t f, std::uint64_t g, std::int32_t h, void* method) noexcept {
@@ -1567,6 +1655,62 @@ CabbirdStatusV1 CABBIRD_CALL InstallDeathHook(void*, const CabbirdIl2CppApiV2*) 
                 report("InjectElement", injectStatus.code,
                     Status(CABBIRD_STATUS_V1_NOT_FOUND).code);
             }
+        }
+        // Element creation chain probes (see the comment block above LockHpDetour).
+        {
+            const auto report2 = [&](const char* name, std::uint32_t code,
+                                     std::uint32_t created) {
+                if (g_core && g_core->log) {
+                    const auto message = std::string("elem hook ") + name +
+                        " resolve=" + std::to_string(static_cast<int>(code)) +
+                        " create=" + std::to_string(static_cast<int>(created));
+                    g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        StringView(message));
+                }
+            };
+            const auto hookOn = [&](const char* type, const char* name, const char* result,
+                                    std::initializer_list<const char*> args, bool is_static,
+                                    void* detour, std::uintptr_t& orig,
+                                    CabbirdGenerationHandleV1& handle) {
+                std::vector<CabbirdStringViewV1> views;
+                for (const char* a : args) views.push_back(StringView(a));
+                CabbirdUnityMethodRequestV1 rq{sizeof(rq),
+                    is_static ? CABBIRD_UNITY_METHOD_V1_STATIC : CABBIRD_UNITY_METHOD_V1_INSTANCE,
+                    StringView("GameAssembly.dll"), StringView(type), StringView(name),
+                    StringView(result),
+                    views.empty() ? nullptr : views.data(),
+                    static_cast<std::uint32_t>(views.size())};
+                CabbirdUnityMethodResultV1 rs{sizeof(rs)};
+                const auto resolved = g_meta->resolve_method(g_meta->user, &rq, &rs);
+                if (Succeeded(resolved) && rs.address) {
+                    CabbirdHookRequestV1 hr{sizeof(hr), CABBIRD_HOOK_V1_FUNCTION, rs.address,
+                        detour, StringView(name)};
+                    const auto made = g_hook->create(g_hook->user, &hr, &orig, &handle);
+                    report2(name, resolved.code, made.code);
+                } else {
+                    report2(name, resolved.code, Status(CABBIRD_STATUS_V1_NOT_FOUND).code);
+                }
+            };
+            hookOn("Lens.Gameplay.Modules.BigWorld.LockHpElement", "LockHp", "System.UInt64",
+                {"System.Int32", "System.Int32", "System.Int32", "System.Boolean"}, true,
+                reinterpret_cast<void*>(&LockHpDetour), g_lockhp_orig, g_lockhp_handle);
+            hookOn("Lens.Gameplay.Modules.BigWorld.LockHpElement", "Execute", "System.Void",
+                {}, false, reinterpret_cast<void*>(&LockExecDetour), g_lockexec_orig,
+                g_lockexec_handle);
+            hookOn("Lens.Gameplay.Modules.BigWorld.BaseElement", "ParseChild",
+                "Lens.Gameplay.Modules.BigWorld.IElement", {"Azur.Core.MMap.UObjectId"}, false,
+                reinterpret_cast<void*>(&ParseChildUObjectDetour), g_parseu_orig,
+                g_parseu_handle);
+            hookOn("Lens.Gameplay.Modules.BigWorld.BaseElement", "ParseChild",
+                "Lens.Gameplay.Modules.BigWorld.IElement", {"Azur.Core.MMap.ConfigObject"},
+                false, reinterpret_cast<void*>(&ParseChildConfigDetour), g_parsec_orig,
+                g_parsec_handle);
+            hookOn("Lens.Gameplay.Modules.BigWorld.BaseElement", "SetChildElement", "System.Void",
+                {"Lens.Gameplay.Modules.BigWorld.IElement"}, false,
+                reinterpret_cast<void*>(&SetChildDetour), g_setchild_orig, g_setchild_handle);
+            hookOn("Lens.Gameplay.Modules.BigWorld.BaseElement", "OnSycServerElementData",
+                "System.Void", {"Protocal.Cs.SCElementDataSync"}, false,
+                reinterpret_cast<void*>(&ElemSyncDetour), g_elemsync_orig, g_elemsync_handle);
         }
         // Server per-phase HP write (reference-only ABI, safe).
         {
@@ -2193,7 +2337,18 @@ void CABBIRD_CALL Update(void*, double) {
                         " injB=" + std::to_string(g_inject_b.load()) +
                         " injC=" + std::to_string(g_inject_c.load()) +
                         " injD=" + std::to_string(g_inject_d.load()) +
-                        " injG=" + std::to_string(g_inject_g.load());
+                        " injG=" + std::to_string(g_inject_g.load()) +
+                        " | lockHp=" + std::to_string(g_lockhp_calls.load()) +
+                        " lhA=" + std::to_string(g_lockhp_a.load()) +
+                        " lhB=" + std::to_string(g_lockhp_b.load()) +
+                        " lhC=" + std::to_string(g_lockhp_c.load()) +
+                        " lhFlag=" + std::to_string(g_lockhp_flag.load()) +
+                        " lockExec=" + std::to_string(g_lockexec_calls.load()) +
+                        " parseU=" + std::to_string(g_parseu_calls.load()) +
+                        " parseULocal=" + std::to_string(g_parseu_local.load()) +
+                        " parseC=" + std::to_string(g_parsec_calls.load()) +
+                        " setChild=" + std::to_string(g_setchild_calls.load()) +
+                        " elemSync=" + std::to_string(g_elemsync_calls.load());
                     g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
                 }
             }
