@@ -969,6 +969,39 @@ std::atomic<std::uint32_t> g_addbuff_calls{};
 std::atomic<std::int64_t> g_addbuff_tar{};
 std::atomic<std::int32_t> g_addbuff_op{-1};
 std::atomic<std::int64_t> g_addbuff_unique{};
+// AliveElementSystem.InjectElement -- the only public element-creation entry.
+//
+// Signature (cabbird.unity.dump):
+//   InjectElement(Int32, Int32, Int32, Int32, AddElementStruct,
+//                 CustomBattleVerifyInfo, List<AttributeEntry>, Int32,
+//                 List<BattleLinkNode>, Int32, UInt64, Int32)
+//
+// Disassembly of 0x12D8600 confirms the calling convention: ecx/edx/r8d/r9d hold
+// the four Int32s, then [rsp+0x140] is a POINTER to the AddElementStruct copy and
+// [rsp+0x148] a pointer to the CustomBattleVerifyInfo copy (both large value
+// types are passed by hidden pointer, MSVC x64 rules). Declaring all twelve
+// parameters here reproduces that exact stack layout, which is what the earlier
+// 5-parameter detour got wrong and crashed on.
+std::uintptr_t g_inject_orig{};
+CabbirdGenerationHandleV1 g_inject_handle{};
+std::atomic<std::uint32_t> g_inject_calls{};
+std::atomic<std::int32_t> g_inject_a{}, g_inject_b{}, g_inject_c{}, g_inject_d{};
+std::atomic<std::int64_t> g_inject_g{};
+void __fastcall InjectDetour(std::int32_t a, std::int32_t b, std::int32_t c, std::int32_t d,
+    const void* element, const void* verify, void* list1, std::int32_t e, void* list2,
+    std::int32_t f, std::uint64_t g, std::int32_t h, void* method) noexcept {
+    g_inject_calls.fetch_add(1, std::memory_order_relaxed);
+    g_inject_a.store(a, std::memory_order_relaxed);
+    g_inject_b.store(b, std::memory_order_relaxed);
+    g_inject_c.store(c, std::memory_order_relaxed);
+    g_inject_d.store(d, std::memory_order_relaxed);
+    g_inject_g.store(static_cast<std::int64_t>(g), std::memory_order_relaxed);
+    if (g_inject_orig)
+        reinterpret_cast<void(__fastcall*)(std::int32_t, std::int32_t, std::int32_t,
+            std::int32_t, const void*, const void*, void*, std::int32_t, void*,
+            std::int32_t, std::uint64_t, std::int32_t, void*)>(g_inject_orig)(
+            a, b, c, d, element, verify, list1, e, list2, f, g, h, method);
+}
 void __fastcall AddBuffDetour(void* info, void* method) noexcept {
     g_addbuff_calls.fetch_add(1, std::memory_order_relaxed);
     try {
@@ -1503,6 +1536,35 @@ CabbirdStatusV1 CABBIRD_CALL InstallDeathHook(void*, const CabbirdIl2CppApiV2*) 
                 report("ExecuteInjectElements", injStatus.code, made.code);
             } else {
                 report("ExecuteInjectElements", injStatus.code,
+                    Status(CABBIRD_STATUS_V1_NOT_FOUND).code);
+            }
+            // Probe-only for now: forwarding is exact (full 12-parameter layout),
+            // so this records the real arguments the dumpling uses without
+            // changing behaviour.
+            const CabbirdStringViewV1 injArgs[] = {
+                StringView("System.Int32"), StringView("System.Int32"),
+                StringView("System.Int32"), StringView("System.Int32"),
+                StringView("Lens.Gameplay.Modules.BigWorld.AddElementStruct"),
+                StringView("CustomBattleVerifyInfo"),
+                StringView("System.Collections.Generic.List<Protocal.Cs.AttributeEntry>"),
+                StringView("System.Int32"),
+                StringView("System.Collections.Generic.List<Protocal.Cs.BattleLinkNode>"),
+                StringView("System.Int32"), StringView("System.UInt64"),
+                StringView("System.Int32")};
+            const CabbirdUnityMethodRequestV1 rq13{sizeof(rq13), CABBIRD_UNITY_METHOD_V1_STATIC,
+                StringView("GameAssembly.dll"),
+                StringView("Lens.Gameplay.Modules.BigWorld.AliveElementSystem"),
+                StringView("InjectElement"), StringView("System.Void"), injArgs, 12};
+            CabbirdUnityMethodResultV1 rs13{sizeof(rs13)};
+            const auto injectStatus = g_meta->resolve_method(g_meta->user, &rq13, &rs13);
+            if (Succeeded(injectStatus) && rs13.address) {
+                CabbirdHookRequestV1 rq14{sizeof(rq14), CABBIRD_HOOK_V1_FUNCTION, rs13.address,
+                    reinterpret_cast<void*>(&InjectDetour), StringView("InjectElement")};
+                const auto made = g_hook->create(g_hook->user, &rq14, &g_inject_orig,
+                    &g_inject_handle);
+                report("InjectElement", injectStatus.code, made.code);
+            } else {
+                report("InjectElement", injectStatus.code,
                     Status(CABBIRD_STATUS_V1_NOT_FOUND).code);
             }
         }
@@ -2125,7 +2187,13 @@ void CABBIRD_CALL Update(void*, double) {
                         " addBuffTar=" + std::to_string(g_addbuff_tar.load()) +
                         " addBuffOp=" + std::to_string(g_addbuff_op.load()) +
                         " addBuffUniq=" + std::to_string(g_addbuff_unique.load()) +
-                        " injExec=" + std::to_string(g_injexec_calls.load());
+                        " injExec=" + std::to_string(g_injexec_calls.load()) +
+                        " inject=" + std::to_string(g_inject_calls.load()) +
+                        " injA=" + std::to_string(g_inject_a.load()) +
+                        " injB=" + std::to_string(g_inject_b.load()) +
+                        " injC=" + std::to_string(g_inject_c.load()) +
+                        " injD=" + std::to_string(g_inject_d.load()) +
+                        " injG=" + std::to_string(g_inject_g.load());
                     g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
                 }
             }
