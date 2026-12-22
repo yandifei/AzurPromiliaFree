@@ -521,6 +521,12 @@ struct GuardedTarget {
     std::atomic<std::uint32_t> tick{0};
     std::atomic<std::int32_t> id{};
     std::atomic<std::int32_t> category{};
+    // Estimated SERVER hp. Every damage record that reaches the server goes
+    // through GuardRecord, so serverHp = initial - sum(reported) is exact as
+    // long as the initial value is right. That is what lets the boss drop to the
+    // 1% floor and stop there instead of being tanked outright.
+    std::atomic<float> est{0.0f};
+    std::atomic<std::int32_t> bar{-1};
 };
 GuardedTarget g_guarded_entities[kMaxGuardedEntities]{};
 std::atomic<std::uint32_t> g_guarded_cursor{};
@@ -550,11 +556,27 @@ bool IsGuardedBossId(std::int32_t id) {
 bool IsGuardedEntity(std::uintptr_t entity) {
     return FindGuarded(entity) != nullptr;
 }
-void UpdateGuardedHp(std::uintptr_t entity, std::uintptr_t property, float hp, float floor) {
+void UpdateGuardedHp(std::uintptr_t entity, std::uintptr_t property, float hp, float floor,
+    float max_hp, std::int32_t bar) {
     if (auto* slot = FindGuarded(entity)) {
         slot->property.store(property, std::memory_order_relaxed);
         slot->hp.store(hp, std::memory_order_relaxed);
         slot->floor.store(floor, std::memory_order_relaxed);
+        // A new HP bar starts at its own maximum; a heal can only raise the
+        // estimate. Everything else keeps the running estimate.
+        const auto previous_bar = slot->bar.exchange(bar, std::memory_order_relaxed);
+        if (previous_bar < 0) {
+            // First sighting: trust the live HP (the boss may already be damaged).
+            slot->est.store(hp, std::memory_order_relaxed);
+        } else if (previous_bar != bar && max_hp > 0.0f) {
+            // A fresh HP bar always starts at its maximum.
+            slot->est.store(max_hp, std::memory_order_relaxed);
+        } else {
+            const auto estimate = slot->est.load(std::memory_order_relaxed);
+            if (estimate <= 0.0f || hp > estimate) {
+                slot->est.store(hp, std::memory_order_relaxed);
+            }
+        }
         slot->tick.store(g_pass_tick.load(std::memory_order_relaxed),
             std::memory_order_relaxed);
     }
@@ -653,22 +675,48 @@ void GuardRecord(void* record) {
                 const auto known_hp = slot->hp.load(std::memory_order_relaxed);
                 const auto floor_hp = slot->floor.load(std::memory_order_relaxed);
                 // Bosses are settled by the server: measured 05:50:09,
-                // "boss OnEntityDead: entity=90086 fromServer=1" -- the death came
-                // from the server, and the same fight had nonzero=80 damage
-                // records while only 2 were clamped. Any damage the server
-                // receives can therefore finish the boss off, so for a guarded
-                // BOSS nothing is reported at all: HurtInfo.hpChange and
-                // realDamage go out as 0 and hpLocked as true. The local lock
-                // still keeps the client bar at 1%.
+                // "boss OnEntityDead: entity=90086 fromServer=1" while 80 damage
+                // records had been reported and only 2 were clamped. So the
+                // reported stream itself has to respect the floor: report only
+                // as much damage as the server's remaining HP can absorb above
+                // 1%. The server's HP equals initial - sum(reported) because
+                // every record passes through here, so a running estimate is
+                // exact. Result: the bar drops to 1% and stops, never to 0.
                 if (slot->category.load(std::memory_order_relaxed) ==
                     static_cast<std::int32_t>(Category::Boss)) {
-                    if (before != 0) {
-                        g_dmg_cancelled.fetch_add(1, std::memory_order_relaxed);
-                        g_dmg_zeroed.fetch_add(1, std::memory_order_relaxed);
+                    float floor_hp = slot->floor.load(std::memory_order_relaxed);
+                    auto room_hp = slot->est.load(std::memory_order_relaxed);
+                    if (room_hp <= 0.0f) {
+                        // No estimate yet: be conservative and report nothing.
+                        *expect = 0;
+                        *real = 0;
+                        if (before != 0) {
+                            g_dmg_cancelled.fetch_add(1, std::memory_order_relaxed);
+                            g_dmg_zeroed.fetch_add(1, std::memory_order_relaxed);
+                        }
+                        return;
                     }
-                    *expect = 0;
+                    std::int32_t allowed{};
+                    if (before < 0 && room_hp > floor_hp) {
+                        const auto want = static_cast<float>(-before);
+                        const auto room = room_hp - floor_hp;
+                        const auto take = want < room ? want : room;
+                        allowed = static_cast<std::int32_t>(take);
+                        if (allowed > -before) allowed = -before;
+                    }
+                    auto next = room_hp - static_cast<float>(allowed);
+                    if (next < floor_hp) next = floor_hp;
+                    slot->est.store(next, std::memory_order_relaxed);
+                    if (allowed != before) {
+                        g_dmg_cancelled.fetch_add(1, std::memory_order_relaxed);
+                        if (allowed == 0) {
+                            g_dmg_zeroed.fetch_add(1, std::memory_order_relaxed);
+                        }
+                    }
+                    *expect = -allowed;
                     *real = 0;
-                    *hp_after = *hp_before > 0.0f ? *hp_before : *hp_after;
+                    *hp_after = next;
+                    if (raw[0x68] == 0) raw[0x68] = 1;
                     return;
                 }
                 std::int32_t allowed = before;
@@ -863,12 +911,15 @@ std::atomic<std::uint32_t> g_phase_calls{}, g_phase_blocked{};
 void __fastcall PhaseHpDetour(void* self, void* property, void* info, void* method) noexcept {
     g_phase_calls.fetch_add(1, std::memory_order_relaxed);
     try {
+        // Count only. Dropping the phase update made the client miss the phase
+        // change entirely (the bar would stay on phase 0), and the estimate in
+        // GuardRecord needs the new bar's maximum. The floor is enforced on the
+        // reported damage instead.
         auto* slot = FindGuardedByProperty(reinterpret_cast<std::uintptr_t>(property));
         if (slot != nullptr &&
             slot->category.load(std::memory_order_relaxed) ==
                 static_cast<std::int32_t>(Category::Boss)) {
             g_phase_blocked.fetch_add(1, std::memory_order_relaxed);
-            return;
         }
     } catch (...) {}
     if (g_phase_orig)
@@ -1371,8 +1422,12 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                                 const auto max_hp = Get<float>(r, prop, "maxHp", "System.Single");
                                 const auto floor_hp = max_hp *
                                     static_cast<float>(FloorOf(category)) / 10000.0f;
+                                std::int32_t bar_index{-1};
+                                try { bar_index = Get<std::int32_t>(r, prop, "hpIndex", kInt); }
+                                catch (...) {}
                                 UpdateGuardedHp(reinterpret_cast<std::uintptr_t>(ent),
-                                    reinterpret_cast<std::uintptr_t>(prop), hp, floor_hp);
+                                    reinterpret_cast<std::uintptr_t>(prop), hp, floor_hp,
+                                    max_hp, bar_index);
                             }
                         } catch (...) {}
                         auto* net = r.Ref(ent, "<aliveStateNetwork>k__BackingField", "@ref");
