@@ -959,6 +959,55 @@ void __fastcall ServerHurtDetour(void* self, void* info, void* method) noexcept 
         reinterpret_cast<void(__fastcall*)(void*, void*, void*)>(g_srvhurt_orig)(
             self, info, method);
 }
+// BattleService.AddBuffInfo(BufChgInfo): the queue where element/buff changes are
+// reported to the server. BufChgInfo layout (dump): op Nullable<BuffOperator> @0x20,
+// tarId Nullable<UInt64> @0x28 (value @0x30), buff ref @0x38, uniqueId @0x48
+// (value @0x50). If the dumpling's lock reaches the server at all, it does so here.
+std::uintptr_t g_addbuff_orig{};
+CabbirdGenerationHandleV1 g_addbuff_handle{};
+std::atomic<std::uint32_t> g_addbuff_calls{};
+std::atomic<std::int64_t> g_addbuff_tar{};
+std::atomic<std::int32_t> g_addbuff_op{-1};
+std::atomic<std::int64_t> g_addbuff_unique{};
+void __fastcall AddBuffDetour(void* info, void* method) noexcept {
+    g_addbuff_calls.fetch_add(1, std::memory_order_relaxed);
+    try {
+        auto* raw = static_cast<std::uint8_t*>(info);
+        if (raw != nullptr) {
+            if (raw[0x20] != 0) {
+                std::int32_t op{};
+                std::memcpy(&op, raw + 0x24, sizeof(op));
+                g_addbuff_op.store(op, std::memory_order_relaxed);
+            }
+            if (raw[0x28] != 0) {
+                std::uint64_t tar{};
+                std::memcpy(&tar, raw + 0x30, sizeof(tar));
+                g_addbuff_tar.store(static_cast<std::int64_t>(tar),
+                    std::memory_order_relaxed);
+            }
+            if (raw[0x48] != 0) {
+                std::uint64_t unique{};
+                std::memcpy(&unique, raw + 0x50, sizeof(unique));
+                g_addbuff_unique.store(static_cast<std::int64_t>(unique),
+                    std::memory_order_relaxed);
+            }
+        }
+    } catch (...) {}
+    if (g_addbuff_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*)>(g_addbuff_orig)(info, method);
+}
+// BuffElement.ExecuteInjectElements(): the step that injects the child
+// LockHpElement. No arguments, so this is a safe observation point (the
+// 12-argument InjectElement itself is NOT hooked: two large value types are
+// passed by value and forwarding them crashed twice).
+std::uintptr_t g_injexec_orig{};
+CabbirdGenerationHandleV1 g_injexec_handle{};
+std::atomic<std::uint32_t> g_injexec_calls{};
+void __fastcall InjectExecDetour(void* self, void* method) noexcept {
+    g_injexec_calls.fetch_add(1, std::memory_order_relaxed);
+    if (g_injexec_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*)>(g_injexec_orig)(self, method);
+}
 void __fastcall SendBattleInfoDetour(bool flag, void* method) noexcept {
     g_sendbi_calls.fetch_add(1, std::memory_order_relaxed);
     if (g_sendbi_orig)
@@ -1025,9 +1074,16 @@ std::atomic<std::uint32_t> g_ondying_calls{}, g_ondying_blocked{};
 void __fastcall OnDeadDetour(void* self, void* method) noexcept {
     g_ondead_calls.fetch_add(1, std::memory_order_relaxed);
     try {
-        // Count only. Suppressing this leaves a frozen duplicate entity.
-        if (IsGuardedEntity(reinterpret_cast<std::uintptr_t>(self)))
+        // Suppress the entity-level death for a guarded target. Measured
+        // 05:31: with these two suppressed the fight never settled -- no reward,
+        // no challenge count consumed -- so the server never treated the boss as
+        // killed. The cost was a shared-HP duplicate entity, which is why the
+        // whole block was reverted once; it is restored here on its own, with
+        // removal and AliveStateNetwork.Dead left untouched.
+        if (IsGuardedEntity(reinterpret_cast<std::uintptr_t>(self))) {
             g_ondead_blocked.fetch_add(1, std::memory_order_relaxed);
+            return;
+        }
     } catch (...) {}
     if (g_ondead_orig)
         reinterpret_cast<void(__fastcall*)(void*, void*)>(g_ondead_orig)(self, method);
@@ -1035,9 +1091,12 @@ void __fastcall OnDeadDetour(void* self, void* method) noexcept {
 void __fastcall OnDyingDetour(void* self, void* method) noexcept {
     g_ondying_calls.fetch_add(1, std::memory_order_relaxed);
     try {
-        // Count only. See OnDeadDetour.
-        if (IsGuardedEntity(reinterpret_cast<std::uintptr_t>(self)))
+        // See OnDeadDetour: this is the first callback of the death flow, so it is
+        // the least invasive place to stop the settlement from being submitted.
+        if (IsGuardedEntity(reinterpret_cast<std::uintptr_t>(self))) {
             g_ondying_blocked.fetch_add(1, std::memory_order_relaxed);
+            return;
+        }
     } catch (...) {}
     if (g_ondying_orig)
         reinterpret_cast<void(__fastcall*)(void*, void*)>(g_ondying_orig)(self, method);
@@ -1411,6 +1470,39 @@ CabbirdStatusV1 CABBIRD_CALL InstallDeathHook(void*, const CabbirdIl2CppApiV2*) 
                 report("OnServerDamageInfoSync", srvStatus.code, made.code);
             } else {
                 report("OnServerDamageInfoSync", srvStatus.code,
+                    Status(CABBIRD_STATUS_V1_NOT_FOUND).code);
+            }
+            const CabbirdStringViewV1 buffArgs[] = {
+                StringView("Protocal.Cs.BufChgInfo")};
+            const CabbirdUnityMethodRequestV1 rq9{sizeof(rq9), CABBIRD_UNITY_METHOD_V1_STATIC,
+                StringView("GameAssembly.dll"), StringView("BattleService"),
+                StringView("AddBuffInfo"), StringView("System.Void"), buffArgs, 1};
+            CabbirdUnityMethodResultV1 rs9{sizeof(rs9)};
+            const auto buffStatus = g_meta->resolve_method(g_meta->user, &rq9, &rs9);
+            if (Succeeded(buffStatus) && rs9.address) {
+                CabbirdHookRequestV1 rq10{sizeof(rq10), CABBIRD_HOOK_V1_FUNCTION, rs9.address,
+                    reinterpret_cast<void*>(&AddBuffDetour), StringView("AddBuffInfo")};
+                const auto made = g_hook->create(g_hook->user, &rq10, &g_addbuff_orig,
+                    &g_addbuff_handle);
+                report("AddBuffInfo", buffStatus.code, made.code);
+            } else {
+                report("AddBuffInfo", buffStatus.code, Status(CABBIRD_STATUS_V1_NOT_FOUND).code);
+            }
+            const CabbirdUnityMethodRequestV1 rq11{sizeof(rq11),
+                CABBIRD_UNITY_METHOD_V1_INSTANCE, StringView("GameAssembly.dll"),
+                StringView("Lens.Gameplay.Modules.BigWorld.BuffElement"),
+                StringView("ExecuteInjectElements"), StringView("System.Void"), nullptr, 0};
+            CabbirdUnityMethodResultV1 rs11{sizeof(rs11)};
+            const auto injStatus = g_meta->resolve_method(g_meta->user, &rq11, &rs11);
+            if (Succeeded(injStatus) && rs11.address) {
+                CabbirdHookRequestV1 rq12{sizeof(rq12), CABBIRD_HOOK_V1_FUNCTION, rs11.address,
+                    reinterpret_cast<void*>(&InjectExecDetour),
+                    StringView("ExecuteInjectElements")};
+                const auto made = g_hook->create(g_hook->user, &rq12, &g_injexec_orig,
+                    &g_injexec_handle);
+                report("ExecuteInjectElements", injStatus.code, made.code);
+            } else {
+                report("ExecuteInjectElements", injStatus.code,
                     Status(CABBIRD_STATUS_V1_NOT_FOUND).code);
             }
         }
@@ -2028,7 +2120,12 @@ void CABBIRD_CALL Update(void*, double) {
                         " srvTar=" + std::to_string(g_srvhurt_tar.load()) +
                         " srvVal=" + std::to_string(g_srvhurt_val.load()) +
                         " srvHp=" + std::to_string(g_srvhurt_hp.load()) +
-                        " srvMinHp=" + std::to_string(g_srvhurt_min_hp.load());
+                        " srvMinHp=" + std::to_string(g_srvhurt_min_hp.load()) +
+                        " addBuff=" + std::to_string(g_addbuff_calls.load()) +
+                        " addBuffTar=" + std::to_string(g_addbuff_tar.load()) +
+                        " addBuffOp=" + std::to_string(g_addbuff_op.load()) +
+                        " addBuffUniq=" + std::to_string(g_addbuff_unique.load()) +
+                        " injExec=" + std::to_string(g_injexec_calls.load());
                     g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
                 }
             }
