@@ -758,10 +758,13 @@ void __fastcall RecvDetour(void* self, void* message, void* method) noexcept {
 }
 
 bool ShouldBlockRemoval(std::int32_t id) {
-    auto* slot = FindGuardedById(id);
-    if (slot == nullptr) return false;
-    return slot->category.load(std::memory_order_relaxed) ==
-        static_cast<std::int32_t>(Category::Boss);
+    (void)id;
+    // Never block removal. Blocking it does not prevent the kill -- the game has
+    // already settled the death and granted the rewards -- it only leaves the
+    // entity in the world as a static ghost. Measured 05:30: two 怯影之翼 and two
+    // 森彩灵蝶 on screen, one of each frozen, and 铁鬃霸主 left a frozen copy
+    // after a normal kill. Counted for diagnostics only.
+    return false;
 }
 void __fastcall RemoveEntityDetour(std::int32_t id, void* method) noexcept {
     g_remove_calls.fetch_add(1, std::memory_order_relaxed);
@@ -799,10 +802,9 @@ std::atomic<std::uint32_t> g_ondying_calls{}, g_ondying_blocked{};
 void __fastcall OnDeadDetour(void* self, void* method) noexcept {
     g_ondead_calls.fetch_add(1, std::memory_order_relaxed);
     try {
-        if (IsGuardedEntity(reinterpret_cast<std::uintptr_t>(self))) {
+        // Count only. Suppressing this leaves a frozen duplicate entity.
+        if (IsGuardedEntity(reinterpret_cast<std::uintptr_t>(self)))
             g_ondead_blocked.fetch_add(1, std::memory_order_relaxed);
-            return;
-        }
     } catch (...) {}
     if (g_ondead_orig)
         reinterpret_cast<void(__fastcall*)(void*, void*)>(g_ondead_orig)(self, method);
@@ -810,19 +812,16 @@ void __fastcall OnDeadDetour(void* self, void* method) noexcept {
 void __fastcall OnDyingDetour(void* self, void* method) noexcept {
     g_ondying_calls.fetch_add(1, std::memory_order_relaxed);
     try {
-        if (IsGuardedEntity(reinterpret_cast<std::uintptr_t>(self))) {
+        // Count only. See OnDeadDetour.
+        if (IsGuardedEntity(reinterpret_cast<std::uintptr_t>(self)))
             g_ondying_blocked.fetch_add(1, std::memory_order_relaxed);
-            return;
-        }
     } catch (...) {}
     if (g_ondying_orig)
         reinterpret_cast<void(__fastcall*)(void*, void*)>(g_ondying_orig)(self, method);
 }
 void __fastcall RemoteDeadDetour(void* self, void* method) noexcept {
     g_remote_calls.fetch_add(1, std::memory_order_relaxed);
-    try {
-        if (IsGuarded(reinterpret_cast<std::uintptr_t>(self))) return;
-    } catch (...) {}
+    // Count only: suppressing the death path leaves a frozen duplicate entity.
     if (g_remote_orig)
         reinterpret_cast<void(__fastcall*)(void*, void*)>(g_remote_orig)(self, method);
 }
@@ -848,7 +847,6 @@ void __fastcall MainDeadDetour(void* self, void* method) noexcept {
     try {
         const auto hit = IsGuarded(reinterpret_cast<std::uintptr_t>(self));
         g_main_hit.store(hit ? 1 : 0, std::memory_order_relaxed);
-        if (hit) return;
     } catch (...) {}
     if (g_main_orig) reinterpret_cast<void(__fastcall*)(void*, void*)>(g_main_orig)(self, method);
 }
@@ -858,7 +856,6 @@ void __fastcall DeadDetour(void* self, void* method) noexcept {
         const auto hit = IsGuarded(reinterpret_cast<std::uintptr_t>(self));
         g_last_dead_self.store(reinterpret_cast<std::uintptr_t>(self), std::memory_order_relaxed);
         g_last_dead_hit.store(hit ? 1 : 0, std::memory_order_relaxed);
-        if (hit) return;
     } catch (...) {}
     if (g_dead_orig)
         reinterpret_cast<void(__fastcall*)(void*, void*)>(g_dead_orig)(self, method);
