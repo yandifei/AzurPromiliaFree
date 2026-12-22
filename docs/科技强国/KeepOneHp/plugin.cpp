@@ -515,6 +515,7 @@ constexpr std::size_t kMaxGuardedEntities = 64;
 // yet when AddDamageData runs.
 struct GuardedTarget {
     std::atomic<std::uintptr_t> entity{};
+    std::atomic<std::uintptr_t> property{};
     std::atomic<float> hp{0.0f};
     std::atomic<float> floor{0.0f};
     std::atomic<std::uint32_t> tick{0};
@@ -549,13 +550,20 @@ bool IsGuardedBossId(std::int32_t id) {
 bool IsGuardedEntity(std::uintptr_t entity) {
     return FindGuarded(entity) != nullptr;
 }
-void UpdateGuardedHp(std::uintptr_t entity, float hp, float floor) {
+void UpdateGuardedHp(std::uintptr_t entity, std::uintptr_t property, float hp, float floor) {
     if (auto* slot = FindGuarded(entity)) {
+        slot->property.store(property, std::memory_order_relaxed);
         slot->hp.store(hp, std::memory_order_relaxed);
         slot->floor.store(floor, std::memory_order_relaxed);
         slot->tick.store(g_pass_tick.load(std::memory_order_relaxed),
             std::memory_order_relaxed);
     }
+}
+GuardedTarget* FindGuardedByProperty(std::uintptr_t property) {
+    if (!property) return nullptr;
+    for (auto& slot : g_guarded_entities)
+        if (slot.property.load(std::memory_order_relaxed) == property) return &slot;
+    return nullptr;
 }
 void RegisterGuardedEntity(std::uintptr_t entity, std::int32_t id, std::int32_t category) {
     if (!entity) return;
@@ -819,6 +827,35 @@ void __fastcall OnDyingDetour(void* self, void* method) noexcept {
     if (g_ondying_orig)
         reinterpret_cast<void(__fastcall*)(void*, void*)>(g_ondying_orig)(self, method);
 }
+// MultipleHpInfoHandler.ApplyServerPhaseHp(AliveProperty, ObjBattlePhaseInfo)
+// is where the server's per-phase HP reaches the client, and it calls
+// AliveProperty.SetHp at 0x1818037E0/0x1818037C0. SetHp ignores the local lock
+// dictionary (documented at the top of this file), which is why multi-bar bosses
+// like 400062/400070 died while 400065 held: measured 05:33-05:36, lock=100/10000/100
+// was in place and the boss still reached 0.
+//
+// Both parameters are reference types, so this hook is safe. For a boss this
+// plugin holds, the phase update is dropped: the client keeps its own HP and the
+// lock pass keeps writing the floor back. That is the only way to stop a
+// server-side HP write from overruling the local lock.
+std::uintptr_t g_phase_orig{};
+CabbirdGenerationHandleV1 g_phase_handle{};
+std::atomic<std::uint32_t> g_phase_calls{}, g_phase_blocked{};
+void __fastcall PhaseHpDetour(void* self, void* property, void* info, void* method) noexcept {
+    g_phase_calls.fetch_add(1, std::memory_order_relaxed);
+    try {
+        auto* slot = FindGuardedByProperty(reinterpret_cast<std::uintptr_t>(property));
+        if (slot != nullptr &&
+            slot->category.load(std::memory_order_relaxed) ==
+                static_cast<std::int32_t>(Category::Boss)) {
+            g_phase_blocked.fetch_add(1, std::memory_order_relaxed);
+            return;
+        }
+    } catch (...) {}
+    if (g_phase_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*, void*, void*)>(g_phase_orig)(
+            self, property, info, method);
+}
 void __fastcall RemoteDeadDetour(void* self, void* method) noexcept {
     g_remote_calls.fetch_add(1, std::memory_order_relaxed);
     // Count only: suppressing the death path leaves a frozen duplicate entity.
@@ -1078,6 +1115,31 @@ CabbirdStatusV1 CABBIRD_CALL InstallDeathHook(void*, const CabbirdIl2CppApiV2*) 
             hookEntity("OnDying", reinterpret_cast<void*>(&OnDyingDetour),
                 g_ondying_orig, g_ondying_handle);
         }
+        // Server per-phase HP write (reference-only ABI, safe).
+        {
+            const CabbirdStringViewV1 phaseArgs[] = {
+                StringView("Lens.Gameplay.Modules.BigWorld.AliveProperty"),
+                StringView("Protocal.Cs.ObjBattlePhaseInfo")};
+            const CabbirdUnityMethodRequestV1 rq{sizeof(rq), CABBIRD_UNITY_METHOD_V1_INSTANCE,
+                StringView("GameAssembly.dll"),
+                StringView("Lens.Gameplay.Modules.BigWorld.MultipleHpInfoHandler"),
+                StringView("ApplyServerPhaseHp"), StringView("System.Void"), phaseArgs, 2};
+            CabbirdUnityMethodResultV1 rs{sizeof(rs)};
+            const auto resolved = g_meta->resolve_method(g_meta->user, &rq, &rs);
+            if (Succeeded(resolved) && rs.address) {
+                CabbirdHookRequestV1 rq2{sizeof(rq2), CABBIRD_HOOK_V1_FUNCTION, rs.address,
+                    reinterpret_cast<void*>(&PhaseHpDetour), StringView("ApplyServerPhaseHp")};
+                const auto made = g_hook->create(g_hook->user, &rq2, &g_phase_orig,
+                    &g_phase_handle);
+                if (g_core && g_core->log) {
+                    const auto message = std::string("phase hp hook resolve=") +
+                        std::to_string(static_cast<int>(resolved.code)) +
+                        " create=" + std::to_string(static_cast<int>(made.code));
+                    g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        StringView(message));
+                }
+            }
+        }
         return created;
     } catch (...) { return Status(CABBIRD_STATUS_V1_FAILED); }
 }
@@ -1291,7 +1353,7 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                                 const auto floor_hp = max_hp *
                                     static_cast<float>(FloorOf(category)) / 10000.0f;
                                 UpdateGuardedHp(reinterpret_cast<std::uintptr_t>(ent),
-                                    hp, floor_hp);
+                                    reinterpret_cast<std::uintptr_t>(prop), hp, floor_hp);
                             }
                         } catch (...) {}
                         auto* net = r.Ref(ent, "<aliveStateNetwork>k__BackingField", "@ref");
@@ -1636,7 +1698,9 @@ void CABBIRD_CALL Update(void*, double) {
                         " onDead=" + std::to_string(g_ondead_calls.load()) +
                         " onDeadBlocked=" + std::to_string(g_ondead_blocked.load()) +
                         " onDying=" + std::to_string(g_ondying_calls.load()) +
-                        " onDyingBlocked=" + std::to_string(g_ondying_blocked.load());
+                        " onDyingBlocked=" + std::to_string(g_ondying_blocked.load()) +
+                        " phaseHp=" + std::to_string(g_phase_calls.load()) +
+                        " phaseHpBlocked=" + std::to_string(g_phase_blocked.load());
                     g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
                 }
             }
