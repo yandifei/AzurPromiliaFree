@@ -8243,50 +8243,84 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             }
         }
         ui->separator(ui->user);
-        ui->text(ui->user, StringView(
-            Format(c, "status.phase", "Phase: {0}", {PhaseName(c, c.phase)})));
-        {
-            const auto scene = c.routeScene != 0 ? c.routeScene : c.currentScene;
+        // Status on the left, shared/AOI settings in the upper-right panel.
+        if (ui->begin_table(ui->user, StringView("global-extermination.top"), 2,
+                CABBIRD_UI_TABLE_V1_SIZING_STRETCH_PROP, 0.f, 0.f)) {
+            ui->table_next_row(ui->user);
+            ui->table_next_column(ui->user);
             ui->text(ui->user, StringView(
-                Format(c, "status.map", "Map: {0}", {SceneName(c, scene)})));
-        }
-        if (!c.route.empty()) {
-            const auto cursor = std::to_string(std::min(c.cursor + 1, c.route.size()));
-            const auto total = std::to_string(c.route.size());
-            const auto done = std::to_string(c.groupsDone.load(std::memory_order_relaxed));
-            ui->text(ui->user, StringView(
-                Format(c, "status.route", "Spot {0}/{1}, groups cleared {2}", {cursor, total, done})));
-            if (c.phase != Phase::Wait) {
-                const auto index = std::min(c.cursor, c.route.size() - 1);
-                ui->text(ui->user, StringView(Format(c, "status.stage", "Stage: {0}",
-                    {StageName(c, c.route[index].stage)})));
+                Format(c, "status.phase", "Phase: {0}", {PhaseName(c, c.phase)})));
+            {
+                const auto scene = c.routeScene != 0 ? c.routeScene : c.currentScene;
+                ui->text(ui->user, StringView(
+                    Format(c, "status.map", "Map: {0}", {SceneName(c, scene)})));
             }
+            if (!c.route.empty()) {
+                const auto cursor = std::to_string(std::min(c.cursor + 1, c.route.size()));
+                const auto total = std::to_string(c.route.size());
+                const auto done = std::to_string(c.groupsDone.load(std::memory_order_relaxed));
+                ui->text(ui->user, StringView(Format(c, "status.route",
+                    "Spot {0}/{1}, groups cleared {2}", {cursor, total, done})));
+                if (c.phase != Phase::Wait) {
+                    const auto index = std::min(c.cursor, c.route.size() - 1);
+                    ui->text(ui->user, StringView(Format(c, "status.stage", "Stage: {0}",
+                        {StageName(c, c.route[index].stage)})));
+                }
+            }
+            ui->text(ui->user, StringView(Format(c, "status.kills", "Kills: {0}",
+                {std::to_string(c.kills.load(std::memory_order_relaxed))})));
+            ui->text(ui->user, StringView(Format(c, "status.boss_kills", "Chief kills: {0}",
+                {std::to_string(c.bossKills.load(std::memory_order_relaxed))})));
+            {
+                const auto source = c.lastSource == 1
+                    ? c.text.Text("source.runtime", "runtime list")
+                    : c.text.Text("source.static", "static table");
+                const auto groups = std::to_string(c.route.empty() ? 0 : c.route.size());
+                const auto entities = std::to_string(c.lastEntities);
+                const auto targets = std::to_string(c.lastTargets);
+                ui->text(ui->user, StringView(Format(c, "status.scan",
+                    "Scan: {0}, {1} groups, {2} entities, {3} targets",
+                    {source, groups, entities, targets})));
+            }
+            if (c.phase == Phase::Wait) {
+                const auto wait = std::chrono::duration_cast<std::chrono::seconds>(
+                    c.waitUntil - Clock::now());
+                ui->text(ui->user, StringView(Format(c, "status.wait", "Rescan in {0} s",
+                    {std::to_string(std::max<long long>(0, wait.count()))})));
+            }
+            if (c.phase == Phase::Switch) {
+                ui->text(ui->user, StringView(Format(c, "status.switching", "Switching to {0}",
+                    {SceneName(c, c.switching.target)})));
+            }
+            if (!c.current.empty()) ui->text(ui->user, StringView(c.current));
+
+            ui->table_next_column(ui->user);
+            if (settings.routeMode == 0) {
+                std::uint32_t aoiScale = static_cast<std::uint32_t>(
+                    std::clamp(std::lround(settings.aoiScale), 1L, 18L));
+                if (ui->input_uint32(ui->user,
+                        StringView(c.text.Text("settings.aoi_scale", "AOI load scale")),
+                        &aoiScale, 1, 18) != 0)
+                    settings.aoiScale = static_cast<float>(aoiScale);
+                ui->checkbox(ui->user,
+                    StringView(c.text.Text("settings.aoi_scan", "AOI scan without teleport")),
+                    &settings.aoiScan);
+            }
+            ui->slider_float(ui->user,
+                StringView(c.text.Text("settings.kill_interval", "Kill pass interval (s)")),
+                &settings.killInterval, 0.2f, 2.f);
+            std::uint32_t maxHits = static_cast<std::uint32_t>(settings.maxHits);
+            ui->input_uint32(ui->user,
+                StringView(c.text.Text("settings.max_hits", "Hits per target")), &maxHits, 1, 8);
+            settings.maxHits = static_cast<int>(std::clamp<std::uint32_t>(maxHits, 1, 64));
+            ui->slider_float(ui->user,
+                StringView(c.text.Text("settings.respawn_wait", "Respawn wait (s)")),
+                &settings.respawnWait, 60.f, 900.f);
+            ui->slider_float(ui->user,
+                StringView(c.text.Text("settings.rescan_interval", "Rescan interval (s)")),
+                &settings.rescanInterval, 5.f, 120.f);
+            ui->end_table(ui->user);
         }
-        ui->text(ui->user, StringView(Format(c, "status.kills", "Kills: {0}",
-            {std::to_string(c.kills.load(std::memory_order_relaxed))})));
-        ui->text(ui->user, StringView(Format(c, "status.boss_kills", "Chief kills: {0}",
-            {std::to_string(c.bossKills.load(std::memory_order_relaxed))})));
-        {
-            const auto source = c.lastSource == 1
-                ? c.text.Text("source.runtime", "runtime list")
-                : c.text.Text("source.static", "static table");
-            const auto groups = std::to_string(c.route.empty() ? 0 : c.route.size());
-            const auto entities = std::to_string(c.lastEntities);
-            const auto targets = std::to_string(c.lastTargets);
-            ui->text(ui->user, StringView(Format(c, "status.scan",
-                "Scan: {0}, {1} groups, {2} entities, {3} targets",
-                {source, groups, entities, targets})));
-        }
-        if (c.phase == Phase::Wait) {
-            const auto wait = std::chrono::duration_cast<std::chrono::seconds>(c.waitUntil - Clock::now());
-            ui->text(ui->user, StringView(Format(c, "status.wait", "Rescan in {0} s",
-                {std::to_string(std::max<long long>(0, wait.count()))})));
-        }
-        if (c.phase == Phase::Switch) {
-            ui->text(ui->user, StringView(Format(c, "status.switching", "Switching to {0}",
-                {SceneName(c, c.switching.target)})));
-        }
-        if (!c.current.empty()) ui->text(ui->user, StringView(c.current));
         ui->separator(ui->user);
         ui->text(ui->user, StringView(c.text.Text("settings.route", "Route")));
         {
@@ -8314,47 +8348,41 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         }
         if (settings.routeMode == 0) {
             ui->text(ui->user, StringView(c.text.Text("settings.maps", "Maps")));
-            ui->checkbox(ui->user,
-                StringView(c.text.Text("settings.map100", "Newbud Valley")), &settings.map100);
-            ui->checkbox(ui->user,
-                StringView(c.text.Text("settings.map101", "Ferris City-State")), &settings.map101);
+            if (ui->begin_table(ui->user, StringView("global-extermination.maps"), 2,
+                    CABBIRD_UI_TABLE_V1_SIZING_STRETCH_PROP, 0.f, 0.f)) {
+                ui->table_next_row(ui->user);
+                ui->table_next_column(ui->user);
+                ui->checkbox(ui->user,
+                    StringView(c.text.Text("settings.map100", "Newbud Valley")), &settings.map100);
+                ui->table_next_column(ui->user);
+                ui->checkbox(ui->user,
+                    StringView(c.text.Text("settings.map101", "Ferris City-State")), &settings.map101);
+                ui->end_table(ui->user);
+            }
         }
         ui->separator(ui->user);
         if (settings.routeMode == 0) {
-            ui->checkbox(ui->user,
-                StringView(c.text.Text("settings.ordinary", "Kill ordinary Kibo")), &settings.ordinary);
-            ui->checkbox(ui->user,
-                StringView(c.text.Text("settings.elite", "Kill small chiefs")), &settings.elite);
-            ui->checkbox(ui->user,
-                StringView(c.text.Text("settings.boss", "Kill chiefs")), &settings.boss);
-            ui->checkbox(ui->user,
-                StringView(c.text.Text("settings.weekly", "Kill weekly chiefs")), &settings.weekly);
-            // cluster radius hidden in AOI mode; kept in config for non-AOI routes
-            std::uint32_t aoiScale = static_cast<std::uint32_t>(
-                std::clamp(std::lround(settings.aoiScale), 1L, 18L));
-            if (ui->input_uint32(ui->user,
-                    StringView(c.text.Text("settings.aoi_scale", "AOI load scale")),
-                    &aoiScale, 1, 18) != 0)
-                settings.aoiScale = static_cast<float>(aoiScale);
-            ui->checkbox(ui->user,
-                StringView(c.text.Text("settings.aoi_scan", "AOI scan without teleport")),
-                &settings.aoiScan);
-            // Plan A controls removed: client-side entity creation is not viable.
-            // Instant-death experiment removed: KillAliveEntity did not produce server deaths.
+            if (ui->begin_table(ui->user, StringView("global-extermination.targets"), 3,
+                    CABBIRD_UI_TABLE_V1_SIZING_STRETCH_PROP, 0.f, 0.f)) {
+                ui->table_next_row(ui->user);
+                ui->table_next_column(ui->user);
+                ui->checkbox(ui->user,
+                    StringView(c.text.Text("settings.ordinary", "Kill ordinary Kibo")),
+                    &settings.ordinary);
+                ui->table_next_column(ui->user);
+                ui->checkbox(ui->user,
+                    StringView(c.text.Text("settings.elite", "Kill small chiefs")), &settings.elite);
+                ui->table_next_column(ui->user);
+                ui->checkbox(ui->user,
+                    StringView(c.text.Text("settings.boss", "Kill chiefs")), &settings.boss);
+                ui->table_next_row(ui->user);
+                ui->table_next_column(ui->user);
+                ui->checkbox(ui->user,
+                    StringView(c.text.Text("settings.weekly", "Kill weekly chiefs")),
+                    &settings.weekly);
+                ui->end_table(ui->user);
+            }
         }
-        ui->slider_float(ui->user,
-            StringView(c.text.Text("settings.kill_interval", "Kill pass interval (s)")),
-            &settings.killInterval, 0.2f, 2.f);
-        std::uint32_t maxHits = static_cast<std::uint32_t>(settings.maxHits);
-        ui->input_uint32(ui->user,
-            StringView(c.text.Text("settings.max_hits", "Hits per target")), &maxHits, 1, 8);
-        settings.maxHits = static_cast<int>(std::clamp<std::uint32_t>(maxHits, 1, 64));
-        ui->slider_float(ui->user,
-            StringView(c.text.Text("settings.respawn_wait", "Respawn wait (s)")),
-            &settings.respawnWait, 60.f, 900.f);
-        ui->slider_float(ui->user,
-            StringView(c.text.Text("settings.rescan_interval", "Rescan interval (s)")),
-            &settings.rescanInterval, 5.f, 120.f);
         if (before == settings) return;
         {
             std::scoped_lock guard(c.lock);
@@ -8572,6 +8600,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("yandifei"), StringView("0.41.2"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("雁低飞"), StringView("0.41.3"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
