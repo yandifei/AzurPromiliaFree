@@ -33,6 +33,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <cstdint>
 #include <map>
 #include <mutex>
@@ -710,6 +711,52 @@ CabbirdGenerationHandleV1 g_remove_handle{}, g_remove_now_handle{};
 std::atomic<std::uint32_t> g_remove_calls{}, g_remove_blocked{};
 std::atomic<std::int32_t> g_remove_last{-1};
 
+// Inbound message ids. Blocking a local removal only leaves a zombie: the game
+// settles the kill anyway (measured 05:19, removeBlocked=8 while the boss still
+// counted as killed). A server-driven death therefore has to be caught on the
+// inbound side, and the first step is knowing which message ids exist.
+std::uintptr_t g_recv_orig{};
+CabbirdGenerationHandleV1 g_recv_handle{};
+std::atomic<std::uint32_t> g_recv_calls{};
+std::atomic<std::uint16_t> g_recv_last{};
+constexpr std::size_t kMaxSeenMsgIds = 48;
+std::atomic<std::uint16_t> g_seen_msg_ids[kMaxSeenMsgIds]{};
+std::atomic<std::uint32_t> g_seen_cursor{};
+
+void NoteMsgId(std::uint16_t id) {
+    for (auto& slot : g_seen_msg_ids) {
+        const auto current = slot.load(std::memory_order_relaxed);
+        if (current == id) return;
+        if (current == 0) {
+            std::uint16_t empty{};
+            if (slot.compare_exchange_strong(empty, id, std::memory_order_relaxed)) {
+                LogOnce(0x4000u + id, "recv msgId=" + std::to_string(id));
+                return;
+            }
+        }
+    }
+    auto& slot = g_seen_msg_ids[g_seen_cursor.fetch_add(1, std::memory_order_relaxed) %
+        kMaxSeenMsgIds];
+    slot.store(id, std::memory_order_relaxed);
+    LogOnce(0x4000u + id, "recv msgId=" + std::to_string(id));
+}
+// MainChannel.OnReceiveMsg(INetMsg): ABI is (self=rcx, message=rdx, method=r8).
+void __fastcall RecvDetour(void* self, void* message, void* method) noexcept {
+    g_recv_calls.fetch_add(1, std::memory_order_relaxed);
+    try {
+        if (message) {
+            std::uint16_t id{};
+            std::memcpy(&id, reinterpret_cast<const void*>(
+                reinterpret_cast<std::uintptr_t>(message) + 2), sizeof(id));
+            g_recv_last.store(id, std::memory_order_relaxed);
+            NoteMsgId(id);
+        }
+    } catch (...) {}
+    if (g_recv_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*, void*)>(g_recv_orig)(
+            self, message, method);
+}
+
 bool ShouldBlockRemoval(std::int32_t id) {
     auto* slot = FindGuardedById(id);
     if (slot == nullptr) return false;
@@ -739,6 +786,37 @@ void __fastcall RemoveImmediateDetour(std::int32_t id, void* method) noexcept {
     } catch (...) {}
     if (g_remove_now_orig)
         reinterpret_cast<void(__fastcall*)(std::int32_t, void*)>(g_remove_now_orig)(id, method);
+}
+// Entity-level death callbacks. AliveStateNetwork.Dead was already suppressed for
+// guarded bosses, yet the game kept settling the kill (measured 05:19: Dead
+// hit=1, OnEntityDead never called for the boss, removeBlocked=8, rewards still
+// granted). AliveEntity.OnDead/OnDying are the per-entity callbacks that drive
+// the visual death and the rewards hand-off, so they are the missing gate.
+std::uintptr_t g_ondead_orig{}, g_ondying_orig{};
+CabbirdGenerationHandleV1 g_ondead_handle{}, g_ondying_handle{};
+std::atomic<std::uint32_t> g_ondead_calls{}, g_ondead_blocked{};
+std::atomic<std::uint32_t> g_ondying_calls{}, g_ondying_blocked{};
+void __fastcall OnDeadDetour(void* self, void* method) noexcept {
+    g_ondead_calls.fetch_add(1, std::memory_order_relaxed);
+    try {
+        if (IsGuardedEntity(reinterpret_cast<std::uintptr_t>(self))) {
+            g_ondead_blocked.fetch_add(1, std::memory_order_relaxed);
+            return;
+        }
+    } catch (...) {}
+    if (g_ondead_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*)>(g_ondead_orig)(self, method);
+}
+void __fastcall OnDyingDetour(void* self, void* method) noexcept {
+    g_ondying_calls.fetch_add(1, std::memory_order_relaxed);
+    try {
+        if (IsGuardedEntity(reinterpret_cast<std::uintptr_t>(self))) {
+            g_ondying_blocked.fetch_add(1, std::memory_order_relaxed);
+            return;
+        }
+    } catch (...) {}
+    if (g_ondying_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*)>(g_ondying_orig)(self, method);
 }
 void __fastcall RemoteDeadDetour(void* self, void* method) noexcept {
     g_remote_calls.fetch_add(1, std::memory_order_relaxed);
@@ -947,6 +1025,61 @@ CabbirdStatusV1 CABBIRD_CALL InstallDeathHook(void*, const CabbirdIl2CppApiV2*) 
                         StringView(message));
                 }
             }
+        }
+        // Inbound channel: learn which message ids the server sends. A
+        // server-driven death cannot be stopped locally, so this is the only
+        // remaining lead.
+        {
+            const CabbirdStringViewV1 msgArgs[] = {
+                StringView("Azur.Gameplay.Core.Net.INetMsg")};
+            const CabbirdUnityMethodRequestV1 rq{sizeof(rq), CABBIRD_UNITY_METHOD_V1_INSTANCE,
+                StringView("GameAssembly.dll"),
+                StringView("Azur.Gameplay.Core.Net.MainChannel"),
+                StringView("OnReceiveMsg"), StringView("System.Void"), msgArgs, 1};
+            CabbirdUnityMethodResultV1 rs{sizeof(rs)};
+            const auto resolved = g_meta->resolve_method(g_meta->user, &rq, &rs);
+            if (Succeeded(resolved) && rs.address) {
+                CabbirdHookRequestV1 rq2{sizeof(rq2), CABBIRD_HOOK_V1_FUNCTION, rs.address,
+                    reinterpret_cast<void*>(&RecvDetour), StringView("OnReceiveMsg")};
+                const auto made = g_hook->create(g_hook->user, &rq2, &g_recv_orig,
+                    &g_recv_handle);
+                if (g_core && g_core->log) {
+                    const auto message = std::string("recv hook resolve=") +
+                        std::to_string(static_cast<int>(resolved.code)) +
+                        " create=" + std::to_string(static_cast<int>(made.code));
+                    g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        StringView(message));
+                }
+            }
+        }
+        // Entity-level death callbacks (no arguments, safe ABI).
+        {
+            const auto hookEntity = [&](const char* name, void* detour,
+                                        std::uintptr_t& orig,
+                                        CabbirdGenerationHandleV1& handle) {
+                const CabbirdUnityMethodRequestV1 rq{sizeof(rq), CABBIRD_UNITY_METHOD_V1_INSTANCE,
+                    StringView("GameAssembly.dll"),
+                    StringView("Lens.Gameplay.Modules.BigWorld.AliveEntity"),
+                    StringView(name), StringView("System.Void"), nullptr, 0};
+                CabbirdUnityMethodResultV1 rs{sizeof(rs)};
+                const auto resolved = g_meta->resolve_method(g_meta->user, &rq, &rs);
+                if (Succeeded(resolved) && rs.address) {
+                    CabbirdHookRequestV1 rq2{sizeof(rq2), CABBIRD_HOOK_V1_FUNCTION, rs.address,
+                        detour, StringView(name)};
+                    const auto made = g_hook->create(g_hook->user, &rq2, &orig, &handle);
+                    if (g_core && g_core->log) {
+                        const auto message = std::string("entity hook ") + name +
+                            " resolve=" + std::to_string(static_cast<int>(resolved.code)) +
+                            " create=" + std::to_string(static_cast<int>(made.code));
+                        g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                            StringView(message));
+                    }
+                }
+            };
+            hookEntity("OnDead", reinterpret_cast<void*>(&OnDeadDetour),
+                g_ondead_orig, g_ondead_handle);
+            hookEntity("OnDying", reinterpret_cast<void*>(&OnDyingDetour),
+                g_ondying_orig, g_ondying_handle);
         }
         return created;
     } catch (...) { return Status(CABBIRD_STATUS_V1_FAILED); }
@@ -1500,7 +1633,13 @@ void CABBIRD_CALL Update(void*, double) {
                         " emDeadLast=" + std::to_string(g_emdead_last.load()) +
                         " remove=" + std::to_string(g_remove_calls.load()) +
                         " removeBlocked=" + std::to_string(g_remove_blocked.load()) +
-                        " removeLast=" + std::to_string(g_remove_last.load());
+                        " removeLast=" + std::to_string(g_remove_last.load()) +
+                        " recv=" + std::to_string(g_recv_calls.load()) +
+                        " recvLast=" + std::to_string(g_recv_last.load()) +
+                        " onDead=" + std::to_string(g_ondead_calls.load()) +
+                        " onDeadBlocked=" + std::to_string(g_ondead_blocked.load()) +
+                        " onDying=" + std::to_string(g_ondying_calls.load()) +
+                        " onDyingBlocked=" + std::to_string(g_ondying_blocked.load());
                     g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
                 }
             }
