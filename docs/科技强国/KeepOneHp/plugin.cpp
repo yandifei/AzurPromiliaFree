@@ -816,6 +816,95 @@ void NoteMsgId(std::uint16_t id) {
     LogOnce(0x4000u + id, "recv msgId=" + std::to_string(id));
 }
 // MainChannel.OnReceiveMsg(INetMsg): ABI is (self=rcx, message=rdx, method=r8).
+// Outbound side of the same channel, plus the two BattleService entry points
+// that carry HurtInfo to the wire. All are reference/scalar signatures taken
+// from cabbird.unity.dump:
+//   MainChannel.Send(INetMsg)
+//   BattleService.AddHurtInfo(Protocal.Cs.HurtInfo)      static, 1 ref
+//   BattleService.SendBattleInfoDatas(Boolean)           static, 1 bool
+std::uintptr_t g_send_orig{};
+CabbirdGenerationHandleV1 g_send_handle{};
+std::atomic<std::uint32_t> g_send_calls{};
+std::atomic<std::uint16_t> g_send_last{};
+constexpr std::size_t kMaxSentMsgIds = 48;
+std::atomic<std::uint16_t> g_sent_msg_ids[kMaxSentMsgIds]{};
+std::atomic<std::uint32_t> g_sent_cursor{};
+
+void NoteSentMsgId(std::uint16_t id) {
+    for (auto& slot : g_sent_msg_ids) {
+        const auto current = slot.load(std::memory_order_relaxed);
+        if (current == id) return;
+        if (current == 0) {
+            std::uint16_t empty{};
+            if (slot.compare_exchange_strong(empty, id, std::memory_order_relaxed)) {
+                LogOnce(0x8000u + id, "send msgId=" + std::to_string(id));
+                return;
+            }
+        }
+    }
+    g_sent_msg_ids[g_sent_cursor.fetch_add(1, std::memory_order_relaxed) % kMaxSentMsgIds]
+        .store(id, std::memory_order_relaxed);
+    LogOnce(0x8000u + id, "send msgId=" + std::to_string(id));
+}
+void __fastcall SendDetour(void* self, void* message, void* method) noexcept {
+    g_send_calls.fetch_add(1, std::memory_order_relaxed);
+    try {
+        if (message) {
+            std::uint16_t id{};
+            std::memcpy(&id, reinterpret_cast<const void*>(
+                reinterpret_cast<std::uintptr_t>(message) + 2), sizeof(id));
+            g_send_last.store(id, std::memory_order_relaxed);
+            NoteSentMsgId(id);
+        }
+    } catch (...) {}
+    if (g_send_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*, void*)>(g_send_orig)(
+            self, message, method);
+}
+std::uintptr_t g_addhurt_orig{};
+CabbirdGenerationHandleV1 g_addhurt_handle{};
+std::atomic<std::uint32_t> g_addhurt_calls{};
+std::atomic<std::int64_t> g_addhurt_tar{};
+std::atomic<std::int32_t> g_addhurt_hp{};
+std::atomic<std::int32_t> g_addhurt_cur{};
+// HurtInfo layout (dump): tarId Nullable<UInt64> @0x30 (value @0x38),
+// hpChange Nullable<Int32> @0x48 (value @0x4C), curHp Nullable<UInt32> @0x50
+// (value @0x54).
+void __fastcall AddHurtDetour(void* info, void* method) noexcept {
+    g_addhurt_calls.fetch_add(1, std::memory_order_relaxed);
+    try {
+        auto* raw = static_cast<std::uint8_t*>(info);
+        if (raw != nullptr) {
+            if (raw[0x30] != 0) {
+                std::uint64_t tar{};
+                std::memcpy(&tar, raw + 0x38, sizeof(tar));
+                g_addhurt_tar.store(static_cast<std::int64_t>(tar),
+                    std::memory_order_relaxed);
+            }
+            if (raw[0x48] != 0) {
+                std::int32_t change{};
+                std::memcpy(&change, raw + 0x4C, sizeof(change));
+                g_addhurt_hp.store(change, std::memory_order_relaxed);
+            }
+            if (raw[0x50] != 0) {
+                std::uint32_t cur{};
+                std::memcpy(&cur, raw + 0x54, sizeof(cur));
+                g_addhurt_cur.store(static_cast<std::int32_t>(cur),
+                    std::memory_order_relaxed);
+            }
+        }
+    } catch (...) {}
+    if (g_addhurt_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*)>(g_addhurt_orig)(info, method);
+}
+std::uintptr_t g_sendbi_orig{};
+CabbirdGenerationHandleV1 g_sendbi_handle{};
+std::atomic<std::uint32_t> g_sendbi_calls{};
+void __fastcall SendBattleInfoDetour(bool flag, void* method) noexcept {
+    g_sendbi_calls.fetch_add(1, std::memory_order_relaxed);
+    if (g_sendbi_orig)
+        reinterpret_cast<void(__fastcall*)(bool, void*)>(g_sendbi_orig)(flag, method);
+}
 void __fastcall RecvDetour(void* self, void* message, void* method) noexcept {
     g_recv_calls.fetch_add(1, std::memory_order_relaxed);
     try {
@@ -1184,6 +1273,68 @@ CabbirdStatusV1 CABBIRD_CALL InstallDeathHook(void*, const CabbirdIl2CppApiV2*) 
                 g_ondead_orig, g_ondead_handle);
             hookEntity("OnDying", reinterpret_cast<void*>(&OnDyingDetour),
                 g_ondying_orig, g_ondying_handle);
+        }
+        // Outbound channel + BattleService queue (all reference/scalar ABI).
+        {
+            const auto report = [&](const char* name, std::uint32_t code,
+                                    std::uint32_t created) {
+                if (g_core && g_core->log) {
+                    const auto message = std::string("out hook ") + name +
+                        " resolve=" + std::to_string(static_cast<int>(code)) +
+                        " create=" + std::to_string(static_cast<int>(created));
+                    g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        StringView(message));
+                }
+            };
+            const CabbirdStringViewV1 sendArgs[] = {
+                StringView("Azur.Gameplay.Core.Net.INetMsg")};
+            const CabbirdUnityMethodRequestV1 rq{sizeof(rq), CABBIRD_UNITY_METHOD_V1_INSTANCE,
+                StringView("GameAssembly.dll"),
+                StringView("Azur.Gameplay.Core.Net.MainChannel"),
+                StringView("Send"), StringView("System.Void"), sendArgs, 1};
+            CabbirdUnityMethodResultV1 rs{sizeof(rs)};
+            const auto sendStatus = g_meta->resolve_method(g_meta->user, &rq, &rs);
+            if (Succeeded(sendStatus) && rs.address) {
+                CabbirdHookRequestV1 rq2{sizeof(rq2), CABBIRD_HOOK_V1_FUNCTION, rs.address,
+                    reinterpret_cast<void*>(&SendDetour), StringView("Send")};
+                const auto made = g_hook->create(g_hook->user, &rq2, &g_send_orig,
+                    &g_send_handle);
+                report("Send", sendStatus.code, made.code);
+            } else {
+                report("Send", sendStatus.code, Status(CABBIRD_STATUS_V1_NOT_FOUND).code);
+            }
+            const CabbirdStringViewV1 hurtArgs[] = {
+                StringView("Protocal.Cs.HurtInfo")};
+            const CabbirdUnityMethodRequestV1 rq3{sizeof(rq3), CABBIRD_UNITY_METHOD_V1_STATIC,
+                StringView("GameAssembly.dll"), StringView("BattleService"),
+                StringView("AddHurtInfo"), StringView("System.Void"), hurtArgs, 1};
+            CabbirdUnityMethodResultV1 rs3{sizeof(rs3)};
+            const auto hurtStatus = g_meta->resolve_method(g_meta->user, &rq3, &rs3);
+            if (Succeeded(hurtStatus) && rs3.address) {
+                CabbirdHookRequestV1 rq4{sizeof(rq4), CABBIRD_HOOK_V1_FUNCTION, rs3.address,
+                    reinterpret_cast<void*>(&AddHurtDetour), StringView("AddHurtInfo")};
+                const auto made = g_hook->create(g_hook->user, &rq4, &g_addhurt_orig,
+                    &g_addhurt_handle);
+                report("AddHurtInfo", hurtStatus.code, made.code);
+            } else {
+                report("AddHurtInfo", hurtStatus.code, Status(CABBIRD_STATUS_V1_NOT_FOUND).code);
+            }
+            const CabbirdStringViewV1 biArgs[] = {StringView("System.Boolean")};
+            const CabbirdUnityMethodRequestV1 rq5{sizeof(rq5), CABBIRD_UNITY_METHOD_V1_STATIC,
+                StringView("GameAssembly.dll"), StringView("BattleService"),
+                StringView("SendBattleInfoDatas"), StringView("System.Void"), biArgs, 1};
+            CabbirdUnityMethodResultV1 rs5{sizeof(rs5)};
+            const auto biStatus = g_meta->resolve_method(g_meta->user, &rq5, &rs5);
+            if (Succeeded(biStatus) && rs5.address) {
+                CabbirdHookRequestV1 rq6{sizeof(rq6), CABBIRD_HOOK_V1_FUNCTION, rs5.address,
+                    reinterpret_cast<void*>(&SendBattleInfoDetour), StringView("SendBattleInfoDatas")};
+                const auto made = g_hook->create(g_hook->user, &rq6, &g_sendbi_orig,
+                    &g_sendbi_handle);
+                report("SendBattleInfoDatas", biStatus.code, made.code);
+            } else {
+                report("SendBattleInfoDatas", biStatus.code,
+                    Status(CABBIRD_STATUS_V1_NOT_FOUND).code);
+            }
         }
         // Server per-phase HP write (reference-only ABI, safe).
         {
@@ -1774,7 +1925,14 @@ void CABBIRD_CALL Update(void*, double) {
                         " onDying=" + std::to_string(g_ondying_calls.load()) +
                         " onDyingBlocked=" + std::to_string(g_ondying_blocked.load()) +
                         " phaseHp=" + std::to_string(g_phase_calls.load()) +
-                        " phaseHpBlocked=" + std::to_string(g_phase_blocked.load());
+                        " phaseHpBlocked=" + std::to_string(g_phase_blocked.load()) +
+                        " send=" + std::to_string(g_send_calls.load()) +
+                        " sendLast=" + std::to_string(g_send_last.load()) +
+                        " addHurt=" + std::to_string(g_addhurt_calls.load()) +
+                        " addHurtTar=" + std::to_string(g_addhurt_tar.load()) +
+                        " addHurtHp=" + std::to_string(g_addhurt_hp.load()) +
+                        " addHurtCur=" + std::to_string(g_addhurt_cur.load()) +
+                        " sendBi=" + std::to_string(g_sendbi_calls.load());
                     g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
                 }
             }
