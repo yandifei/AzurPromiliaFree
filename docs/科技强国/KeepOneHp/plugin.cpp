@@ -342,7 +342,11 @@ void EnsureLock(Runtime& r, Object* data, Held& held, std::int32_t lower, bool t
     if (!data) return;
     auto* property = AlivePropertyOf(r, data);
     if (!property) return;
-    // 1) Drive the game's own LockHpElement if the target carries one.
+    // 1) Try the game's own LockHpElement if the target carries one. This is
+    //    only a bonus: calling Execute() directly on an element that is not
+    //    really running does nothing. Measured 04:56: 93640 (cfg 400070) had a
+    //    LockHpElement, the old code then skipped the raw path, and
+    //    lockTotal/rows stayed 0 (boss unprotected).
     bool driven = false;
     try {
         auto* elements = ElementPropertyOf(r, data);
@@ -364,50 +368,57 @@ void EnsureLock(Runtime& r, Object* data, Held& held, std::int32_t lower, bool t
             }
         }
     } catch (...) {}
-    // 2) Fallback: raw lock, same parameters as the dumpling.
-    if (!driven) {
-        // Never remove-then-add. The pass runs every <=50 ms, so removing the
-        // lock first opens ~20 windows per second in which a hit lands
-        // unclamped. Measured on a world boss: the 1% floor held for a while
-        // (hp=1339/14876), then one hit took it to 0 and the entity was removed.
-        // The dumpling never removes its lock; neither do we. "Already locked"
-        // is read from the property's own lockTotalHpPercent.
-        std::int32_t current{};
-        try {
-            current = Get<std::int32_t>(r, property, "lockTotalHpPercent", kInt);
-        } catch (...) {}
-        if (!(current > 0 && current <= lower)) {
-            bool lock_total = true;
-            auto low = lower;
-            auto high = kCeiling;
-            const auto id = r.Value<std::int32_t>(r.Invoke(
-                r.Method(ClassOf(r, property), "AddLockHpData", kInt,
-                    {kInt, kInt, "System.Boolean"}),
-                property, {&low, &high, &lock_total}));
-            if (id > 0) held.lock = id;
-        }
-        // Second, independent lock on the current HP bar. Measured 04:23:40:
-        // with only the total lock, a two-bar boss went 1339 -> 298 (floor) -> 0,
-        // i.e. the bar itself was never clamped. lockHpPercent is the per-bar
-        // percentage, so request it explicitly.
-        std::int32_t per_bar{};
-        try {
-            per_bar = Get<std::int32_t>(r, property, "lockHpPercent", kInt);
-        } catch (...) {}
-        if (!(per_bar > 0 && per_bar <= lower)) {
-            bool bar_total = false;
-            auto bar_low = lower;
-            auto bar_high = kCeiling;
-            const auto bar_id = r.Value<std::int32_t>(r.Invoke(
-                r.Method(ClassOf(r, property), "AddLockHpData", kInt,
-                    {kInt, kInt, "System.Boolean"}),
-                property, {&bar_low, &bar_high, &bar_total}));
-            if (bar_id > 0) held.lock_bar = bar_id;
-        }
+    // 2) Raw lock always follows, verified against the property's own lock
+    //    percent. Never remove-then-add: the pass runs every <=50 ms, so
+    //    removing the lock first opens ~20 unclamped windows per second.
+    //    "Already locked" means current >= lower (a larger percent is a
+    //    stricter/higher floor). Measured 04:32:53: a game-applied 900 (9%)
+    //    lock made the old inverted test add ~21 rows/s (rows=15780 by 04:47).
+    bool raw_added = false;
+    std::int32_t current{};
+    try {
+        current = Get<std::int32_t>(r, property, "lockTotalHpPercent", kInt);
+    } catch (...) {}
+    if (current < lower) {
+        bool lock_total = true;
+        auto low = lower;
+        auto high = kCeiling;
+        const auto id = r.Value<std::int32_t>(r.Invoke(
+            r.Method(ClassOf(r, property), "AddLockHpData", kInt,
+                {kInt, kInt, "System.Boolean"}),
+            property, {&low, &high, &lock_total}));
+        if (id > 0) held.lock = id;
+        raw_added = true;
     }
+    // Second, independent lock on the current HP bar. Measured 04:23:40:
+    // with only the total lock, a two-bar boss went 1339 -> 298 (floor) -> 0,
+    // i.e. the bar itself was never clamped. lockHpPercent is the per-bar
+    // percentage, so request it explicitly.
+    std::int32_t per_bar{};
+    try {
+        per_bar = Get<std::int32_t>(r, property, "lockHpPercent", kInt);
+    } catch (...) {}
+    if (per_bar < lower) {
+        bool bar_total = false;
+        auto bar_low = lower;
+        auto bar_high = kCeiling;
+        const auto bar_id = r.Value<std::int32_t>(r.Invoke(
+            r.Method(ClassOf(r, property), "AddLockHpData", kInt,
+                {kInt, kInt, "System.Boolean"}),
+            property, {&bar_low, &bar_high, &bar_total}));
+        if (bar_id > 0) held.lock_bar = bar_id;
+        raw_added = true;
+    }
+    try {
+        current = Get<std::int32_t>(r, property, "lockTotalHpPercent", kInt);
+        per_bar = Get<std::int32_t>(r, property, "lockHpPercent", kInt);
+    } catch (...) {}
     LogOnce((static_cast<std::uint64_t>(held.entity) << 8) | 1,
         "lock applied: entity=" + std::to_string(held.entity) +
-        " lower=" + std::to_string(lower) + (driven ? " via element" : " via raw"));
+        " lower=" + std::to_string(lower) +
+        " total=" + std::to_string(current) +
+        " bar=" + std::to_string(per_bar) +
+        (driven ? " via element" : "") + (raw_added ? " via raw" : ""));
 }
 // Releases both channels. OnReset_Internal is what the game itself calls when an
 // element expires: it removes the element-owned lock id and clears its fields.
@@ -466,9 +477,20 @@ std::atomic<std::uint32_t> g_emdead_calls{};
 std::atomic<std::int32_t> g_emdead_last{-1};
 // EntityManager.OnEntityDead(Int32, Boolean) is the game's own death notification
 // (GlobalExtermination already hooks it for kill counting).
+bool IsGuardedBossId(std::int32_t id);
 void __fastcall EmDeadDetour(std::int32_t id, bool fromServer, void* method) noexcept {
     g_emdead_calls.fetch_add(1, std::memory_order_relaxed);
     g_emdead_last.store(id, std::memory_order_relaxed);
+    try {
+        if (IsGuardedBossId(id)) {
+            if (g_core && g_core->log) {
+                const auto message = "boss OnEntityDead: entity=" + std::to_string(id) +
+                    " fromServer=" + std::to_string(fromServer ? 1 : 0);
+                g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    StringView(message));
+            }
+        }
+    } catch (...) {}
     if (g_emdead_orig)
         reinterpret_cast<void(__fastcall*)(std::int32_t, bool, void*)>(g_emdead_orig)(
             id, fromServer, method);
@@ -517,6 +539,12 @@ GuardedTarget* FindGuardedById(std::int32_t id) {
         if (slot.id.load(std::memory_order_relaxed) == id) return &slot;
     return nullptr;
 }
+bool IsGuardedBossId(std::int32_t id) {
+    auto* slot = FindGuardedById(id);
+    return slot != nullptr &&
+        slot->category.load(std::memory_order_relaxed) ==
+            static_cast<std::int32_t>(Category::Boss);
+}
 bool IsGuardedEntity(std::uintptr_t entity) {
     return FindGuarded(entity) != nullptr;
 }
@@ -564,9 +592,7 @@ std::atomic<std::uint32_t> g_dmg_calls{}, g_dmg_guarded{}, g_dmg_flagged{}, g_dm
 std::atomic<std::int32_t> g_dmg_lock{-1}, g_dmg_expect{}, g_dmg_real{};
 std::atomic<std::int32_t> g_dmg_min{0}, g_dmg_max{0};
 
-void __fastcall DamageDetour(void* self, void* record, void* handle, bool sync,
-    void* method) noexcept {
-    g_dmg_calls.fetch_add(1, std::memory_order_relaxed);
+void GuardRecord(void* record) {
     try {
         auto* raw = static_cast<std::uint8_t*>(record);
         if (raw != nullptr) {
@@ -648,9 +674,29 @@ void __fastcall DamageDetour(void* self, void* record, void* handle, bool sync,
             }
         }
     } catch (...) {}
+}
+void __fastcall DamageDetour(void* self, void* record, void* handle, bool sync,
+    void* method) noexcept {
+    g_dmg_calls.fetch_add(1, std::memory_order_relaxed);
+    GuardRecord(record);
     if (g_dmg_orig)
         reinterpret_cast<void(__fastcall*)(void*, void*, void*, bool, void*)>(g_dmg_orig)(
             self, record, handle, sync, method);
+}
+// DamageService.SyncHurt(DamageRecord, EntityHandle, Boolean) is static and
+// takes only reference types + a bool, so it is as safe to hook as
+// AddDamageData but runs earlier in the damage pipeline. Cancelling a lethal
+// hit here stops the HP write that a one-shot relies on.
+std::uintptr_t g_synchurt_orig{};
+CabbirdGenerationHandleV1 g_synchurt_handle{};
+std::atomic<std::uint32_t> g_synchurt_calls{};
+void __fastcall SyncHurtDetour(void* record, void* handle, bool flag,
+    void* method) noexcept {
+    g_synchurt_calls.fetch_add(1, std::memory_order_relaxed);
+    GuardRecord(record);
+    if (g_synchurt_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*, bool, void*)>(g_synchurt_orig)(
+            record, handle, flag, method);
 }
 // ---------------------------------------------------------------------------
 // Entity removal. Measured 04:26: a world boss was removed with FULL HP
@@ -877,6 +923,31 @@ CabbirdStatusV1 CABBIRD_CALL InstallDeathHook(void*, const CabbirdIl2CppApiV2*) 
                 reinterpret_cast<void*>(&RemoveImmediateDetour), g_remove_now_orig,
                 g_remove_now_handle);
         }
+        // Static, reference-only ABI: safe. Earlier than AddDamageData.
+        {
+            const CabbirdStringViewV1 syncArgs[] = {
+                StringView("Lens.Gameplay.Modules.BigWorld.DamageRecord"),
+                StringView("Lens.Gameplay.Modules.BigWorld.EntityHandle"),
+                StringView("System.Boolean")};
+            const CabbirdUnityMethodRequestV1 rq{sizeof(rq), CABBIRD_UNITY_METHOD_V1_STATIC,
+                StringView("GameAssembly.dll"), StringView("DamageService"),
+                StringView("SyncHurt"), StringView("System.Void"), syncArgs, 3};
+            CabbirdUnityMethodResultV1 rs{sizeof(rs)};
+            const auto resolved = g_meta->resolve_method(g_meta->user, &rq, &rs);
+            if (Succeeded(resolved) && rs.address) {
+                CabbirdHookRequestV1 rq2{sizeof(rq2), CABBIRD_HOOK_V1_FUNCTION, rs.address,
+                    reinterpret_cast<void*>(&SyncHurtDetour), StringView("SyncHurt")};
+                const auto made = g_hook->create(g_hook->user, &rq2, &g_synchurt_orig,
+                    &g_synchurt_handle);
+                if (g_core && g_core->log) {
+                    const auto message = std::string("synchurt hook resolve=") +
+                        std::to_string(static_cast<int>(resolved.code)) +
+                        " create=" + std::to_string(static_cast<int>(made.code));
+                    g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        StringView(message));
+                }
+            }
+        }
         return created;
     } catch (...) { return Status(CABBIRD_STATUS_V1_FAILED); }
 }
@@ -895,8 +966,62 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
 
         std::map<std::int32_t, Held> live;
         g_pass_tick.fetch_add(1, std::memory_order_relaxed);
-        auto* list = r.Invoke(r.Method(kManager, "GetAllMonsters", kMonsters, {}, true));
-        for (auto* handle : r.Items(list)) {
+        // Challenge bosses (for example the KiBo duel) are NOT in
+        // GetAllMonsters, so probe the dedicated accessor once per load.
+        {
+            static bool probed{};
+            if (!probed) {
+                probed = true;
+                try {
+                    auto* bossHandle = r.Invoke(r.Method(kManager, "GetKiBoBoss", kHandle, {}, true));
+                    if (!bossHandle) {
+                        LogOnce(1, "kiboss: none");
+                    } else if (auto* bd = DataOf(r, bossHandle)) {
+                        std::int32_t cfg{-1}, et{-1}, mt{-1}, camp{-1}, alive_state{-1};
+                        try { cfg = Get<std::int32_t>(r, bd, "configId", kInt); } catch (...) {}
+                        try { et = Get<std::int32_t>(r, bd, "entityType", kEntityType); } catch (...) {}
+                        try { mt = Get<std::int32_t>(r, bd, "monsterType", kMonsterType); } catch (...) {}
+                        try { camp = Get<std::int32_t>(r, bd, "campType", kCampType); } catch (...) {}
+                        try { alive_state = Get<std::int32_t>(r, bd, "aliveState", kAliveState); } catch (...) {}
+                        LogOnce(2, "kiboss: found cfg=" + std::to_string(cfg) +
+                            " et=" + std::to_string(et) + " mt=" + std::to_string(mt) +
+                            " camp=" + std::to_string(camp) +
+                            " aliveState=" + std::to_string(alive_state) +
+                            " inGetAllMonsters=unknown");
+                    } else {
+                        LogOnce(3, "kiboss: handle without data");
+                    }
+                } catch (...) {
+                    LogOnce(4, "kiboss: query failed");
+                }
+            }
+        }
+        std::vector<Object*> handles;
+        try {
+            auto* list = r.Invoke(r.Method(kManager, "GetAllMonsters", kMonsters, {}, true));
+            for (auto* h : r.Items(list)) handles.push_back(h);
+        } catch (...) {}
+        // The KiBo duel boss is not part of GetAllMonsters: add it explicitly so
+        // the same lock pass covers it too.
+        try {
+            auto* bossHandle = r.Invoke(r.Method(kManager, "GetKiBoBoss", kHandle, {}, true));
+            if (bossHandle) {
+                auto* bd = DataOf(r, bossHandle);
+                const auto bid = bd ? Get<std::int32_t>(r, bd, "entityId", kInt) : 0;
+                bool duplicate = false;
+                if (bid > 0) {
+                    for (auto* h : handles) {
+                        auto* dd = DataOf(r, h);
+                        if (dd && Get<std::int32_t>(r, dd, "entityId", kInt) == bid) {
+                            duplicate = true;
+                            break;
+                        }
+                    }
+                }
+                if (!duplicate) handles.push_back(bossHandle);
+            }
+        } catch (...) {}
+        for (auto* handle : handles) {
             try {
                 auto* data = DataOf(r, handle);
                 if (!data) continue;
@@ -907,8 +1032,31 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                 try { monster_type = Get<std::int32_t>(r, data, "monsterType", kMonsterType); } catch (...) {}
                 const bool is_boss = monster_type == state.monster_boss;
                 if (!is_boss && state.kinds.count(kind) == 0) continue;
-                if (state.camps.count(Get<std::int32_t>(r, data, "campType", kCampType)) == 0) continue;
-                if (Get<std::int32_t>(r, data, "aliveState", kAliveState) != state.alive) continue;
+                const auto camp = Get<std::int32_t>(r, data, "campType", kCampType);
+                const auto alive_state = Get<std::int32_t>(r, data, "aliveState", kAliveState);
+                if (is_boss) {
+                    // Log bosses rejected by the filters once, with their config
+                    // id. Without this a boss that is skipped looks identical to
+                    // a boss that was never in the list.
+                    const char* reason = nullptr;
+                    if (state.camps.count(camp) == 0) reason = "camp";
+                    else if (alive_state != state.alive) reason = "alive";
+                    if (reason != nullptr) {
+                        std::int32_t cfg{-1};
+                        try { cfg = Get<std::int32_t>(r, data, "configId", kInt); } catch (...) {}
+                        const auto entity = Get<std::int32_t>(r, data, "entityId", kInt);
+                        LogOnce((static_cast<std::uint64_t>(entity) << 8) | 4,
+                            "boss skipped: entity=" + std::to_string(entity) +
+                            " cfg=" + std::to_string(cfg) +
+                            " kind=" + std::to_string(kind) +
+                            " mt=" + std::to_string(monster_type) +
+                            " camp=" + std::to_string(camp) +
+                            " aliveState=" + std::to_string(alive_state) +
+                            " reason=" + reason);
+                    }
+                }
+                if (state.camps.count(camp) == 0) continue;
+                if (alive_state != state.alive) continue;
                 std::int32_t special{};
                 try {
                     special = Get<std::int32_t>(r, data, "SpecialTypeParam", kSpecialType);
@@ -933,12 +1081,21 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                         held = {};
                     }
                 }
-                if (found == state.held.end())
+                if (found == state.held.end()) {
+                    std::int32_t cfg{-1}, bars{-1};
+                    try { cfg = Get<std::int32_t>(r, data, "configId", kInt); } catch (...) {}
+                    try {
+                        if (auto* p = AlivePropertyOf(r, data))
+                            bars = Get<std::int32_t>(r, p, "hpCount", kInt);
+                    } catch (...) {}
                     LogOnce((static_cast<std::uint64_t>(entity) << 8) | 2,
                         "target acquired: entity=" + std::to_string(entity) +
+                        " cfg=" + std::to_string(cfg) +
                         " kind=" + std::to_string(kind) +
                         " mt=" + std::to_string(monster_type) +
+                        " bars=" + std::to_string(bars) +
                         " cat=" + std::to_string(static_cast<int>(category)));
+                }
                 auto* property = AlivePropertyOf(r, data);
                 if (!property) continue;
                 // The dumpling uses the total channel (total=true, lower=100) and

@@ -61,3 +61,18 @@ cl /nologo /std:c++20 /EHsc /O2 /LD `
 `/I ...\.temp\deps` 只为 `nlohmann/json.hpp`（`plugin_support` 间接头依赖）。
 产物与 `manifest.json`、`locales/` 一起放到
 `A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\KeepOneHp\`，宿主会按文件监听热重载。
+
+
+## 最新状态（2026-12-31 05:00）
+
+- 世界 BOSS 锁血已实测成功（04:31 BOSS 93031 卡在 149/14876 = 1%；04:37 继续成功）。
+- BOSS 判定不按名字：`monsterType == BOSS` 且 camp 为 Monster/Monster2，同时扫描
+  `GetAllMonsters` 与 `GetKiBoBoss`。
+- 锁参数：total（`total=true`）+ per-bar（`total=false`）各一条，`lower=100`（1%），只补不删。
+- 04:37 后「怯影之翼(400070)会死、森彩灵蝶(400065)能锁」的根因：
+  `EnsureLock` 找到目标自带的 LockHpElement 后跳过 raw 兜底，但直接调用
+  `Execute` 并未产生锁（`lock=0 rows=0`）。已改为元素路径之后仍以实际
+  `lockTotalHpPercent/lockHpPercent` 校验并补 raw 锁；热重载后 400070 恢复
+  `lock=100/10000/100 rows=2`。
+- 同时修正「已有更严格锁（如游戏加的 900=9%）时仍每 pass 追加 100 锁」的 rows 膨胀。
+- 详情见 [友爱团子锁血链路实现](友爱团子锁血链路实现.md) 第 24 节。
