@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "locale": "zh-TW",
+  "messages": {
+    "window.title": "視距追蹤",
+    "plugin.description": "讀取記憶體中的目標座標並驅動遊戲原生 HUD 追蹤圖示，支援按分類開關的多目標追蹤",
+    "tab.common": "常用",
+    "tab.specific": "特定",
+    "toggle.special-kibo": "特殊奇波",
+    "toggle.kibo-egg": "奇波蛋",
+    "toggle.random-chest": "隨機寶箱",
+    "toggle.chest-normal": "普通寶箱",
+    "toggle.chest-gold": "金色寶箱",
+    "toggle.chest-puzzle": "解密寶箱",
+    "toggle.kibo-puzzle": "奇波解密",
+    "toggle.explore-challenge": "探索挑戰",
+    "toggle.wumi": "烏咪",
+    "toggle.xinglv": "星律",
+    "toggle.star-vein": "星脈激活",
+    "toggle.build-boost": "建造增效設施",
+    "toggle.strong-enemy": "強敵挑戰",
+    "toggle.photo-point": "拍照點",
+    "log.bind-failed": "視距追蹤: 遊戲 HUD 中繼資料不可用或版本不相容",
+    "log.settings-invalid": "視距追蹤: 儲存的設定無效，已恢復預設值",
+    "log.save-failed": "視距追蹤: 設定未能寫入保存佇列"
+  }
+}

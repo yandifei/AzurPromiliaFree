@@ -1,0 +1,629 @@
+// dump.cs generated from a Game-domain IL2CPP snapshot
+// module: GameAssembly.dll base=0x7FFD84670000 size=0x12871000
+// method pointers: inside_module=34 outside_module=0
+// counters: images=175 classes=3 fields=53 methods=34 properties=0 contained_faults=0 thread_attached=1
+// walks requested: fields=1 methods=1 properties=0 interfaces=0 method_image_filter=(all images)
+
+// ===== image: mscorlib.dll (2087 classes)
+
+
+// ===== image: Unity.RenderPipelines.Azur.Runtime.dll (1323 classes)
+
+
+// ===== image: System.dll (1242 classes)
+
+
+// ===== image: UnityEngine.UIElementsModule.dll (1110 classes)
+
+
+// ===== image: System.Xml.dll (754 classes)
+
+
+// ===== image: UnityEngine.CoreModule.dll (997 classes)
+
+
+// ===== image: Unity.InputSystem.dll (640 classes)
+
+
+// ===== image: AstarPathfindingProject.dll (777 classes)
+
+
+// ===== image: Vuplex.WebView.dll (171 classes)
+
+
+// ===== image: System.Data.dll (241 classes)
+
+
+// ===== image: Newtonsoft.Json.dll (448 classes)
+
+
+// ===== image: AzurFrameworkRuntime.dll (661 classes)
+
+
+// ===== image: AlibabaCloud.SDK.Csas20230120.dll (696 classes)
+
+
+// ===== image: Proxima.dll (89 classes)
+
+
+// ===== image: System.Core.dll (728 classes)
+
+
+// ===== image: Unity.Mathematics.dll (95 classes)
+
+
+// ===== image: MagicaClothV2.dll (361 classes)
+
+
+// ===== image: MagicaCloth.dll (315 classes)
+
+
+// ===== image: UniTask.dll (510 classes)
+
+
+// ===== image: RootMotion.dll (234 classes)
+
+
+// ===== image: Unity.TextMeshPro.dll (177 classes)
+
+
+// ===== image: AK.Wwise.Unity.API.dll (194 classes)
+
+
+// ===== image: AzurShell.dll (340 classes)
+
+
+// ===== image: YooAsset.dll (404 classes)
+
+
+// ===== image: BestHTTP.dll (247 classes)
+
+
+// ===== image: Cinemachine.dll (244 classes)
+
+
+// ===== image: CriMw.CriWare.Runtime.dll (347 classes)
+
+
+// ===== image: ZString.dll (100 classes)
+
+
+// ===== image: UnityEngine.UI.dll (206 classes)
+
+
+// ===== image: BouncyCastle.Cryptography.dll (127 classes)
+
+
+// ===== image: Unity.RenderPipelines.Azur.Core.Runtime.dll (281 classes)
+
+
+// ===== image: Dreamteck.Splines.dll (152 classes)
+
+
+// ===== image: UnityEngine.TextCoreTextEngineModule.dll (68 classes)
+
+
+// ===== image: Lens.Framework.Animancer.dll (192 classes)
+
+
+// ===== image: Live2D.Cubism.dll (208 classes)
+
+
+// ===== image: AzurEngine.dll (268 classes)
+
+
+// ===== image: RenderHeads.AVProMovieCapture.Runtime.dll (117 classes)
+
+
+// ===== image: spine-csharp.dll (129 classes)
+
+
+// ===== image: Unity.Collections.dll (251 classes)
+
+
+// ===== image: AVProVideo.Runtime.dll (164 classes)
+
+
+// ===== image: UnityEngine.IMGUIModule.dll (54 classes)
+
+
+// ===== image: DOTween.dll (191 classes)
+
+
+// ===== image: proxima-websocket-sharp.dll (101 classes)
+
+
+// ===== image: Pathfinding.Ionic.Zip.Reduced.dll (87 classes)
+
+
+// ===== image: AzurCore.dll (143 classes)
+
+
+// ===== image: Protobuf-net.dll (119 classes)
+
+
+// ===== image: spine-unity.dll (104 classes)
+
+
+// ===== image: RuntimeInspector.Runtime.dll (116 classes)
+
+
+// ===== image: Unity.Splines.dll (107 classes)
+
+
+// ===== image: AzurPrecompile.dll (116 classes)
+
+
+// ===== image: UnityEngine.ParticleSystemModule.dll (94 classes)
+
+
+// ===== image: Drawing.dll (99 classes)
+
+
+// ===== image: Mono.Security.dll (110 classes)
+
+
+// ===== image: BurstAOT.dll (120 classes)
+
+
+// ===== image: UnityEngine.AnimationModule.dll (94 classes)
+
+
+// ===== image: UnityEngine.PhysicsModule.dll (69 classes)
+
+
+// ===== image: Unity.Timeline.dll (118 classes)
+
+
+// ===== image: UnityEngine.Physics2DModule.dll (59 classes)
+
+
+// ===== image: AzurAudio.Runtime.dll (99 classes)
+
+
+// ===== image: COSXML.dll (277 classes)
+
+
+// ===== image: Unity.SharpZipLib.dll (81 classes)
+
+
+// ===== image: com.bennykok.runtime-debug-action.dll (99 classes)
+
+
+// ===== image: UnityEngine.dll (1 classes)
+
+
+// ===== image: Aliyun.Credentials.dll (80 classes)
+
+
+// ===== image: System.Net.Http.dll (87 classes)
+
+
+// ===== image: Clipper2Lib.dll (55 classes)
+
+
+// ===== image: AK.Wwise.Unity.MonoBehaviour.dll (73 classes)
+
+
+// ===== image: Unity.2D.Animation.Runtime.dll (77 classes)
+
+
+// ===== image: UnityEngine.AndroidJNIModule.dll (16 classes)
+
+
+// ===== image: Unity.Burst.dll (64 classes)
+
+
+// ===== image: andywiecko.BurstTriangulator.dll (49 classes)
+
+
+// ===== image: NewAssembly.dll (38 classes)
+
+
+// ===== image: AlibabaCloud.OpenApiClient.dll (17 classes)
+
+
+// ===== image: Unity.ProBuilder.dll (36 classes)
+
+
+// ===== image: Poco.dll (42 classes)
+
+
+// ===== image: UnityEngine.TerrainModule.dll (26 classes)
+
+
+// ===== image: LitJson.dll (37 classes)
+
+
+// ===== image: System.Numerics.dll (20 classes)
+
+
+// ===== image: Sirenix.OdinInspector.Attributes.dll (7 classes)
+
+
+// ===== image: Streaming.Utils.dll (24 classes)
+
+
+// ===== image: System.Drawing.dll (11 classes)
+
+
+// ===== image: Ak.Wwise.Api.WAAPI.dll (80 classes)
+
+
+// ===== image: TaggedAlloc.dll (55 classes)
+
+
+// ===== image: UnityEngine.PropertiesModule.dll (105 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestModule.dll (18 classes)
+
+
+// ===== image: UnityEngine.AudioModule.dll (38 classes)
+
+
+// ===== image: BrgData.dll (54 classes)
+
+
+// ===== image: com.olegknyazev.softmask.dll (38 classes)
+
+
+// ===== image: AssetPerfCheck.Runtime.dll (60 classes)
+
+
+// ===== image: System.Xml.Linq.dll (38 classes)
+
+
+// ===== image: AzurEngine.QualityOverride.dll (26 classes)
+
+
+// ===== image: UnityEngine.AIModule.dll (21 classes)
+
+
+// ===== image: UnityEngine.TextCoreFontEngineModule.dll (24 classes)
+
+
+// ===== image: Dreamteck.Utilities.dll (16 classes)
+
+
+// ===== image: Assembly-CSharp-firstpass.dll (36 classes)
+
+
+// ===== image: XNode.dll (36 classes)
+
+
+// ===== image: Tea.dll (34 classes)
+
+
+// ===== image: UnityEngine.TilemapModule.dll (20 classes)
+
+
+// ===== image: Unity.Animation.Rigging.dll (40 classes)
+
+
+// ===== image: Unity.InputSystem.PS5.dll (28 classes)
+
+
+// ===== image: Azur.BackgroundDownload.dll (24 classes)
+
+
+// ===== image: UnityEngine.InputLegacyModule.dll (21 classes)
+
+
+// ===== image: _AVProVideo.Extensions.VideoPlayer.dll (12 classes)
+
+
+// ===== image: MJUnionSDK.dll (41 classes)
+
+
+// ===== image: UnityEngine.TextRenderingModule.dll (16 classes)
+
+
+// ===== image: UnityEngine.UIModule.dll (12 classes)
+
+
+// ===== image: AK.Wwise.Unity.Timeline.dll (24 classes)
+
+
+// ===== image: UnityEngine.NVIDIAModule.dll (27 classes)
+
+
+// ===== image: UnityEngine.XRModule.dll (31 classes)
+
+
+// ===== image: AlibabaCloud.TeaUtil.dll (14 classes)
+
+
+// ===== image: System.IO.Hashing.dll (23 classes)
+
+
+// ===== image: UnityWebSocket.Runtime.dll (21 classes)
+
+
+// ===== image: Animancer.FSM.dll (24 classes)
+
+
+// ===== image: NativeGallery.Runtime.dll (24 classes)
+
+
+// ===== image: AlibabaCloud.OpenApiUtil.dll (8 classes)
+
+
+// ===== image: UnityEngine.SharedInternalsModule.dll (31 classes)
+
+
+// ===== image: UnityEngine.VideoModule.dll (16 classes)
+
+
+// ===== image: AVProVideo.Extensions.UnityUI.dll (9 classes)
+
+
+// ===== image: UnityEngine.VFXModule.dll (14 classes)
+
+
+// ===== image: UnityEngine.AssetBundleModule.dll (6 classes)
+
+
+// ===== image: AK.Wwise.Unity.API.WwiseTypes.dll (30 classes)
+
+
+// ===== image: DOTweenPro.dll (13 classes)
+
+
+// ===== image: HlLOD.dll (21 classes)
+
+
+// ===== image: AzurEngine.WorldPartition.Abstractions.dll (25 classes)
+
+
+// ===== image: spine-timeline.dll (14 classes)
+
+
+// ===== image: UnityEngine.DirectorModule.dll (2 classes)
+
+
+// ===== image: AntiCheatExpert.dll (23 classes)
+
+
+// ===== image: UnityEngine.ImageConversionModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.SubsystemsModule.dll (14 classes)
+
+
+// ===== image: UnityEngine.ClothModule.dll (4 classes)
+
+
+// ===== image: AlibabaCloud.TeaXML.dll (6 classes)
+
+
+// ===== image: HybridCLR.Runtime.dll (11 classes)
+
+
+// ===== image: UnityEngine.InputModule.dll (7 classes)
+
+
+// ===== image: UnityEngine.UnityAnalyticsModule.dll (11 classes)
+
+
+// ===== image: UnityEngine.GridModule.dll (5 classes)
+
+
+// ===== image: AlibabaCloud.GatewaySpi.dll (7 classes)
+
+
+// ===== image: UnityEngine.JSONSerializeModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.VehiclesModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.SpriteMaskModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestTextureModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.VRModule.dll (4 classes)
+
+
+// ===== image: NReco.Csv.dll (9 classes)
+
+
+// ===== image: UnityEngine.ScreenCaptureModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.SpriteShapeModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.TerrainPhysicsModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.WindModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.StreamingModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestAssetBundleModule.dll (2 classes)
+
+
+// ===== image: AzurEngine.Events.dll (18 classes)
+
+
+// ===== image: PackageTools.dll (12 classes)
+
+
+// ===== image: System.Runtime.CompilerServices.Unsafe.dll (6 classes)
+
+
+// ===== image: UniTask.YooAsset.dll (7 classes)
+
+
+// ===== image: Unity.Formats.Fbx.Runtime.dll (9 classes)
+
+
+// ===== image: Unity.MemoryProfiler.dll (12 classes)
+
+
+// ===== image: System.Configuration.dll (15 classes)
+
+
+// ===== image: Unity.RenderPipeline.Azur.ShaderLibrary.dll (16 classes)
+
+
+// ===== image: AlibabaCloud.EndpointUtil.dll (2 classes)
+
+
+// ===== image: AssetsLoader.dll (8 classes)
+
+
+// ===== image: CriMw.CriWare.Vp9.Runtime.dll (7 classes)
+
+
+// ===== image: PerfdogExtension.dll (7 classes)
+
+
+// ===== image: System.Runtime.Serialization.dll (5 classes)
+
+
+// ===== image: Unity.Profiling.Core.dll (10 classes)
+
+
+// ===== image: AnimationCurveManipulationRuntime.dll (7 classes)
+
+
+// ===== image: OverdrawForURP.dll (7 classes)
+
+
+// ===== image: Unity.InternalAPIEngineBridge.001.dll (3 classes)
+
+
+// ===== image: AVProVideo.Extensions.Timeline.dll (3 classes)
+
+
+// ===== image: AVProVideo.Extensions.VisualEffectGraph.dll (3 classes)
+
+
+// ===== image: Unity.Collections.LowLevel.ILSupport.dll (2 classes)
+
+
+// ===== image: Unity.Burst.Unsafe.dll (3 classes)
+
+
+// ===== image: __Generated (5 classes)
+
+
+// ===== image: AzurLoader.dll (133 classes)
+
+
+// ===== image: AzurProto.dll (2139 classes)
+
+
+// ===== image: AzurFramework.dll (146 classes)
+
+
+// ===== image: Assembly-CSharp.dll (27818 classes)
+
+public class Lens.Gameplay.UI.GuidePointItem : Azur.Gameplay.UI.UIModule
+{
+    private System.Boolean m_showEffect; // 0x80
+    private System.Single m_totalTime; // 0x84
+    private System.Single m_rotateTime; // 0x88
+    private System.Boolean m_longPressFlag; // 0x8C
+    private System.Boolean m_rotateCam; // 0x8D
+    private System.Boolean m_revertFov; // 0x8E
+    private XLua.LuaTable L_UI; // 0x90
+    public UnityEngine.RectTransform m_targetDirection; // 0x98
+    public Lens.Framework.UI.LImage m_imgSelf; // 0xA0
+    public UnityEngine.RectTransform m_guidePointTransfrom; // 0xA8
+    public Lens.Gameplay.Modules.BigWorld.UI.UIEffectControl m_effect; // 0xB0
+    public Lens.Gameplay.UI.MainCityGuidePoint m_guidePoint; // 0xB8
+    public Lens.Gameplay.Modules.BigWorld.ModelControl modelControl; // 0xC0
+    public Azur.Gameplay.Task.TraceInfoBase traceInfoBase; // 0xC8
+    public System.Single tiggerRange; // 0xD0
+    public System.Int32 guid; // 0xD4
+    public System.Boolean bInit; // 0xD8
+    public UnityEngine.GameObject charObjSkin; // 0xE0
+    public System.Int32 taskId; // 0xE8
+    public System.Int32 nodeId; // 0xEC
+    public System.Int32 index; // 0xF0
+    public System.Int32 mapDataIndex; // 0xF4
+    public Azur.Gameplay.Task.TaskMapTriggerData triggerData; // 0xF8
+    public System.Int32 bindEntityId; // 0x100
+    public virtual System.Void Created(); // RVA: 0x2CB7420 Offset: 0x2CB7420 VA: 0x7FFD87327420 Token: 0x60179F0
+    public virtual System.Void OnOpen(); // RVA: 0x2CB81D0 Offset: 0x2CB81D0 VA: 0x7FFD873281D0 Token: 0x60179F1
+    public virtual System.Void OnShow(); // RVA: 0x2CB84A0 Offset: 0x2CB84A0 VA: 0x7FFD873284A0 Token: 0x60179F2
+    public virtual System.Void OnHide(); // RVA: 0x2CB80D0 Offset: 0x2CB80D0 VA: 0x7FFD873280D0 Token: 0x60179F3
+    public virtual System.Void OnClose(); // RVA: 0x2CB7F40 Offset: 0x2CB7F40 VA: 0x7FFD87327F40 Token: 0x60179F4
+    public System.Void RefreshTargetPoint(UnityEngine.RectTransform); // RVA: 0x2CB8570 Offset: 0x2CB8570 VA: 0x7FFD87328570 Token: 0x60179F5
+    private System.Boolean IsHidden(); // RVA: 0x2CB7A80 Offset: 0x2CB7A80 VA: 0x7FFD87327A80 Token: 0x60179F6
+    public System.Void CommonLogicProcess(UnityEngine.Vector3, UnityEngine.RectTransform); // RVA: 0x2CB7190 Offset: 0x2CB7190 VA: 0x7FFD87327190 Token: 0x60179F7
+    public System.Void SetNeedBg(); // RVA: 0x2CB8CD0 Offset: 0x2CB8CD0 VA: 0x7FFD87328CD0 Token: 0x60179F8
+    private System.Void OnRefreshEffect(Azur.Gameplay.GameEvent.ETaskEvent, Azur.Gameplay.Core.VarList); // RVA: 0x2CB8320 Offset: 0x2CB8320 VA: 0x7FFD87328320 Token: 0x60179F9
+    public System.Void .ctor(); // RVA: 0x2CB8DD0 Offset: 0x2CB8DD0 VA: 0x7FFD87328DD0 Token: 0x60179FA
+}
+
+public class Lens.Gameplay.UI.MarkMapGuidePointItem : Azur.Gameplay.UI.UIModule
+{
+    private System.Boolean m_showEffect; // 0x80
+    private System.Single m_totalTime; // 0x84
+    private System.Single m_rotateTime; // 0x88
+    private System.Boolean m_longPressFlag; // 0x8C
+    private System.Boolean m_rotateCam; // 0x8D
+    private System.Boolean m_revertFov; // 0x8E
+    private XLua.LuaTable L_UI; // 0x90
+    public UnityEngine.RectTransform m_targetDirection; // 0x98
+    public Lens.Framework.UI.LImage m_imgSelf; // 0xA0
+    public UnityEngine.RectTransform m_guidePointTransfrom; // 0xA8
+    public Lens.Gameplay.Modules.BigWorld.UI.UIEffectControl m_effect; // 0xB0
+    public Lens.Gameplay.UI.MainCityGuidePoint m_guidePoint; // 0xB8
+    public System.Func<System.Tuple<System.Boolean,UnityEngine.Vector3>> getTargetPosFunc; // 0xC0
+    public Lens.Gameplay.Modules.BigWorld.ModelControl modelControl; // 0xC8
+    public System.Single tiggerRange; // 0xD0
+    public System.Int32 guid; // 0xD4
+    public System.Boolean bInit; // 0xD8
+    public UnityEngine.GameObject charObjSkin; // 0xE0
+    public System.Boolean needCheckTarget; // 0xE8
+    public System.Int32 taskId; // 0xEC
+    public Azur.Gameplay.Task.TaskMapTriggerData triggerData; // 0xF0
+    public virtual System.Void Created(); // RVA: 0x2CBD5C0 Offset: 0x2CBD5C0 VA: 0x7FFD8732D5C0 Token: 0x6017A1A
+    public virtual System.Void OnOpen(); // RVA: 0x2CBDC80 Offset: 0x2CBDC80 VA: 0x7FFD8732DC80 Token: 0x6017A1B
+    public virtual System.Void OnHide(); // RVA: 0x2CBDC10 Offset: 0x2CBDC10 VA: 0x7FFD8732DC10 Token: 0x6017A1C
+    public virtual System.Void OnClose(); // RVA: 0x2CBDB40 Offset: 0x2CBDB40 VA: 0x7FFD8732DB40 Token: 0x6017A1D
+    public System.Void CommonLogicProcess(UnityEngine.Vector3, UnityEngine.RectTransform); // RVA: 0x2CBD4F0 Offset: 0x2CBD4F0 VA: 0x7FFD8732D4F0 Token: 0x6017A1E
+    public System.Void ShowPointEffect(); // RVA: 0x2CBE320 Offset: 0x2CBE320 VA: 0x7FFD8732E320 Token: 0x6017A1F
+    public System.Void RefreshTargetPointMapMark(UnityEngine.Canvas, UnityEngine.RectTransform); // RVA: 0x2CBDD80 Offset: 0x2CBDD80 VA: 0x7FFD8732DD80 Token: 0x6017A20
+    public static System.Boolean TryGetMarkGuideEntityPos(Lens.Gameplay.UI.MapPointItem, UnityEngine.Vector3&); // RVA: 0x2CBE3D0 Offset: 0x2CBE3D0 VA: 0x7FFD8732E3D0 Token: 0x6017A21
+    public System.Void .ctor(); // RVA: 0x2CBE5C0 Offset: 0x2CBE5C0 VA: 0x7FFD8732E5C0 Token: 0x6017A22
+}
+
+public class Lens.Gameplay.UI.PetCatchGuidePointItem : Azur.Gameplay.UI.UIModule
+{
+    protected const System.String CLOVER_ANIM_PLAYER; // 0x0 (no instance offset)
+    protected const System.String MODULE_CAPTURE; // 0x0 (no instance offset)
+    protected Lens.Gameplay.Modules.BigWorld.PetCatchCloverAnimPlayer m_cloverAnimPlayer; // 0x80
+    protected UnityEngine.RectTransform m_moduleCapture; // 0x88
+    private System.Boolean m_isInitialized; // 0x90
+    private System.Boolean m_pageOpening; // 0x91
+    private const System.String PET_CATCH_PAGE_NAME; // 0x0 (no instance offset)
+    private System.Int32 <EntityId>k__BackingField; // 0x94
+    public virtual System.Void BindComponent(); // RVA: 0x2FFD010 Offset: 0x2FFD010 VA: 0x7FFD8766D010 Token: 0x60195B0
+    public System.Int32 get_EntityId(); // RVA: 0x2FFE1F0 Offset: 0x2FFE1F0 VA: 0x7FFD8766E1F0 Token: 0x60195B1
+    private System.Void set_EntityId(System.Int32); // RVA: 0x2FFE240 Offset: 0x2FFE240 VA: 0x7FFD8766E240 Token: 0x60195B2
+    public virtual System.Void Created(); // RVA: 0x2FFD170 Offset: 0x2FFD170 VA: 0x7FFD8766D170 Token: 0x60195B3
+    public virtual System.Void OnOpen(); // RVA: 0x2FFDA30 Offset: 0x2FFDA30 VA: 0x7FFD8766DA30 Token: 0x60195B4
+    public virtual System.Void OnHide(); // RVA: 0x2FFD890 Offset: 0x2FFD890 VA: 0x7FFD8766D890 Token: 0x60195B5
+    private System.Void OnPageOpen(Azur.Gameplay.UI.EUIStatus, Azur.Gameplay.Core.VarList); // RVA: 0x2FFDC80 Offset: 0x2FFDC80 VA: 0x7FFD8766DC80 Token: 0x60195B6
+    private System.Void OnPageClose(Azur.Gameplay.UI.EUIStatus, Azur.Gameplay.Core.VarList); // RVA: 0x2FFDB80 Offset: 0x2FFDB80 VA: 0x7FFD8766DB80 Token: 0x60195B7
+    public System.Void InitInfo(Lens.Gameplay.Modules.ScreenGuide.ScreenGuidePetCatchItemInfo); // RVA: 0x2FFD460 Offset: 0x2FFD460 VA: 0x7FFD8766D460 Token: 0x60195B8
+    public System.Void RefreshChallengeTarget(UnityEngine.RectTransform, UnityEngine.Vector3); // RVA: 0x2FFDD80 Offset: 0x2FFDD80 VA: 0x7FFD8766DD80 Token: 0x60195B9
+    private System.Boolean IsTargetBehindPlayer(UnityEngine.Transform, UnityEngine.Vector3); // RVA: 0x2FFD650 Offset: 0x2FFD650 VA: 0x7FFD8766D650 Token: 0x60195BA
+    private UnityEngine.Vector2 GetIntersectionWithEdge(UnityEngine.Vector2, UnityEngine.Vector2, System.Single, System.Single); // RVA: 0x2FFD240 Offset: 0x2FFD240 VA: 0x7FFD8766D240 Token: 0x60195BB
+    private System.Void ShowClover(); // RVA: 0x2FFE0B0 Offset: 0x2FFE0B0 VA: 0x7FFD8766E0B0 Token: 0x60195BC
+    public System.Void .ctor(); // RVA: 0x2FFE1A0 Offset: 0x2FFE1A0 VA: 0x7FFD8766E1A0 Token: 0x60195BD
+}
+
+
+// ===== image: ThirdPart.dll (25 classes)
+

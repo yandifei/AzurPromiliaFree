@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 2,
+  "id": "yandifei.hud-track",
+  "name": "Visual Range Tracker",
+  "description": "Reads world object coordinates from memory and drives the game's native HUD tracking icons with per-category toggles.",
+  "author": "yandifei",
+  "license": "AGPL-3.0-only",
+  "version": "0.2.0",
+  "entry": "plugin.dll",
+  "api": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "games": ["ap"],
+  "builds": ["ap-*"],
+  "loadPhase": "game-ready",
+  "services": [
+    { "id": "cabbird.core", "minVersion": 1 },
+    { "id": "cabbird.ui", "minVersion": 1 },
+    { "id": "cabbird.window", "minVersion": 1 },
+    { "id": "cabbird.localization", "minVersion": 1 },
+    { "id": "cabbird.config", "minVersion": 1 },
+    { "id": "cabbird.scheduler", "minVersion": 1 },
+    { "id": "cabbird.json", "minVersion": 1 },
+    { "id": "cabbird.unity.il2cpp", "minVersion": 2 },
+    { "id": "cabbird.unity.metadata", "minVersion": 1 },
+    { "id": "cabbird.unity.dump", "minVersion": 1, "optional": true },
+    { "id": "cabbird.game-lifecycle", "minVersion": 1 }
+  ],
+  "capabilities": [
+    "ui",
+    "ui-window",
+    "configuration",
+    "scheduler",
+    "json",
+    "unity-il2cpp",
+    "unity-metadata",
+    "unity-dump"
+  ]
+}
