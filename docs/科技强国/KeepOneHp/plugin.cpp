@@ -914,6 +914,51 @@ void __fastcall AddHurtDetour(void* info, void* method) noexcept {
 std::uintptr_t g_sendbi_orig{};
 CabbirdGenerationHandleV1 g_sendbi_handle{};
 std::atomic<std::uint32_t> g_sendbi_calls{};
+// HitNetwork.OnServerDamageInfoSync(Protocal.Cs.SCDamageInfo): the server's own
+// damage notification. SCDamageInfo layout (dump): fromId Nullable<UInt64> @0x20,
+// tarId @0x30 (value @0x38), val @0x40 (value @0x44), tarHp @0x48 (value @0x4C).
+// This is what tells us whether the server is using the numbers we reported or
+// computing its own: measured 06:09, the client still showed 1110 HP (5.7%) when
+// the boss was declared dead at 06:09:44.
+std::uintptr_t g_srvhurt_orig{};
+CabbirdGenerationHandleV1 g_srvhurt_handle{};
+std::atomic<std::uint32_t> g_srvhurt_calls{};
+std::atomic<std::int64_t> g_srvhurt_tar{};
+std::atomic<std::int32_t> g_srvhurt_val{};
+std::atomic<std::int32_t> g_srvhurt_hp{};
+std::atomic<std::int32_t> g_srvhurt_min_hp{-1};
+void __fastcall ServerHurtDetour(void* self, void* info, void* method) noexcept {
+    g_srvhurt_calls.fetch_add(1, std::memory_order_relaxed);
+    try {
+        auto* raw = static_cast<std::uint8_t*>(info);
+        if (raw != nullptr) {
+            if (raw[0x30] != 0) {
+                std::uint64_t tar{};
+                std::memcpy(&tar, raw + 0x38, sizeof(tar));
+                g_srvhurt_tar.store(static_cast<std::int64_t>(tar),
+                    std::memory_order_relaxed);
+            }
+            if (raw[0x40] != 0) {
+                std::uint32_t val{};
+                std::memcpy(&val, raw + 0x44, sizeof(val));
+                g_srvhurt_val.store(static_cast<std::int32_t>(val),
+                    std::memory_order_relaxed);
+            }
+            if (raw[0x48] != 0) {
+                std::uint32_t hp{};
+                std::memcpy(&hp, raw + 0x4C, sizeof(hp));
+                const auto signed_hp = static_cast<std::int32_t>(hp);
+                g_srvhurt_hp.store(signed_hp, std::memory_order_relaxed);
+                const auto low = g_srvhurt_min_hp.load(std::memory_order_relaxed);
+                if (low < 0 || signed_hp < low)
+                    g_srvhurt_min_hp.store(signed_hp, std::memory_order_relaxed);
+            }
+        }
+    } catch (...) {}
+    if (g_srvhurt_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*, void*)>(g_srvhurt_orig)(
+            self, info, method);
+}
 void __fastcall SendBattleInfoDetour(bool flag, void* method) noexcept {
     g_sendbi_calls.fetch_add(1, std::memory_order_relaxed);
     if (g_sendbi_orig)
@@ -1347,6 +1392,25 @@ CabbirdStatusV1 CABBIRD_CALL InstallDeathHook(void*, const CabbirdIl2CppApiV2*) 
                 report("SendBattleInfoDatas", biStatus.code, made.code);
             } else {
                 report("SendBattleInfoDatas", biStatus.code,
+                    Status(CABBIRD_STATUS_V1_NOT_FOUND).code);
+            }
+            const CabbirdStringViewV1 srvArgs[] = {
+                StringView("Protocal.Cs.SCDamageInfo")};
+            const CabbirdUnityMethodRequestV1 rq7{sizeof(rq7), CABBIRD_UNITY_METHOD_V1_INSTANCE,
+                StringView("GameAssembly.dll"),
+                StringView("Lens.Gameplay.Modules.BigWorld.Service.HitNetwork"),
+                StringView("OnServerDamageInfoSync"), StringView("System.Void"), srvArgs, 1};
+            CabbirdUnityMethodResultV1 rs7{sizeof(rs7)};
+            const auto srvStatus = g_meta->resolve_method(g_meta->user, &rq7, &rs7);
+            if (Succeeded(srvStatus) && rs7.address) {
+                CabbirdHookRequestV1 rq8{sizeof(rq8), CABBIRD_HOOK_V1_FUNCTION, rs7.address,
+                    reinterpret_cast<void*>(&ServerHurtDetour),
+                    StringView("OnServerDamageInfoSync")};
+                const auto made = g_hook->create(g_hook->user, &rq8, &g_srvhurt_orig,
+                    &g_srvhurt_handle);
+                report("OnServerDamageInfoSync", srvStatus.code, made.code);
+            } else {
+                report("OnServerDamageInfoSync", srvStatus.code,
                     Status(CABBIRD_STATUS_V1_NOT_FOUND).code);
             }
         }
@@ -1959,7 +2023,12 @@ void CABBIRD_CALL Update(void*, double) {
                         " addHurtTar=" + std::to_string(g_addhurt_tar.load()) +
                         " addHurtHp=" + std::to_string(g_addhurt_hp.load()) +
                         " addHurtCur=" + std::to_string(g_addhurt_cur.load()) +
-                        " sendBi=" + std::to_string(g_sendbi_calls.load());
+                        " sendBi=" + std::to_string(g_sendbi_calls.load()) +
+                        " srvHurt=" + std::to_string(g_srvhurt_calls.load()) +
+                        " srvTar=" + std::to_string(g_srvhurt_tar.load()) +
+                        " srvVal=" + std::to_string(g_srvhurt_val.load()) +
+                        " srvHp=" + std::to_string(g_srvhurt_hp.load()) +
+                        " srvMinHp=" + std::to_string(g_srvhurt_min_hp.load());
                     g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
                 }
             }
