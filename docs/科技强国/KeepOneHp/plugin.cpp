@@ -2229,6 +2229,33 @@ void CABBIRD_CALL Update(void*, double) {
                 }
             }
         }
+        // Element injection probe. Printed on its own trigger so a dumpling use
+        // shows up without needing a nearby death (the dead diag only fires when
+        // the death counters move, which swallowed the 06:51 sample).
+        {
+            static std::uint32_t last_inject{}, last_addbuff{};
+            const auto inject = g_inject_calls.load();
+            const auto addbuff = g_addbuff_calls.load();
+            if (inject != last_inject || addbuff != last_addbuff) {
+                last_inject = inject;
+                last_addbuff = addbuff;
+                if (g_core && g_core->log) {
+                    const auto msg = "inject diag: calls=" + std::to_string(inject) +
+                        " A=" + std::to_string(g_inject_a.load()) +
+                        " B=" + std::to_string(g_inject_b.load()) +
+                        " C=" + std::to_string(g_inject_c.load()) +
+                        " D=" + std::to_string(g_inject_d.load()) +
+                        " G=" + std::to_string(g_inject_g.load()) +
+                        " | addBuff=" + std::to_string(addbuff) +
+                        " tar=" + std::to_string(g_addbuff_tar.load()) +
+                        " op=" + std::to_string(g_addbuff_op.load()) +
+                        " uniq=" + std::to_string(g_addbuff_unique.load()) +
+                        " injExec=" + std::to_string(g_injexec_calls.load());
+                    g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        StringView(msg));
+                }
+            }
+        }
         if (!g_hook_installed.load() && g_il2cpp && g_meta && g_hook)
             static_cast<void>(g_il2cpp->with_runtime_v2(g_il2cpp->user, InstallDeathHook, nullptr));
         // Desired first, then the hotkey helper may override the effective copy.
