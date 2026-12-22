@@ -556,25 +556,39 @@ bool IsGuardedBossId(std::int32_t id) {
 bool IsGuardedEntity(std::uintptr_t entity) {
     return FindGuarded(entity) != nullptr;
 }
-void UpdateGuardedHp(std::uintptr_t entity, std::uintptr_t property, float hp, float floor,
-    float max_hp, std::int32_t bar) {
+// The floor has to use the SAME basis as the game's own lock. Measured
+// 06:04:40 on 400062: the local lock stopped at 194, which is
+// totalMaxHp(19368) x 1%, not maxHp(7043) x 1% (=70). Using the per-bar maximum
+// made this plugin keep reporting damage after the client had already stopped,
+// so the server drained to 0 and killed the boss. Everything below is therefore
+// expressed in TOTAL hp.
+void UpdateGuardedHp(std::uintptr_t entity, std::uintptr_t property, float total_hp,
+    float floor, float max_total_hp, std::int32_t bar) {
     if (auto* slot = FindGuarded(entity)) {
         slot->property.store(property, std::memory_order_relaxed);
-        slot->hp.store(hp, std::memory_order_relaxed);
+        slot->hp.store(total_hp, std::memory_order_relaxed);
         slot->floor.store(floor, std::memory_order_relaxed);
-        // A new HP bar starts at its own maximum; a heal can only raise the
-        // estimate. Everything else keeps the running estimate.
+        // A new HP bar (or a reset) can only raise the estimate; otherwise the
+        // running estimate from the reported damage stream keeps it exact.
         const auto previous_bar = slot->bar.exchange(bar, std::memory_order_relaxed);
         if (previous_bar < 0) {
-            // First sighting: trust the live HP (the boss may already be damaged).
-            slot->est.store(hp, std::memory_order_relaxed);
-        } else if (previous_bar != bar && max_hp > 0.0f) {
-            // A fresh HP bar always starts at its maximum.
-            slot->est.store(max_hp, std::memory_order_relaxed);
+            // First sighting: trust the live total (the boss may already be hurt).
+            slot->est.store(total_hp, std::memory_order_relaxed);
+        } else if (previous_bar != bar) {
+            // A new bar arrives with its own remaining total (measured 06:04:34:
+            // bar 0 ended at 2557, bar 1 started at 12325 and TotalHp read 12325,
+            // not the full 19368), so take the live value.
+            slot->est.store(total_hp, std::memory_order_relaxed);
         } else {
             const auto estimate = slot->est.load(std::memory_order_relaxed);
-            if (estimate <= 0.0f || hp > estimate) {
-                slot->est.store(hp, std::memory_order_relaxed);
+            if (estimate <= 0.0f || total_hp > estimate) {
+                slot->est.store(total_hp, std::memory_order_relaxed);
+            } else if (total_hp + 1.0f < estimate) {
+                // The client lost more HP than this plugin reported, so some
+                // damage bypassed GuardRecord. Trust the live total and resync,
+                // otherwise the estimate stays too high and keeps letting
+                // damage through.
+                slot->est.store(total_hp, std::memory_order_relaxed);
             }
         }
         slot->tick.store(g_pass_tick.load(std::memory_order_relaxed),
@@ -1569,16 +1583,29 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                         // guard in the damage hook.
                         try {
                             if (auto* prop = AlivePropertyOf(r, data)) {
-                                const auto hp = Get<float>(r, prop, "hp", "System.Single");
-                                const auto max_hp = Get<float>(r, prop, "maxHp", "System.Single");
-                                const auto floor_hp = max_hp *
+                                // TOTAL hp, matching the game's own total lock
+                                // (see UpdateGuardedHp).
+                                float total_hp{};
+                                float max_total_hp{};
+                                try {
+                                    total_hp = Get<float>(r, prop, "TotalHp", "System.Single");
+                                } catch (...) {
+                                    total_hp = Get<float>(r, prop, "hp", "System.Single");
+                                }
+                                try {
+                                    max_total_hp =
+                                        Get<float>(r, prop, "totalMaxHp", "System.Single");
+                                } catch (...) {
+                                    max_total_hp = Get<float>(r, prop, "maxHp", "System.Single");
+                                }
+                                const auto floor_hp = max_total_hp *
                                     static_cast<float>(FloorOf(category)) / 10000.0f;
                                 std::int32_t bar_index{-1};
                                 try { bar_index = Get<std::int32_t>(r, prop, "hpIndex", kInt); }
                                 catch (...) {}
                                 UpdateGuardedHp(reinterpret_cast<std::uintptr_t>(ent),
-                                    reinterpret_cast<std::uintptr_t>(prop), hp, floor_hp,
-                                    max_hp, bar_index);
+                                    reinterpret_cast<std::uintptr_t>(prop), total_hp, floor_hp,
+                                    max_total_hp, bar_index);
                             }
                         } catch (...) {}
                         auto* net = r.Ref(ent, "<aliveStateNetwork>k__BackingField", "@ref");
