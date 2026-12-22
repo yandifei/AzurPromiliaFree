@@ -597,7 +597,7 @@ void RegisterGuardedEntity(std::uintptr_t entity, std::int32_t id, std::int32_t 
 std::uintptr_t g_dmg_orig{};
 CabbirdGenerationHandleV1 g_dmg_handle{};
 std::atomic<std::uint32_t> g_dmg_calls{}, g_dmg_guarded{}, g_dmg_flagged{}, g_dmg_nonzero{},
-    g_dmg_cancelled{};
+    g_dmg_cancelled{}, g_dmg_zeroed{};
 std::atomic<std::int32_t> g_dmg_lock{-1}, g_dmg_expect{}, g_dmg_real{};
 std::atomic<std::int32_t> g_dmg_min{0}, g_dmg_max{0};
 
@@ -652,6 +652,25 @@ void GuardRecord(void* record) {
                 // cached during the last lock pass.
                 const auto known_hp = slot->hp.load(std::memory_order_relaxed);
                 const auto floor_hp = slot->floor.load(std::memory_order_relaxed);
+                // Bosses are settled by the server: measured 05:50:09,
+                // "boss OnEntityDead: entity=90086 fromServer=1" -- the death came
+                // from the server, and the same fight had nonzero=80 damage
+                // records while only 2 were clamped. Any damage the server
+                // receives can therefore finish the boss off, so for a guarded
+                // BOSS nothing is reported at all: HurtInfo.hpChange and
+                // realDamage go out as 0 and hpLocked as true. The local lock
+                // still keeps the client bar at 1%.
+                if (slot->category.load(std::memory_order_relaxed) ==
+                    static_cast<std::int32_t>(Category::Boss)) {
+                    if (before != 0) {
+                        g_dmg_cancelled.fetch_add(1, std::memory_order_relaxed);
+                        g_dmg_zeroed.fetch_add(1, std::memory_order_relaxed);
+                    }
+                    *expect = 0;
+                    *real = 0;
+                    *hp_after = *hp_before > 0.0f ? *hp_before : *hp_after;
+                    return;
+                }
                 std::int32_t allowed = before;
                 bool lethal = false;
                 if (*hp_before > 0.0f && *hp_after <= 0.0f) {
@@ -1726,6 +1745,7 @@ void CABBIRD_CALL Update(void*, double) {
                         " flagged=" + std::to_string(flagged) +
                         " nonzero=" + std::to_string(nonzero) +
                         " cancelled=" + std::to_string(cancelled) +
+                        " zeroed=" + std::to_string(g_dmg_zeroed.load()) +
                         " lastLockBlood=" + std::to_string(g_dmg_lock.load()) +
                         " lastExpectedHpChange=" + std::to_string(g_dmg_expect.load()) +
                         " lastRealDamage=" + std::to_string(g_dmg_real.load()) +
