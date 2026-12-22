@@ -8295,17 +8295,15 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             if (!c.current.empty()) ui->text(ui->user, StringView(c.current));
 
             ui->table_next_column(ui->user);
-            if (settings.routeMode == 0) {
-                std::uint32_t aoiScale = static_cast<std::uint32_t>(
-                    std::clamp(std::lround(settings.aoiScale), 1L, 18L));
-                if (ui->input_uint32(ui->user,
-                        StringView(c.text.Text("settings.aoi_scale", "AOI load scale")),
-                        &aoiScale, 1, 18) != 0)
-                    settings.aoiScale = static_cast<float>(aoiScale);
-                ui->checkbox(ui->user,
-                    StringView(c.text.Text("settings.aoi_scan", "AOI scan without teleport")),
-                    &settings.aoiScan);
-            }
+            std::uint32_t aoiScale = static_cast<std::uint32_t>(
+                std::clamp(std::lround(settings.aoiScale), 1L, 18L));
+            if (ui->input_uint32(ui->user,
+                    StringView(c.text.Text("settings.aoi_scale", "AOI load scale")),
+                    &aoiScale, 1, 18) != 0)
+                settings.aoiScale = static_cast<float>(aoiScale);
+            ui->checkbox(ui->user,
+                StringView(c.text.Text("settings.aoi_scan", "AOI scan without teleport")),
+                &settings.aoiScan);
             ui->slider_float(ui->user,
                 StringView(c.text.Text("settings.kill_interval", "Kill pass interval (s)")),
                 &settings.killInterval, 0.2f, 2.f);
@@ -8600,6 +8598,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("雁低飞"), StringView("0.41.3"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("雁低飞"), StringView("0.41.4"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }

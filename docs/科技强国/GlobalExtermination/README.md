@@ -28,7 +28,7 @@
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：雁低飞
-- 当前版本：0.41.3
+- 当前版本：0.41.4
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -211,6 +211,7 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 | 0.41.1 | 补齐 0.4.9 普通阶段：小首领关闭时不再把 Elite 作为目标；AOI 点位改为全部 546/648 个对象、45 点/120m。其余 0.4.9 路径与保护层保持。部署后待实测 |
 | 0.41.2 | 修复 12/17 更新后伤害只飘字不掉血：`vendor/native_aura.hpp` 的 `SkillVerifyTypeGM` 改为 `SkillVerifyTypeNone`。 |
 | 0.41.3 | UI 调整：状态与共用/AOI 设置改为左右两栏，地图与击杀目标改为横向按钮，共用设置和 AOI 控件移到右上；作者改为“雁低飞”；更新前言、功能简介、原理机制和注意事项 |
+| 0.41.4 | AOI 加载倍率、AOI 中心扫描也对全图路线和蝴蝶/蝙蝠路线始终显示；六项参数在切换路线时共用同一份设置 |
 
 首领模块结案：2026-12-15，用户宣布正式完结。最终版本 0.23.8。
 
@@ -260,7 +261,6 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 - [灭杀首领模块开发](docs/灭杀首领模块开发.md)
 - [探针与数据结构](docs/探针与数据结构.md)
 - [开发记录](docs/开发记录.md)
-
 
 
 
