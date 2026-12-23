@@ -987,6 +987,14 @@ CabbirdGenerationHandleV1 g_inject_handle{};
 std::atomic<std::uint32_t> g_inject_calls{};
 std::atomic<std::int32_t> g_inject_a{}, g_inject_b{}, g_inject_c{}, g_inject_d{};
 std::atomic<std::int64_t> g_inject_g{};
+// Bytes of the two value types exactly as the game passed them. Measured 07:05:
+// the dumpling calls InjectElement(300000, 0, target, target, ...), so replaying
+// these bytes is a faithful copy instead of a guess.
+constexpr std::size_t kElementStructBytes = 0x88;
+constexpr std::size_t kVerifyStructBytes = 0x38;
+std::atomic_bool g_captured{};
+std::uint8_t g_captured_element[kElementStructBytes]{};
+std::uint8_t g_captured_verify[kVerifyStructBytes]{};
 // ---------------------------------------------------------------------------
 // Element creation chain. Measured 06:54: eating a dumpling does NOT go through
 // AliveElementSystem.InjectElement (inject=0), it goes through
@@ -1084,6 +1092,13 @@ void __fastcall InjectDetour(std::int32_t a, std::int32_t b, std::int32_t c, std
     g_inject_c.store(c, std::memory_order_relaxed);
     g_inject_d.store(d, std::memory_order_relaxed);
     g_inject_g.store(static_cast<std::int64_t>(g), std::memory_order_relaxed);
+    try {
+        if (element != nullptr) {
+            std::memcpy(g_captured_element, element, kElementStructBytes);
+            if (verify != nullptr) std::memcpy(g_captured_verify, verify, kVerifyStructBytes);
+            g_captured.store(true, std::memory_order_relaxed);
+        }
+    } catch (...) {}
     if (g_inject_orig)
         reinterpret_cast<void(__fastcall*)(std::int32_t, std::int32_t, std::int32_t,
             std::int32_t, const void*, const void*, void*, std::int32_t, void*,
@@ -1744,6 +1759,78 @@ CabbirdStatusV1 CABBIRD_CALL InstallDeathHook(void*, const CabbirdIl2CppApiV2*) 
 
 // Locks every live hostile monster that passes the filters at its family floor,
 // and releases locks whose target left, changed identity, or no longer qualifies.
+// Applies the friend-dumpling buff to the local player.
+//
+// Measured 07:05: the dumpling reaches AliveElementSystem.InjectElement with
+// (configId = 300000, 0, target, target, ...). Calling the same method with the
+// same parameters reproduces the buff without touching any HP value, which is
+// what actually kept the world boss at 1 %.
+//
+// The two value-type arguments come from the game itself:
+//   * captured bytes, when a real dumpling has been observed this session
+//   * otherwise AddElementStruct.DEFAULT / CustomBattleVerifyInfo.s_null
+// Both are static fields, read with il2cpp_field_static_get_value, so nothing is
+// hand-assembled.
+std::string InjectDumplingBuff(Runtime& r) {
+    try {
+        auto* elementSystem = r.Class("Lens.Gameplay.Modules.BigWorld.AliveElementSystem");
+        auto* elementClass = r.Class("Lens.Gameplay.Modules.BigWorld.AddElementStruct");
+        auto* verifyClass = r.Class("CustomBattleVerifyInfo");
+        if (!elementSystem || !elementClass || !verifyClass) return "classes missing";
+
+        auto* playerHandle = r.Invoke(r.Method(kManager, "get_MainPlayer", kHandle, {}, true));
+        auto* playerData = DataOf(r, playerHandle);
+        if (!playerData) return "no main player";
+        const auto playerId = Get<std::int32_t>(r, playerData, "entityId", kInt);
+        if (playerId <= 0) return "bad player id";
+
+        std::uint32_t align{};
+        const auto elemSize = r.Api().il2cpp_class_value_size(elementClass, &align);
+        const auto verifySize = r.Api().il2cpp_class_value_size(verifyClass, &align);
+        if (elemSize == 0 || elemSize > 0x400) return "bad element size";
+
+        std::vector<std::uint8_t> elem(static_cast<std::size_t>(elemSize), 0);
+        std::vector<std::uint8_t> verify(verifySize > 0 ? verifySize : 1, 0);
+        bool captured = false;
+        if (g_captured.load(std::memory_order_acquire)) {
+            std::memcpy(elem.data(), g_captured_element,
+                (std::min)(elem.size(), kElementStructBytes));
+            if (verifySize > 0) {
+                std::memcpy(verify.data(), g_captured_verify,
+                    (std::min)(verify.size(), kVerifyStructBytes));
+            }
+            captured = true;
+        } else {
+            auto* elemField = r.Api().v1.il2cpp_class_get_field_from_name(elementClass, "DEFAULT");
+            auto* verifyField = r.Api().v1.il2cpp_class_get_field_from_name(verifyClass, "s_null");
+            if (!elemField || !verifyField) return "defaults missing";
+            r.Api().v1.il2cpp_field_static_get_value(elemField, elem.data());
+            if (verifySize > 0)
+                r.Api().v1.il2cpp_field_static_get_value(verifyField, verify.data());
+        }
+
+        auto* method = r.Method(elementSystem, "InjectElement", "System.Void",
+            {"System.Int32", "System.Int32", "System.Int32", "System.Int32",
+             "Lens.Gameplay.Modules.BigWorld.AddElementStruct", "CustomBattleVerifyInfo",
+             "System.Collections.Generic.List<Protocal.Cs.AttributeEntry>", "System.Int32",
+             "System.Collections.Generic.List<Protocal.Cs.BattleLinkNode>", "System.Int32",
+             "System.UInt64", "System.Int32"}, true);
+        std::int32_t configId = 300000;
+        std::int32_t zero = 0;
+        std::int32_t target = playerId;
+        std::uint64_t g = 0;
+        void* args[12] = {&configId, &zero, &target, &target, elem.data(), verify.data(),
+                          nullptr, &zero, nullptr, &zero, &g, &zero};
+        const std::span<void* const> argsSpan(args, 12);
+        r.Invoke(method, nullptr, argsSpan);
+        return "ok 300000 -> " + std::to_string(playerId) +
+            (captured ? " (captured)" : " (DEFAULT)");
+    } catch (const std::exception& error) {
+        return std::string("failed: ") + error.what();
+    } catch (...) {
+        return "failed: unknown";
+    }
+}
 CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) noexcept {
     auto& request = *static_cast<PassRequest*>(raw);
     auto& state = *request.state;
@@ -1754,8 +1841,9 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
         Runtime r(*api, &state.cache);
         ResolveEnums(r, state);
 
-        std::map<std::int32_t, Held> live;
+std::map<std::int32_t, Held> live;
         g_pass_tick.fetch_add(1, std::memory_order_relaxed);
+        bool boss_seen = false;
         // Challenge bosses (for example the KiBo duel) are NOT in
         // GetAllMonsters, so probe the dedicated accessor once per load.
         {
@@ -1856,6 +1944,7 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                     continue;
                 }
                 const auto category = CategoryOf(state, kind, special, monster_type);
+                if (category == Category::Boss) boss_seen = true;
                 if (!Wanted(category, settings)) continue;
                 const auto entity = Get<std::int32_t>(r, data, "entityId", kInt);
                 if (entity <= 0 || EntityDead(r, entity)) continue;
@@ -2022,6 +2111,22 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                 continue;
             }
             stale.emplace_back(held, data);
+        }
+        // Replicate the friend dumpling while a boss is engaged: call the same
+        // AliveElementSystem.InjectElement(300000, 0, target, target, ...) the
+        // game itself calls (measured 07:05). Re-issued every 20 s so the buff
+        // does not lapse mid-fight.
+        if (boss_seen && settings.boss != 0) {
+            static Clock::time_point next_inject{};
+            const auto inject_now = Clock::now();
+            if (inject_now >= next_inject) {
+                next_inject = inject_now + std::chrono::seconds(20);
+                const auto note = InjectDumplingBuff(r);
+                if (g_core && g_core->log) {
+                    g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        StringView("dumpling: " + note));
+                }
+            }
         }
         for (auto& [held, data] : stale) {
             if (held.category == static_cast<std::int32_t>(Category::Boss))
