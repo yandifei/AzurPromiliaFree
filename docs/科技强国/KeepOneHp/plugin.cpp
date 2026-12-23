@@ -1136,7 +1136,9 @@ void __fastcall InjectDetour(std::int32_t a, std::int32_t b, std::int32_t c, std
     g_inject_d.store(d, std::memory_order_relaxed);
     g_inject_g.store(static_cast<std::int64_t>(g), std::memory_order_relaxed);
     try {
-        if (element != nullptr) {
+        // Only the dumpling buff is worth persisting; other calls use different
+        // configs and reusing their bytes would be wrong.
+        if (element != nullptr && a == 300000) {
             std::memcpy(g_captured_element, element, kElementStructBytes);
             if (verify != nullptr) std::memcpy(g_captured_verify, verify, kVerifyStructBytes);
             g_captured.store(true, std::memory_order_relaxed);
@@ -2217,7 +2219,10 @@ std::map<std::int32_t, Held> live;
             static Clock::time_point next_inject{};
             const auto inject_now = Clock::now();
             if (inject_now >= next_inject) {
-                next_inject = inject_now + std::chrono::seconds(20);
+                // 3 s: the dumpling buff can lapse mid-fight and the boss died
+                // 5 s before the previous 20 s check would have re-applied it
+                // (measured 07:24:48, boss at the 1 % floor).
+                next_inject = inject_now + std::chrono::seconds(3);
                 const auto note = InjectDumplingBuff(r);
                 if (g_core && g_core->log) {
                     g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
