@@ -1,6 +1,6 @@
 # 首领巡回（BossKibo）传送与触发调研
 
-> 作者：yandifei
+> 作者：雁低飞
 > 参考源码：
 > `Cabbird-0a24815a79e91909564e1120a5c9e48c7ae8f6ea/plugins/BossKibo`
 > 及 `plugins/RouteCapture/native_route.hpp`

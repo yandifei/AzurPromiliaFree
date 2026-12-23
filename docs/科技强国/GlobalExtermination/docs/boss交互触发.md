@@ -1,6 +1,6 @@
 # BossKibo 调研：Boss 交互触发与星结卡捕捉
 
-> 作者：yandifei
+> 作者：雁低飞
 > 日期：2026-12-13
 > 调研对象：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\BossKibo`（作者 Sakuya，AGPL-3.0）
 > 参考：`RouteCapture`（同作者）、Cabbird 官方 API 文档
