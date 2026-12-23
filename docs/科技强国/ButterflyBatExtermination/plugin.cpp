@@ -535,7 +535,7 @@ void ReportError(Context& c, const std::string& error) {
     if (error.empty()) return;
     const std::string_view args[]{error};
     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
-        c.text.Format("log.error", "Butterfly Loop failed: {0}", args));
+        c.text.Format("log.error", "Butterfly/Bat Extermination Plan failed: {0}", args));
 }
 
 void ReleaseHold(Context& c) {
@@ -575,14 +575,14 @@ void ApplyUiCommand(Context& c) {
         c.phase = Phase::Scan;
         c.lastError.clear();
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-            c.text.Text("log.started", "Butterfly Loop started"));
+            c.text.Text("log.started", "Loop started"));
     } else if (command == 2) {
         c.running.store(false, std::memory_order_release);
         c.phase = Phase::Idle;
         c.travel.active = false;
         ReleaseHold(c);
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-            c.text.Text("log.stopped", "Butterfly Loop stopped"));
+            c.text.Text("log.stopped", "Loop stopped"));
     }
 }
 
@@ -1115,7 +1115,7 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             const std::string targets = std::to_string(snapshot.lastTargets);
             const std::string_view args[]{entities, butterflies, targets};
             ui->text(ui->user, StringView(c.text.Format("status.scan",
-                "Last scan: {0} entities, {1} butterflies, {2} targets", args)));
+                "Last scan: {0} entities, {1} butterflies/bats, {2} targets", args)));
         }
         if (!snapshot.current.empty()) ui->text(ui->user, StringView(snapshot.current));
         if (snapshot.phase == Phase::Sleep) {
@@ -1149,7 +1149,7 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         }
         if (!c.config.Queue(Json(settings)))
             Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
-                c.text.Text("log.save", "Butterfly Loop settings could not be saved"));
+                c.text.Text("log.save", "Butterfly/Bat Extermination Plan settings could not be saved"));
     } catch (...) {}
 }
 
@@ -1307,10 +1307,11 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.butterfly-loop"), StringView("Butterfly/Bat Extermination Plan"),
-        StringView("yandifei"), StringView("0.1.7"), Load, Start, Stop, Unload, Update,
+        StringView("yandifei"), StringView("0.1.8"), Load, Start, Stop, Unload, Update,
         Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
 
 
 
