@@ -22,7 +22,7 @@
     "settings.respawn_wait": "刷新等待 秒",
     "settings.kill_interval": "攻击轮间隔 秒",
     "settings.max_hits": "单目标段数",
-    "log.error": "蝴蝶灭绝计划出错：{0}",
+    "log.error": "蝴蝶/蝙蝠灭杀计划出错：{0}",
     "log.started": "循环已开始",
     "log.stopped": "循环已停止",
     "log.teleport_failed": "传送被拒绝：{0}",
@@ -30,9 +30,10 @@
     "log.travel_failed": "传送到点超时或失败",
     "log.point_done": "点位已清空 累计击杀 {0}",
     "log.no_points": "蝴蝶点位数据不可用",
-    "log.save": "蝴蝶灭绝计划设置保存失败"
+    "log.save": "蝴蝶/蝙蝠灭杀计划设置保存失败"
   }
 }
+
 
 
 

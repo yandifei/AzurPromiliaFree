@@ -523,7 +523,9 @@ public:
         handle_ = next;
     }
 private:
-    const CabbirdIl2CppApiV1& api_;
+    // with_runtime_v2 supplies a callback-local table. A root can outlive that
+    // callback, so retain the function table rather than a reference to it.
+    const CabbirdIl2CppApiV1 api_;
     CabbirdIl2CppGCHandleV1 handle_{};
 };
 } // namespace cabbird::plugins::native

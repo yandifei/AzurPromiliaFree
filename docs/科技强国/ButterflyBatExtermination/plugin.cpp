@@ -482,6 +482,24 @@ struct Context {
     Settings settings;
     std::atomic_bool running{};
 
+    // Render/Draw never touches the game-thread fields above. The game thread
+    // publishes a copy here and the UI sends one of these commands back.
+    struct UiSnapshot {
+        Phase phase{Phase::Idle};
+        std::size_t cursor{};
+        std::size_t routeSize{};
+        std::size_t cooling{};
+        std::uint64_t pointsDone{};
+        int lastEntities{};
+        int lastButterflies{};
+        int lastTargets{};
+        std::string current;
+        Clock::time_point nextScan{};
+    };
+    std::mutex uiLock;
+    UiSnapshot uiSnapshot;
+    std::atomic<int> uiCommand{0}; // 1 = start, 2 = stop
+
     std::vector<Point> points;
     std::vector<std::size_t> route;
     std::vector<Clock::time_point> cooldown;
@@ -530,6 +548,42 @@ void ReleaseHold(Context& c) {
     if (Succeeded(status) || status.code == CABBIRD_STATUS_V1_NOT_FOUND ||
         status.code == CABBIRD_STATUS_V1_UNAVAILABLE)
         c.hold = {};
+}
+
+// Game thread: publish the fields the UI renders.
+void PublishUi(Context& c) {
+    Context::UiSnapshot snapshot;
+    snapshot.phase = c.phase;
+    snapshot.cursor = c.cursor;
+    snapshot.routeSize = c.route.size();
+    snapshot.cooling = c.cooling;
+    snapshot.pointsDone = c.pointsDone;
+    snapshot.lastEntities = c.lastEntities;
+    snapshot.lastButterflies = c.lastButterflies;
+    snapshot.lastTargets = c.lastTargets;
+    snapshot.current = c.current;
+    snapshot.nextScan = c.nextScan;
+    std::scoped_lock guard(c.uiLock);
+    c.uiSnapshot = std::move(snapshot);
+}
+
+// Game thread: apply a start/stop request posted by Draw.
+void ApplyUiCommand(Context& c) {
+    const int command = c.uiCommand.exchange(0, std::memory_order_acq_rel);
+    if (command == 1) {
+        c.running.store(true, std::memory_order_release);
+        c.phase = Phase::Scan;
+        c.lastError.clear();
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            c.text.Text("log.started", "Butterfly Loop started"));
+    } else if (command == 2) {
+        c.running.store(false, std::memory_order_release);
+        c.phase = Phase::Idle;
+        c.travel.active = false;
+        ReleaseHold(c);
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            c.text.Text("log.stopped", "Butterfly Loop stopped"));
+    }
 }
 
 double SquaredDistance(const CabbirdUnityPlayerSnapshotV1& player, const EntityInfo& info) {
@@ -936,6 +990,11 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
             Runtime runtime(*api, &c.cache);
             ProbeDamage(c, runtime);
         }
+        ApplyUiCommand(c);
+        struct Publish {
+            Context& c;
+            ~Publish() { PublishUi(c); }
+        } publish{c};
         if (!c.running.load(std::memory_order_acquire)) return Ok();
         if (!c.auraError.empty()) {
             ReportError(c, c.auraError);
@@ -1014,32 +1073,28 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         } end{c};
         if (!visible) return;
         Settings settings;
-        { std::scoped_lock guard(c.lock); settings = c.settings; }
+        Context::UiSnapshot snapshot;
+        {
+            std::scoped_lock guard(c.lock);
+            settings = c.settings;
+        }
+        {
+            std::scoped_lock guard(c.uiLock);
+            snapshot = c.uiSnapshot;
+        }
         const Settings before = settings;
         const bool running = c.running.load(std::memory_order_acquire);
         const std::string toggle = running
             ? c.text.Text("button.stop", "Stop")
             : c.text.Text("button.start", "Start");
-        if (ui->button(ui->user, StringView(toggle), 0, 0) != 0) {
-            c.running.store(!running, std::memory_order_release);
-            c.lastError.clear();
-            if (!running) {
-                c.phase = Phase::Scan;
-                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                    c.text.Text("log.started", "Butterfly Loop started"));
-            } else {
-                c.phase = Phase::Idle;
-                c.travel.active = false;
-                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                    c.text.Text("log.stopped", "Butterfly Loop stopped"));
-            }
-        }
+        if (ui->button(ui->user, StringView(toggle), 0, 0) != 0)
+            c.uiCommand.store(running ? 2 : 1, std::memory_order_release);
         ui->separator(ui->user);
-        const std::string phase = PhaseName(c, c.phase);
-        const std::string cursor = std::to_string(c.route.empty() ? 0 : c.cursor + 1);
-        const std::string total = std::to_string(c.route.size());
-        const std::string cooling = std::to_string(c.cooling);
-        const std::string done = std::to_string(static_cast<unsigned long long>(c.pointsDone));
+        const std::string phase = PhaseName(c, snapshot.phase);
+        const std::string cursor = std::to_string(snapshot.routeSize == 0 ? 0 : snapshot.cursor + 1);
+        const std::string total = std::to_string(snapshot.routeSize);
+        const std::string cooling = std::to_string(snapshot.cooling);
+        const std::string done = std::to_string(static_cast<unsigned long long>(snapshot.pointsDone));
         const std::string kills = std::to_string(c.kills.load(std::memory_order_relaxed));
         {
             const std::string_view args[]{phase};
@@ -1055,16 +1110,16 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             ui->text(ui->user, StringView(c.text.Format("status.kills", "Kills: {0}", args)));
         }
         {
-            const std::string entities = std::to_string(c.lastEntities);
-            const std::string butterflies = std::to_string(c.lastButterflies);
-            const std::string targets = std::to_string(c.lastTargets);
+            const std::string entities = std::to_string(snapshot.lastEntities);
+            const std::string butterflies = std::to_string(snapshot.lastButterflies);
+            const std::string targets = std::to_string(snapshot.lastTargets);
             const std::string_view args[]{entities, butterflies, targets};
             ui->text(ui->user, StringView(c.text.Format("status.scan",
                 "Last scan: {0} entities, {1} butterflies, {2} targets", args)));
         }
-        if (!c.current.empty()) ui->text(ui->user, StringView(c.current));
-        if (c.phase == Phase::Sleep) {
-            const auto wait = std::chrono::duration_cast<std::chrono::seconds>(c.nextScan - Clock::now());
+        if (!snapshot.current.empty()) ui->text(ui->user, StringView(snapshot.current));
+        if (snapshot.phase == Phase::Sleep) {
+            const auto wait = std::chrono::duration_cast<std::chrono::seconds>(snapshot.nextScan - Clock::now());
             const std::string seconds = std::to_string(std::max<long long>(0, wait.count()));
             const std::string_view args[]{seconds, cooling};
             ui->text(ui->user, StringView(c.text.Format("status.next",
@@ -1184,7 +1239,9 @@ CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** out) noex
         directoryStatus = context->core->plugin_directory(context->core->user, directory.data(), &size);
         if (!Succeeded(directoryStatus)) return directoryStatus;
         while (!directory.empty() && directory.back() == '\0') directory.pop_back();
-        context->points = LoadPoints(std::filesystem::u8path(directory) / kRouteAsset);
+        const std::u8string directoryUtf8(reinterpret_cast<const char8_t*>(directory.data()),
+            directory.size());
+        context->points = LoadPoints(std::filesystem::path(directoryUtf8) / kRouteAsset);
         context->cooldown.assign(context->points.size(), Clock::time_point{});
         if (context->points.empty())
             Log(*context, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
@@ -1250,10 +1307,12 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("research.butterfly-loop"), StringView("Butterfly/Bat Extermination Plan"),
-        StringView("yandifei"), StringView("0.1.6"), Load, Start, Stop, Unload, Update,
+        StringView("yandifei"), StringView("0.1.7"), Load, Start, Stop, Unload, Update,
         Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
+
+
 
 
 

@@ -4,7 +4,7 @@ Cabbird 插件：遍历整张地图的蝴蝶与蝙蝠固定刷新点，逐个传
 
 - 插件 id：`research.butterfly-loop`（沿用，避免更换启用配置）
 - 作者：yandifei
-- 当前版本：0.1.6
+- 当前版本：0.1.7
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\ButterflyBatExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -85,6 +85,8 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 | 0.1.4 | 修复诊断日志占位符悬空导致数字乱码；诊断增加目标血量前后值采样 |
 | 0.1.5 | 探针枚举伤害相关类方法，`Strike` 增加估算伤害输出 |
 | 0.1.6 | 修复 12/17 更新后伤害只飘字不掉血：按上游 #221 把 `SkillVerifyTypeGM` 改为 `SkillVerifyTypeNone`，并同步上游 `native_aura.hpp`（含 #223 击杀判定） |
+| 0.1.7 | 审查修复：vendor 头文件同步上游最新（修复 api_ 悬空引用 UAF + 延迟死亡复查）、补 zh-TW 语言包、Draw 改走 uiSnapshot/uiCommand 消除无锁竞争、u8path 换 std::filesystem::path |
+
 
 
 
