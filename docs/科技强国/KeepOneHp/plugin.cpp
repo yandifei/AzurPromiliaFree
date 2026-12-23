@@ -1697,10 +1697,11 @@ CabbirdStatusV1 CABBIRD_CALL InstallDeathHook(void*, const CabbirdIl2CppApiV2*) 
             hookOn("Lens.Gameplay.Modules.BigWorld.LockHpElement", "Execute", "System.Void",
                 {}, false, reinterpret_cast<void*>(&LockExecDetour), g_lockexec_orig,
                 g_lockexec_handle);
-            hookOn("Lens.Gameplay.Modules.BigWorld.BaseElement", "ParseChild",
-                "Lens.Gameplay.Modules.BigWorld.IElement", {"Azur.Core.MMap.UObjectId"}, false,
-                reinterpret_cast<void*>(&ParseChildUObjectDetour), g_parseu_orig,
-                g_parseu_handle);
+            // ParseChild(UObjectId) is DISABLED: it is the only hook here that
+            // takes a structure by value, and the 07:05:11 crash happened during
+            // dumpling use + combat, i.e. the only moment it could be called.
+            // The ConfigObject overload below covers the same code path and takes
+            // a plain reference, so nothing is lost by dropping this one.
             hookOn("Lens.Gameplay.Modules.BigWorld.BaseElement", "ParseChild",
                 "Lens.Gameplay.Modules.BigWorld.IElement", {"Azur.Core.MMap.ConfigObject"},
                 false, reinterpret_cast<void*>(&ParseChildConfigDetour), g_parsec_orig,
