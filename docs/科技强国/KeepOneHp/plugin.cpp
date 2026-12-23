@@ -1823,8 +1823,30 @@ std::string InjectDumplingBuff(Runtime& r) {
                           nullptr, &zero, nullptr, &zero, &g, &zero};
         const std::span<void* const> argsSpan(args, 12);
         r.Invoke(method, nullptr, argsSpan);
+        // Verify the buff really landed on the player: count the elements the
+        // player carries and how many of them are BuffElement.
+        std::int32_t element_total = -1;
+        std::int32_t buff_total = -1;
+        try {
+            if (auto* elements = ElementPropertyOf(r, playerData)) {
+                auto* list = r.Invoke(r.Method(ClassOf(r, elements), "get_existElements", "@ref"),
+                    elements);
+                element_total = 0;
+                buff_total = 0;
+                for (auto* el : r.Items(list, 256)) {
+                    ++element_total;
+                    try {
+                        const auto name = r.View().TypeName(
+                            r.Api().v1.il2cpp_class_get_type(ClassOf(r, el)));
+                        if (name.find("BuffElement") != std::string::npos) ++buff_total;
+                    } catch (...) {}
+                }
+            }
+        } catch (...) {}
         return "ok 300000 -> " + std::to_string(playerId) +
-            (captured ? " (captured)" : " (DEFAULT)");
+            (captured ? " (captured)" : " (DEFAULT)") +
+            " elems=" + std::to_string(element_total) +
+            " buffs=" + std::to_string(buff_total);
     } catch (const std::exception& error) {
         return std::string("failed: ") + error.what();
     } catch (...) {
