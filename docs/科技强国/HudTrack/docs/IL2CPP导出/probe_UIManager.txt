@@ -1,0 +1,1114 @@
+// dump.cs generated from a Game-domain IL2CPP snapshot
+// module: GameAssembly.dll base=0x7FFD84670000 size=0x12871000
+// method pointers: inside_module=354 outside_module=0
+// counters: images=175 classes=14 fields=174 methods=354 properties=0 contained_faults=0 thread_attached=1
+// walks requested: fields=1 methods=1 properties=0 interfaces=0 method_image_filter=(all images)
+
+// ===== image: mscorlib.dll (2087 classes)
+
+
+// ===== image: Unity.RenderPipelines.Azur.Runtime.dll (1323 classes)
+
+
+// ===== image: System.dll (1242 classes)
+
+
+// ===== image: UnityEngine.UIElementsModule.dll (1110 classes)
+
+
+// ===== image: System.Xml.dll (754 classes)
+
+
+// ===== image: UnityEngine.CoreModule.dll (997 classes)
+
+
+// ===== image: Unity.InputSystem.dll (640 classes)
+
+
+// ===== image: AstarPathfindingProject.dll (777 classes)
+
+
+// ===== image: Vuplex.WebView.dll (171 classes)
+
+
+// ===== image: System.Data.dll (241 classes)
+
+
+// ===== image: Newtonsoft.Json.dll (448 classes)
+
+
+// ===== image: AzurFrameworkRuntime.dll (661 classes)
+
+
+// ===== image: AlibabaCloud.SDK.Csas20230120.dll (696 classes)
+
+
+// ===== image: Proxima.dll (89 classes)
+
+
+// ===== image: System.Core.dll (728 classes)
+
+
+// ===== image: Unity.Mathematics.dll (95 classes)
+
+
+// ===== image: MagicaClothV2.dll (361 classes)
+
+
+// ===== image: MagicaCloth.dll (315 classes)
+
+
+// ===== image: UniTask.dll (510 classes)
+
+
+// ===== image: RootMotion.dll (234 classes)
+
+
+// ===== image: Unity.TextMeshPro.dll (177 classes)
+
+
+// ===== image: AK.Wwise.Unity.API.dll (194 classes)
+
+
+// ===== image: AzurShell.dll (340 classes)
+
+
+// ===== image: YooAsset.dll (404 classes)
+
+
+// ===== image: BestHTTP.dll (247 classes)
+
+
+// ===== image: Cinemachine.dll (244 classes)
+
+
+// ===== image: CriMw.CriWare.Runtime.dll (347 classes)
+
+
+// ===== image: ZString.dll (100 classes)
+
+
+// ===== image: UnityEngine.UI.dll (206 classes)
+
+
+// ===== image: BouncyCastle.Cryptography.dll (127 classes)
+
+
+// ===== image: Unity.RenderPipelines.Azur.Core.Runtime.dll (281 classes)
+
+
+// ===== image: Dreamteck.Splines.dll (152 classes)
+
+
+// ===== image: UnityEngine.TextCoreTextEngineModule.dll (68 classes)
+
+
+// ===== image: Lens.Framework.Animancer.dll (192 classes)
+
+
+// ===== image: Live2D.Cubism.dll (208 classes)
+
+
+// ===== image: AzurEngine.dll (268 classes)
+
+
+// ===== image: RenderHeads.AVProMovieCapture.Runtime.dll (117 classes)
+
+
+// ===== image: spine-csharp.dll (129 classes)
+
+
+// ===== image: Unity.Collections.dll (251 classes)
+
+
+// ===== image: AVProVideo.Runtime.dll (164 classes)
+
+
+// ===== image: UnityEngine.IMGUIModule.dll (54 classes)
+
+
+// ===== image: DOTween.dll (191 classes)
+
+
+// ===== image: proxima-websocket-sharp.dll (101 classes)
+
+
+// ===== image: Pathfinding.Ionic.Zip.Reduced.dll (87 classes)
+
+
+// ===== image: AzurCore.dll (143 classes)
+
+
+// ===== image: Protobuf-net.dll (119 classes)
+
+
+// ===== image: spine-unity.dll (104 classes)
+
+
+// ===== image: RuntimeInspector.Runtime.dll (116 classes)
+
+
+// ===== image: Unity.Splines.dll (107 classes)
+
+
+// ===== image: AzurPrecompile.dll (116 classes)
+
+
+// ===== image: UnityEngine.ParticleSystemModule.dll (94 classes)
+
+
+// ===== image: Drawing.dll (99 classes)
+
+
+// ===== image: Mono.Security.dll (110 classes)
+
+
+// ===== image: BurstAOT.dll (120 classes)
+
+
+// ===== image: UnityEngine.AnimationModule.dll (94 classes)
+
+
+// ===== image: UnityEngine.PhysicsModule.dll (69 classes)
+
+
+// ===== image: Unity.Timeline.dll (118 classes)
+
+
+// ===== image: UnityEngine.Physics2DModule.dll (59 classes)
+
+
+// ===== image: AzurAudio.Runtime.dll (99 classes)
+
+
+// ===== image: COSXML.dll (277 classes)
+
+
+// ===== image: Unity.SharpZipLib.dll (81 classes)
+
+
+// ===== image: com.bennykok.runtime-debug-action.dll (99 classes)
+
+
+// ===== image: UnityEngine.dll (1 classes)
+
+
+// ===== image: Aliyun.Credentials.dll (80 classes)
+
+
+// ===== image: System.Net.Http.dll (87 classes)
+
+
+// ===== image: Clipper2Lib.dll (55 classes)
+
+
+// ===== image: AK.Wwise.Unity.MonoBehaviour.dll (73 classes)
+
+
+// ===== image: Unity.2D.Animation.Runtime.dll (77 classes)
+
+
+// ===== image: UnityEngine.AndroidJNIModule.dll (16 classes)
+
+
+// ===== image: Unity.Burst.dll (64 classes)
+
+
+// ===== image: andywiecko.BurstTriangulator.dll (49 classes)
+
+
+// ===== image: NewAssembly.dll (38 classes)
+
+
+// ===== image: AlibabaCloud.OpenApiClient.dll (17 classes)
+
+
+// ===== image: Unity.ProBuilder.dll (36 classes)
+
+
+// ===== image: Poco.dll (42 classes)
+
+
+// ===== image: UnityEngine.TerrainModule.dll (26 classes)
+
+
+// ===== image: LitJson.dll (37 classes)
+
+
+// ===== image: System.Numerics.dll (20 classes)
+
+
+// ===== image: Sirenix.OdinInspector.Attributes.dll (7 classes)
+
+
+// ===== image: Streaming.Utils.dll (24 classes)
+
+
+// ===== image: System.Drawing.dll (11 classes)
+
+
+// ===== image: Ak.Wwise.Api.WAAPI.dll (80 classes)
+
+
+// ===== image: TaggedAlloc.dll (55 classes)
+
+
+// ===== image: UnityEngine.PropertiesModule.dll (105 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestModule.dll (18 classes)
+
+
+// ===== image: UnityEngine.AudioModule.dll (38 classes)
+
+
+// ===== image: BrgData.dll (54 classes)
+
+
+// ===== image: com.olegknyazev.softmask.dll (38 classes)
+
+
+// ===== image: AssetPerfCheck.Runtime.dll (60 classes)
+
+
+// ===== image: System.Xml.Linq.dll (38 classes)
+
+
+// ===== image: AzurEngine.QualityOverride.dll (26 classes)
+
+
+// ===== image: UnityEngine.AIModule.dll (21 classes)
+
+
+// ===== image: UnityEngine.TextCoreFontEngineModule.dll (24 classes)
+
+
+// ===== image: Dreamteck.Utilities.dll (16 classes)
+
+
+// ===== image: Assembly-CSharp-firstpass.dll (36 classes)
+
+
+// ===== image: XNode.dll (36 classes)
+
+
+// ===== image: Tea.dll (34 classes)
+
+
+// ===== image: UnityEngine.TilemapModule.dll (20 classes)
+
+
+// ===== image: Unity.Animation.Rigging.dll (40 classes)
+
+
+// ===== image: Unity.InputSystem.PS5.dll (28 classes)
+
+
+// ===== image: Azur.BackgroundDownload.dll (24 classes)
+
+
+// ===== image: UnityEngine.InputLegacyModule.dll (21 classes)
+
+
+// ===== image: _AVProVideo.Extensions.VideoPlayer.dll (12 classes)
+
+
+// ===== image: MJUnionSDK.dll (41 classes)
+
+
+// ===== image: UnityEngine.TextRenderingModule.dll (16 classes)
+
+
+// ===== image: UnityEngine.UIModule.dll (12 classes)
+
+
+// ===== image: AK.Wwise.Unity.Timeline.dll (24 classes)
+
+
+// ===== image: UnityEngine.NVIDIAModule.dll (27 classes)
+
+
+// ===== image: UnityEngine.XRModule.dll (31 classes)
+
+
+// ===== image: AlibabaCloud.TeaUtil.dll (14 classes)
+
+
+// ===== image: System.IO.Hashing.dll (23 classes)
+
+
+// ===== image: UnityWebSocket.Runtime.dll (21 classes)
+
+
+// ===== image: Animancer.FSM.dll (24 classes)
+
+
+// ===== image: NativeGallery.Runtime.dll (24 classes)
+
+
+// ===== image: AlibabaCloud.OpenApiUtil.dll (8 classes)
+
+
+// ===== image: UnityEngine.SharedInternalsModule.dll (31 classes)
+
+
+// ===== image: UnityEngine.VideoModule.dll (16 classes)
+
+
+// ===== image: AVProVideo.Extensions.UnityUI.dll (9 classes)
+
+
+// ===== image: UnityEngine.VFXModule.dll (14 classes)
+
+
+// ===== image: UnityEngine.AssetBundleModule.dll (6 classes)
+
+
+// ===== image: AK.Wwise.Unity.API.WwiseTypes.dll (30 classes)
+
+
+// ===== image: DOTweenPro.dll (13 classes)
+
+
+// ===== image: HlLOD.dll (21 classes)
+
+
+// ===== image: AzurEngine.WorldPartition.Abstractions.dll (25 classes)
+
+
+// ===== image: spine-timeline.dll (14 classes)
+
+
+// ===== image: UnityEngine.DirectorModule.dll (2 classes)
+
+
+// ===== image: AntiCheatExpert.dll (23 classes)
+
+
+// ===== image: UnityEngine.ImageConversionModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.SubsystemsModule.dll (14 classes)
+
+
+// ===== image: UnityEngine.ClothModule.dll (4 classes)
+
+
+// ===== image: AlibabaCloud.TeaXML.dll (6 classes)
+
+
+// ===== image: HybridCLR.Runtime.dll (11 classes)
+
+
+// ===== image: UnityEngine.InputModule.dll (7 classes)
+
+
+// ===== image: UnityEngine.UnityAnalyticsModule.dll (11 classes)
+
+
+// ===== image: UnityEngine.GridModule.dll (5 classes)
+
+
+// ===== image: AlibabaCloud.GatewaySpi.dll (7 classes)
+
+
+// ===== image: UnityEngine.JSONSerializeModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.VehiclesModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.SpriteMaskModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestTextureModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.VRModule.dll (4 classes)
+
+
+// ===== image: NReco.Csv.dll (9 classes)
+
+
+// ===== image: UnityEngine.ScreenCaptureModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.SpriteShapeModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.TerrainPhysicsModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.WindModule.dll (3 classes)
+
+
+// ===== image: UnityEngine.StreamingModule.dll (2 classes)
+
+
+// ===== image: UnityEngine.UnityWebRequestAssetBundleModule.dll (2 classes)
+
+
+// ===== image: AzurEngine.Events.dll (18 classes)
+
+
+// ===== image: PackageTools.dll (12 classes)
+
+
+// ===== image: System.Runtime.CompilerServices.Unsafe.dll (6 classes)
+
+
+// ===== image: UniTask.YooAsset.dll (7 classes)
+
+
+// ===== image: Unity.Formats.Fbx.Runtime.dll (9 classes)
+
+
+// ===== image: Unity.MemoryProfiler.dll (12 classes)
+
+
+// ===== image: System.Configuration.dll (15 classes)
+
+
+// ===== image: Unity.RenderPipeline.Azur.ShaderLibrary.dll (16 classes)
+
+
+// ===== image: AlibabaCloud.EndpointUtil.dll (2 classes)
+
+
+// ===== image: AssetsLoader.dll (8 classes)
+
+
+// ===== image: CriMw.CriWare.Vp9.Runtime.dll (7 classes)
+
+
+// ===== image: PerfdogExtension.dll (7 classes)
+
+
+// ===== image: System.Runtime.Serialization.dll (5 classes)
+
+
+// ===== image: Unity.Profiling.Core.dll (10 classes)
+
+
+// ===== image: AnimationCurveManipulationRuntime.dll (7 classes)
+
+
+// ===== image: OverdrawForURP.dll (7 classes)
+
+
+// ===== image: Unity.InternalAPIEngineBridge.001.dll (3 classes)
+
+
+// ===== image: AVProVideo.Extensions.Timeline.dll (3 classes)
+
+
+// ===== image: AVProVideo.Extensions.VisualEffectGraph.dll (3 classes)
+
+
+// ===== image: Unity.Collections.LowLevel.ILSupport.dll (2 classes)
+
+
+// ===== image: Unity.Burst.Unsafe.dll (3 classes)
+
+
+// ===== image: __Generated (5 classes)
+
+
+// ===== image: AzurLoader.dll (133 classes)
+
+
+// ===== image: AzurProto.dll (2139 classes)
+
+
+// ===== image: AzurFramework.dll (146 classes)
+
+
+// ===== image: Assembly-CSharp.dll (27818 classes)
+
+public class Gameplay.Manager.UIManager.CanvasSorting : System.Object
+{
+    public const System.Int32 Flymsg; // 0x0 (no instance offset)
+    public const System.Int32 Cutin; // 0x0 (no instance offset)
+    public const System.Int32 FlymsgTxt; // 0x0 (no instance offset)
+    public System.Void .ctor(); // RVA: 0x3269140 Offset: 0x3269140 VA: 0x7FFD878D9140 Token: 0x6002480
+}
+
+public class Gameplay.Manager.UIManager.UIPageName : System.Object
+{
+    public const System.String loading; // 0x0 (no instance offset)
+    public const System.String pagePetDuel; // 0x0 (no instance offset)
+    public const System.String pagePetGet; // 0x0 (no instance offset)
+    public const System.String pageNetworkWaiting; // 0x0 (no instance offset)
+    public static System.String pageMainCity; // 0x0 (no instance offset)
+    public static System.String pageChallengeMain; // 0x8 (no instance offset)
+    public static System.String pageChallengeStart; // 0x10 (no instance offset)
+    public static System.String pageChallenge_PhotoOfWumi; // 0x18 (no instance offset)
+    public static System.String pageChallengeSettle; // 0x20 (no instance offset)
+    public static System.String pageChallengeReset; // 0x28 (no instance offset)
+    public static System.String pageChallengeResult; // 0x30 (no instance offset)
+    public static System.String pagePlayableChallengeFailResult; // 0x38 (no instance offset)
+    public static System.String pageFaceIn; // 0x40 (no instance offset)
+    public static System.String pagePhoto; // 0x48 (no instance offset)
+    public static System.String pageCommonTip; // 0x50 (no instance offset)
+    public static System.String pageCommonInfoTip; // 0x58 (no instance offset)
+    public static System.String pageCommonTipCost; // 0x60 (no instance offset)
+    public static System.String PageRandomChestReward; // 0x68 (no instance offset)
+    public static System.String pageTransactionCenterDaily; // 0x70 (no instance offset)
+    public static System.String pageTransactionCenterRecycle; // 0x78 (no instance offset)
+    public static System.String pageTransactionHearsay; // 0x80 (no instance offset)
+    public static System.String pageReputation; // 0x88 (no instance offset)
+    public static System.String pageChallengeSuccess_PhotoOfWumi; // 0x90 (no instance offset)
+    public const System.String pagePlayableMain; // 0x0 (no instance offset)
+    public const System.String pagePlayableCommonSettleSuccess; // 0x0 (no instance offset)
+    public const System.String pagePlayableCommonSettleFail; // 0x0 (no instance offset)
+    public static System.String pagePlayableRewardPreview; // 0x98 (no instance offset)
+    public const System.String pageInteractive; // 0x0 (no instance offset)
+    public const System.String PageFarmOneStroke; // 0x0 (no instance offset)
+    public const System.String pageMusicGame; // 0x0 (no instance offset)
+    public const System.String pageMusicGameResult; // 0x0 (no instance offset)
+    public const System.String pagePlatformLogin; // 0x0 (no instance offset)
+    public static System.String pageDieDieLeFinish; // 0xA0 (no instance offset)
+    public static System.String pageDieDieLe; // 0xA8 (no instance offset)
+    public static System.String pageDieDieLeJoin; // 0xB0 (no instance offset)
+    public const System.String PageBag; // 0x0 (no instance offset)
+    public const System.String PageBagChoose; // 0x0 (no instance offset)
+    public static System.String pagePhotoPreview; // 0xB8 (no instance offset)
+    public const System.String pageAttendance; // 0x0 (no instance offset)
+    public const System.String pageReward; // 0x0 (no instance offset)
+    public const System.String pageLibraryBookBrowse; // 0x0 (no instance offset)
+    public const System.String pageLibraryBookNews; // 0x0 (no instance offset)
+    public const System.String pageRecentAchieve; // 0x0 (no instance offset)
+    public const System.String pageGetPet; // 0x0 (no instance offset)
+    public const System.String PageHomeDormRoleInteraction; // 0x0 (no instance offset)
+    public const System.String PagePopperPartyAccount; // 0x0 (no instance offset)
+    public const System.String pageAbbysMain; // 0x0 (no instance offset)
+    public const System.String pageAbbysLevel; // 0x0 (no instance offset)
+    public const System.String pageAbbysLevelPreparation; // 0x0 (no instance offset)
+    public const System.String pageAbbysRewardsTip; // 0x0 (no instance offset)
+    public const System.String pageAbbysRotationModeNotOpenTip; // 0x0 (no instance offset)
+    public const System.String pageAbbysEnemyDetail; // 0x0 (no instance offset)
+    public const System.String pageAbbysBuffInfo; // 0x0 (no instance offset)
+    public const System.String pageAbbysDungeonSettlement; // 0x0 (no instance offset)
+    public const System.String pageAbbysInsideSingleSettle; // 0x0 (no instance offset)
+    public const System.String pageAbbysInsideSingleSettleWin; // 0x0 (no instance offset)
+    public const System.String pageAbbysInsideLeaveMidway; // 0x0 (no instance offset)
+    public const System.String PageReportPlayerSingle; // 0x0 (no instance offset)
+    public const System.String PageReportPlayerMultiple; // 0x0 (no instance offset)
+    public const System.String pageKiboLinkGame; // 0x0 (no instance offset)
+    public const System.String pageKiboLinkGameComplete; // 0x0 (no instance offset)
+    public const System.String pageKiboLinkGameFailed; // 0x0 (no instance offset)
+    public const System.String pageGacha; // 0x0 (no instance offset)
+    public const System.String pageGachaResult; // 0x0 (no instance offset)
+    public const System.String pageMoneyShop; // 0x0 (no instance offset)
+    public const System.String pageGachaShow; // 0x0 (no instance offset)
+    public const System.String pageGachaChoose; // 0x0 (no instance offset)
+    public const System.String pageGachaInfo; // 0x0 (no instance offset)
+    public const System.String pageGachaChooseUp; // 0x0 (no instance offset)
+    public const System.String pageGachaGift; // 0x0 (no instance offset)
+    public const System.String pagePetBox; // 0x0 (no instance offset)
+    public const System.String pageMonthCardBuff; // 0x0 (no instance offset)
+    public const System.String pageMonthCardDailyReward; // 0x0 (no instance offset)
+    public const System.String pagePlayableJigsawPuzzle; // 0x0 (no instance offset)
+    public const System.String PageQuickItemBar; // 0x0 (no instance offset)
+    public const System.String PageHomeLevel; // 0x0 (no instance offset)
+    public const System.String PageHomeLevelUp; // 0x0 (no instance offset)
+    public const System.String PageHomeReapRewards; // 0x0 (no instance offset)
+    public const System.String pageHomeCenterNew; // 0x0 (no instance offset)
+    public const System.String pageHomeCenter; // 0x0 (no instance offset)
+    public const System.String pageHomeCropPet; // 0x0 (no instance offset)
+    public const System.String pageHomeCollection; // 0x0 (no instance offset)
+    public const System.String pageHomeRanchNew; // 0x0 (no instance offset)
+    public const System.String pageSatiety; // 0x0 (no instance offset)
+    public const System.String pageHomeDormitory; // 0x0 (no instance offset)
+    public const System.String pagePetDuelMain; // 0x0 (no instance offset)
+    public const System.String pageKiboDuelPVPLoading; // 0x0 (no instance offset)
+    public const System.String PageDormProcess; // 0x0 (no instance offset)
+    public const System.String PagePlayablePause; // 0x0 (no instance offset)
+    public const System.String pageRogueChallenge; // 0x0 (no instance offset)
+    public const System.String pageRogueBuffDetail; // 0x0 (no instance offset)
+    public const System.String HeroGradePic; // 0x0 (no instance offset)
+    public const System.String PageHeroTalentAutoFill; // 0x0 (no instance offset)
+    public const System.String PageEntrustChallenge; // 0x0 (no instance offset)
+    public const System.String PageMultiTeam; // 0x0 (no instance offset)
+    public const System.String PageMultipleTeam; // 0x0 (no instance offset)
+    public const System.String PageMultipleTeamChangeLevel; // 0x0 (no instance offset)
+    public const System.String PageMultipleTeamInviteFriend; // 0x0 (no instance offset)
+    public const System.String PageMultipleTeamRewardPreview; // 0x0 (no instance offset)
+    public const System.String PageMultipleTeamSetting; // 0x0 (no instance offset)
+    public const System.String PageEntrustEnemyDetail; // 0x0 (no instance offset)
+    public const System.String pageTaskBase; // 0x0 (no instance offset)
+    public const System.String pageStoryMask; // 0x0 (no instance offset)
+    public const System.String pageMask; // 0x0 (no instance offset)
+    public const System.String pageMaskNoTimePause; // 0x0 (no instance offset)
+    public const System.String pageMaskNoInputLock; // 0x0 (no instance offset)
+    public const System.String pageMaskFree; // 0x0 (no instance offset)
+    public const System.String pageUnifiedMask; // 0x0 (no instance offset)
+    public const System.String PageReputation; // 0x0 (no instance offset)
+    public const System.String pageCommonWeb; // 0x0 (no instance offset)
+    public System.Void .ctor(); // RVA: 0x327BAD0 Offset: 0x327BAD0 VA: 0x7FFD878EBAD0 Token: 0x6002481
+    private static System.Void .cctor(); // RVA: 0x327B430 Offset: 0x327B430 VA: 0x7FFD878EB430 Token: 0x6002482
+}
+
+public class Gameplay.Manager.UIManager.PageLuaStatus : System.Object
+{
+    public const System.String shown; // 0x0 (no instance offset)
+    public const System.String hidden; // 0x0 (no instance offset)
+    public const System.String opening; // 0x0 (no instance offset)
+    public const System.String closed; // 0x0 (no instance offset)
+}
+
+public class Gameplay.Manager.UIManager.UIDefine : System.Object
+{
+    private static System.Collections.Generic.HashSet<System.String> openLogicWhiteFilter; // 0x0 (no instance offset)
+    public static readonly System.Collections.Generic.HashSet<System.String> FreedomWhiteList; // 0x8 (no instance offset)
+    public static System.Boolean isOpenWhite(System.String); // RVA: 0x327B380 Offset: 0x327B380 VA: 0x7FFD878EB380 Token: 0x6002483
+    private static System.Void .cctor(); // RVA: 0x327B120 Offset: 0x327B120 VA: 0x7FFD878EB120 Token: 0x6002484
+}
+
+public class Lens.Gameplay.Modules.BigWorld.UI.UIManager : Lens.Framework.Core.Singleton`1
+{
+    private System.Collections.Generic.Dictionary<System.Int32,System.Collections.Generic.List<Lens.Gameplay.Modules.BigWorld.UI.UIManager.EventHandler>> m_events; // 0x10
+    private Lens.Gameplay.Modules.BigWorld.UI.IBlock[] m_blocks; // 0x18
+    private Lens.Gameplay.Modules.BigWorld.UI.BattleUI m_rootUI; // 0x20
+    private Azur.Gameplay.Core.Asset.AssetOperation m_uiManagerInitializeOperation; // 0x28
+    private static System.Boolean <s_damage_text_show>k__BackingField; // 0x0 (no instance offset)
+    public virtual System.Void Initialize(Lens.Framework.Core.Singleton.Options<Lens.Gameplay.Modules.BigWorld.UI.UIManager>); // RVA: 0x25FB460 Offset: 0x25FB460 VA: 0x7FFD86C6B460 Token: 0x6013F39
+    public virtual System.Void EnterGame(); // RVA: 0x25FAE60 Offset: 0x25FAE60 VA: 0x7FFD86C6AE60 Token: 0x6013F3A
+    public static System.Void WorldInitialize(); // RVA: 0x25FBE80 Offset: 0x25FBE80 VA: 0x7FFD86C6BE80 Token: 0x6013F3B
+    public static System.Void BattleStart(); // RVA: 0x25FAB50 Offset: 0x25FAB50 VA: 0x7FFD86C6AB50 Token: 0x6013F3C
+    public static System.Void BattleDispose(); // RVA: 0x25FAB10 Offset: 0x25FAB10 VA: 0x7FFD86C6AB10 Token: 0x6013F3D
+    public virtual System.Void Update(); // RVA: 0x25FBD20 Offset: 0x25FBD20 VA: 0x7FFD86C6BD20 Token: 0x6013F3E
+    public virtual System.Void MonoUpdate(); // RVA: 0x25FB7B0 Offset: 0x25FB7B0 VA: 0x7FFD86C6B7B0 Token: 0x6013F3F
+    public virtual System.Void ExitGame(); // RVA: 0x25FAFC0 Offset: 0x25FAFC0 VA: 0x7FFD86C6AFC0 Token: 0x6013F40
+    public virtual System.Void Dispose(); // RVA: 0x25FAD50 Offset: 0x25FAD50 VA: 0x7FFD86C6AD50 Token: 0x6013F41
+    public static Lens.Gameplay.Modules.BigWorld.UI.IBlock GetBlock(); // RVA: 0x1507910 Offset: 0x1507910 VA: 0x7FFD85B77910 Token: 0x6013F42
+    public static System.Void DispatchEvent(Lens.Gameplay.Modules.BigWorld.UI.EEventType, Lens.Gameplay.Modules.BigWorld.UI.BaseEventArgs); // RVA: 0x25FAB90 Offset: 0x25FAB90 VA: 0x7FFD86C6AB90 Token: 0x6013F43
+    public static System.Void Transmit(Lens.Gameplay.Modules.BigWorld.UI.ETransmitType, Lens.Gameplay.Modules.BigWorld.UI.ITransmitArgs); // RVA: 0x25FBB60 Offset: 0x25FBB60 VA: 0x7FFD86C6BB60 Token: 0x6013F44
+    public static System.Void GMSetUIShowState(System.Boolean); // RVA: 0x25FB0D0 Offset: 0x25FB0D0 VA: 0x7FFD86C6B0D0 Token: 0x6013F45
+    public static System.Boolean get_s_damage_text_show(); // RVA: 0x25FBFC0 Offset: 0x25FBFC0 VA: 0x7FFD86C6BFC0 Token: 0x6013F46
+    private static System.Void set_s_damage_text_show(System.Boolean); // RVA: 0x25FC040 Offset: 0x25FC040 VA: 0x7FFD86C6C040 Token: 0x6013F47
+    public static System.Void SetDamageTextState(System.Boolean); // RVA: 0x119D660 Offset: 0x119D660 VA: 0x7FFD8580D660 Token: 0x6013F48
+    public static System.Void SetUIRoot(System.Boolean); // RVA: 0x25FBAC0 Offset: 0x25FBAC0 VA: 0x7FFD86C6BAC0 Token: 0x6013F49
+    public static System.Void Hide(UnityEngine.Transform, System.Boolean); // RVA: 0x25FB370 Offset: 0x25FB370 VA: 0x7FFD86C6B370 Token: 0x6013F4A
+    public static UnityEngine.Texture2D GetHeroIcon(System.Int32); // RVA: 0x25FB310 Offset: 0x25FB310 VA: 0x7FFD86C6B310 Token: 0x6013F4B
+    public System.Void .ctor(); // RVA: 0x25FBF00 Offset: 0x25FBF00 VA: 0x7FFD86C6BF00 Token: 0x6013F4C
+    private static System.Void .cctor(); // RVA: 0x25FBEC0 Offset: 0x25FBEC0 VA: 0x7FFD86C6BEC0 Token: 0x6013F4D
+}
+
+public class Azur.Gameplay.World.ScreenUI.ScreenUIManager : Azur.Gameplay.Core.Play.BasePlay`1
+{
+    private System.Collections.Generic.Dictionary<System.Int32,Azur.Gameplay.World.ScreenUI.ScreenUIData> m_ScreenUIDataDic; // 0x48
+    private System.Collections.Generic.Dictionary<System.Int32,Azur.Gameplay.World.ScreenUI.ScreenUIManager.ToAddUIData> m_ToAddDataDic; // 0x50
+    private System.Collections.Generic.List<Azur.Gameplay.World.ScreenUI.ScreenUIData> m_ToRemoveList; // 0x58
+    protected virtual System.Void OnCreate(); // RVA: 0x42F9D70 Offset: 0x42F9D70 VA: 0x7FFD88969D70 Token: 0x6028515
+    protected virtual System.Void OnDispose(); // RVA: 0x42F9F60 Offset: 0x42F9F60 VA: 0x7FFD88969F60 Token: 0x6028516
+    private System.Void OnLateUpdate(); // RVA: 0x42FA0A0 Offset: 0x42FA0A0 VA: 0x7FFD8896A0A0 Token: 0x6028517
+    private System.Void ClearScreenUI(); // RVA: 0x42F8E30 Offset: 0x42F8E30 VA: 0x7FFD88968E30 Token: 0x6028518
+    private System.Void HideScreenUI(Azur.Gameplay.World.ScreenUI.ScreenUIData); // RVA: 0x42F9B10 Offset: 0x42F9B10 VA: 0x7FFD88969B10 Token: 0x6028519
+    private System.Void DefaultOnShowCb(Azur.Gameplay.World.ScreenUI.ScreenUIData); // RVA: 0x42F9750 Offset: 0x42F9750 VA: 0x7FFD88969750 Token: 0x602851A
+    private System.Void DefaultOnHideCb(Azur.Gameplay.World.ScreenUI.ScreenUIData); // RVA: 0x42F9690 Offset: 0x42F9690 VA: 0x7FFD88969690 Token: 0x602851B
+    private System.Void OnEntityActive(System.Boolean, System.Int32); // RVA: 0x42F9FB0 Offset: 0x42F9FB0 VA: 0x7FFD88969FB0 Token: 0x602851C
+    public System.Boolean IsEntityHasScreenUI(System.Int32); // RVA: 0x42F9CB0 Offset: 0x42F9CB0 VA: 0x7FFD88969CB0 Token: 0x602851D
+    public System.Collections.Generic.Dictionary<System.Int32,Azur.Gameplay.World.ScreenUI.ScreenUIData> GetAllScreenUIData(); // RVA: 0x42F9AC0 Offset: 0x42F9AC0 VA: 0x7FFD88969AC0 Token: 0x602851E
+    public System.Void ForceHideScreenUIByEntityId(System.Int32); // RVA: 0x42F9810 Offset: 0x42F9810 VA: 0x7FFD88969810 Token: 0x602851F
+    public System.Int32 CreateScreenUI(Lens.Gameplay.Modules.BigWorld.EntityHandle, Azur.Gameplay.World.ScreenUI.ScreenUIDefine.EHideType, System.Single, System.Int32, System.Action<Azur.Gameplay.World.ScreenUI.ScreenUIData>, System.Action<Azur.Gameplay.World.ScreenUI.ScreenUIData>, Azur.Gameplay.World.ScreenUI.ScreenUIDefine.ERefreshType, Azur.Gameplay.World.ScreenUI.ScreenUIDefine.EScreenUIType); // RVA: 0x42F9050 Offset: 0x42F9050 VA: 0x7FFD88969050 Token: 0x6028520
+    public System.Void OnLeaveScene(); // RVA: 0x42FAA20 Offset: 0x42FAA20 VA: 0x7FFD8896AA20 Token: 0x6028521
+    public System.Void .ctor(); // RVA: 0x42FAA70 Offset: 0x42FAA70 VA: 0x7FFD8896AA70 Token: 0x6028522
+}
+
+public class Azur.Gameplay.UI.UIManager : Lens.Framework.Core.Singleton`1
+{
+    public static Azur.Gameplay.UI.UIRecorder recorder; // 0x0 (no instance offset)
+    private static System.Collections.Generic.Dictionary<Azur.Gameplay.EUIGroup,Azur.Gameplay.UI.UIGroupBase> m_groupMode; // 0x8 (no instance offset)
+    private static Azur.Gameplay.Core.Event.EventAdapter<Azur.Gameplay.UI.EUIStatus> m_event; // 0x10 (no instance offset)
+    private static System.Collections.Generic.List<System.Boolean> m_cubismStack; // 0x18 (no instance offset)
+    private static Azur.Gameplay.UI.MiddlewareSensor m_sensor; // 0x20 (no instance offset)
+    private static Azur.Gameplay.UI.LoadMiddleware <loadMiddleware>k__BackingField; // 0x28 (no instance offset)
+    private static Azur.Gameplay.UI.AudioMiddleware <audioMiddleware>k__BackingField; // 0x30 (no instance offset)
+    private static Azur.Gameplay.UI.LuaMiddleware <luaMiddleware>k__BackingField; // 0x38 (no instance offset)
+    private static Azur.Gameplay.UI.CameraMiddleware <cameraMiddleware>k__BackingField; // 0x40 (no instance offset)
+    private static Azur.Gameplay.UI.InputMiddleware <inputMiddleware>k__BackingField; // 0x48 (no instance offset)
+    private static Azur.Gameplay.UI.TagMiddleware <tagMiddleware>k__BackingField; // 0x50 (no instance offset)
+    private static Azur.Gameplay.UI.UIListenerMiddleware <uiListenerMiddleware>k__BackingField; // 0x58 (no instance offset)
+    private static Azur.Gameplay.UI.PriorityQueueMiddleware <priorityQueueMiddleware>k__BackingField; // 0x60 (no instance offset)
+    private static System.Boolean isOpenPageProcessing; // 0x68 (no instance offset)
+    private static System.Collections.Generic.List<System.String> s_tempList; // 0x70 (no instance offset)
+    private static System.Boolean s_backToRootInProgress; // 0x78 (no instance offset)
+    private static System.Action<System.Boolean> s_backToRootPendingCallback; // 0x80 (no instance offset)
+    private Azur.Gameplay.Core.Asset.GO.GOLoader _uiLoader; // 0x10
+    private System.Collections.Generic.Dictionary<System.String,Azur.Gameplay.Core.Asset.AssetPreloader> _pagePreloader; // 0x18
+    private static System.Boolean m_isEscAlwaysPressed; // 0x88 (no instance offset)
+    private const System.String ACTION_CANCEL; // 0x0 (no instance offset)
+    private static System.Int32 m_pageUpdateHandlerId; // 0x8C (no instance offset)
+    private const System.UInt32 UIOpenCountConditionId; // 0x0 (no instance offset)
+    private System.Collections.Generic.Dictionary<System.String,System.Int32> m_pageJumpGroup; // 0x20
+    private static System.Boolean m_initSafeArea; // 0x90 (no instance offset)
+    private static UnityEngine.Vector2 m_customSafeAreaMargin; // 0x94 (no instance offset)
+    public static readonly UnityEngine.Vector3 SceneLoadDefaultPosition; // 0x9C (no instance offset)
+    private static System.Collections.Generic.HashSet<System.String> pageNamesCloseASM; // 0xA8 (no instance offset)
+    private static System.Collections.Generic.Dictionary<System.Type,Azur.Gameplay.UI.Page> m_referencePool; // 0xB0 (no instance offset)
+    private static System.Boolean forbidState; // 0xB8 (no instance offset)
+    private static Lens.Gameplay.UI.pageCommonCutInUIOptions cutinOptions; // 0xC0 (no instance offset)
+    public static System.Boolean isAsyncInstantiate; // 0xC8 (no instance offset)
+    public static System.Boolean isForceSyncLoad; // 0xC9 (no instance offset)
+    public static System.Boolean isAsyncLoadImage; // 0xCA (no instance offset)
+    private static System.Collections.Generic.HashSet<Lens.Framework.UI.LSortingOrderFromCanvas> m_lSortingOrderList; // 0xD0 (no instance offset)
+    public static UnityEngine.Transform get_root(); // RVA: 0x4937930 Offset: 0x4937930 VA: 0x7FFD88FA7930 Token: 0x602CC61
+    public static Azur.Gameplay.UI.PageConfigMap get_pageConfigMap(); // RVA: 0x49377E0 Offset: 0x49377E0 VA: 0x7FFD88FA77E0 Token: 0x602CC62
+    public static Azur.Gameplay.UI.GamepadConfigMap get_gamepadConfigMap(); // RVA: 0x49374C0 Offset: 0x49374C0 VA: 0x7FFD88FA74C0 Token: 0x602CC63
+    public static Azur.Gameplay.UI.ModuleConfigMap get_moduleConfigMap(); // RVA: 0x4937710 Offset: 0x4937710 VA: 0x7FFD88FA7710 Token: 0x602CC64
+    public static Azur.Gameplay.UI.ShortCutInputMap get_shorCutInputMap(); // RVA: 0x4937A00 Offset: 0x4937A00 VA: 0x7FFD88FA7A00 Token: 0x602CC65
+    public static Azur.Gameplay.UI.LoadMiddleware get_loadMiddleware(); // RVA: 0x4937610 Offset: 0x4937610 VA: 0x7FFD88FA7610 Token: 0x602CC66
+    private static System.Void set_loadMiddleware(Azur.Gameplay.UI.LoadMiddleware); // RVA: 0x49383C0 Offset: 0x49383C0 VA: 0x7FFD88FA83C0 Token: 0x602CC67
+    public static Azur.Gameplay.UI.AudioMiddleware get_audioMiddleware(); // RVA: 0x49373C0 Offset: 0x49373C0 VA: 0x7FFD88FA73C0 Token: 0x602CC68
+    private static System.Void set_audioMiddleware(Azur.Gameplay.UI.AudioMiddleware); // RVA: 0x49381E0 Offset: 0x49381E0 VA: 0x7FFD88FA81E0 Token: 0x602CC69
+    public static Azur.Gameplay.UI.LuaMiddleware get_luaMiddleware(); // RVA: 0x4937690 Offset: 0x4937690 VA: 0x7FFD88FA7690 Token: 0x602CC6A
+    private static System.Void set_luaMiddleware(Azur.Gameplay.UI.LuaMiddleware); // RVA: 0x4938460 Offset: 0x4938460 VA: 0x7FFD88FA8460 Token: 0x602CC6B
+    public static Azur.Gameplay.UI.CameraMiddleware get_cameraMiddleware(); // RVA: 0x4937440 Offset: 0x4937440 VA: 0x7FFD88FA7440 Token: 0x602CC6C
+    private static System.Void set_cameraMiddleware(Azur.Gameplay.UI.CameraMiddleware); // RVA: 0x4938280 Offset: 0x4938280 VA: 0x7FFD88FA8280 Token: 0x602CC6D
+    public static Azur.Gameplay.UI.InputMiddleware get_inputMiddleware(); // RVA: 0x4937590 Offset: 0x4937590 VA: 0x7FFD88FA7590 Token: 0x602CC6E
+    private static System.Void set_inputMiddleware(Azur.Gameplay.UI.InputMiddleware); // RVA: 0x4938320 Offset: 0x4938320 VA: 0x7FFD88FA8320 Token: 0x602CC6F
+    public static Azur.Gameplay.UI.TagMiddleware get_tagMiddleware(); // RVA: 0x4937AD0 Offset: 0x4937AD0 VA: 0x7FFD88FA7AD0 Token: 0x602CC70
+    private static System.Void set_tagMiddleware(Azur.Gameplay.UI.TagMiddleware); // RVA: 0x49385A0 Offset: 0x49385A0 VA: 0x7FFD88FA85A0 Token: 0x602CC71
+    public static Azur.Gameplay.UI.UIListenerMiddleware get_uiListenerMiddleware(); // RVA: 0x4937B50 Offset: 0x4937B50 VA: 0x7FFD88FA7B50 Token: 0x602CC72
+    private static System.Void set_uiListenerMiddleware(Azur.Gameplay.UI.UIListenerMiddleware); // RVA: 0x4938640 Offset: 0x4938640 VA: 0x7FFD88FA8640 Token: 0x602CC73
+    public static Azur.Gameplay.UI.PriorityQueueMiddleware get_priorityQueueMiddleware(); // RVA: 0x49378B0 Offset: 0x49378B0 VA: 0x7FFD88FA78B0 Token: 0x602CC74
+    private static System.Void set_priorityQueueMiddleware(Azur.Gameplay.UI.PriorityQueueMiddleware); // RVA: 0x4938500 Offset: 0x4938500 VA: 0x7FFD88FA8500 Token: 0x602CC75
+    public static Azur.Gameplay.Core.Asset.GO.GOLoader get_uiLoader(); // RVA: 0x4937BD0 Offset: 0x4937BD0 VA: 0x7FFD88FA7BD0 Token: 0x602CC76
+    public static System.Int32 GetPageUpdateHandlerId(); // RVA: 0x4930B80 Offset: 0x4930B80 VA: 0x7FFD88FA0B80 Token: 0x602CC77
+    public static System.Void ResetPageUpdateHandlerId(); // RVA: 0x4935A30 Offset: 0x4935A30 VA: 0x7FFD88FA5A30 Token: 0x602CC78
+    public static System.Boolean CheckPageInPriorityPageData(System.String); // RVA: 0x492D6A0 Offset: 0x492D6A0 VA: 0x7FFD88F9D6A0 Token: 0x602CC79
+    public virtual System.Void Initialize(Lens.Framework.Core.Singleton.Options<Azur.Gameplay.UI.UIManager>); // RVA: 0x1124FC0 Offset: 0x1124FC0 VA: 0x7FFD85794FC0 Token: 0x602CC7A
+    public System.Void OnPageOpened(Azur.Gameplay.UI.EUIStatus, Azur.Gameplay.Core.VarList); // RVA: 0x4933A90 Offset: 0x4933A90 VA: 0x7FFD88FA3A90 Token: 0x602CC7B
+    public System.Void OnPageClose(Azur.Gameplay.UI.EUIStatus, Azur.Gameplay.Core.VarList); // RVA: 0x4933820 Offset: 0x4933820 VA: 0x7FFD88FA3820 Token: 0x602CC7C
+    public virtual System.Void Dispose(); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FFD8579EC30 Token: 0x602CC7D
+    public static System.Void Enqueue(System.String, Azur.Gameplay.UI.UIOptions); // RVA: 0x492F930 Offset: 0x492F930 VA: 0x7FFD88F9F930 Token: 0x602CC7E
+    public static System.Void Open(System.String, Azur.Gameplay.UI.UIOptions, System.Action<System.Boolean>, System.Boolean); // RVA: 0x4934990 Offset: 0x4934990 VA: 0x7FFD88FA4990 Token: 0x602CC7F
+    public static System.Void Open(Azur.Gameplay.UI.UIOptions, System.Action<System.Boolean>); // RVA: 0x1507910 Offset: 0x1507910 VA: 0x7FFD85B77910 Token: 0x602CC80
+    public static System.Void ShowOrHide(System.String, System.Boolean, System.Boolean); // RVA: 0x4936440 Offset: 0x4936440 VA: 0x7FFD88FA6440 Token: 0x602CC81
+    private static System.Void Open(Azur.Gameplay.PageConfig, Azur.Gameplay.UI.UIOptions, System.Action<System.Boolean>); // RVA: 0x4934530 Offset: 0x4934530 VA: 0x7FFD88FA4530 Token: 0x602CC82
+    private static System.Void Open(Azur.Gameplay.UI.UIOpenData); // RVA: 0x4934820 Offset: 0x4934820 VA: 0x7FFD88FA4820 Token: 0x602CC83
+    private static Cysharp.Threading.Tasks.UniTask<System.Boolean> OpenAsync(Azur.Gameplay.UI.UIOpenData); // RVA: 0x4933BA0 Offset: 0x4933BA0 VA: 0x7FFD88FA3BA0 Token: 0x602CC84
+    private static Cysharp.Threading.Tasks.UniTask<System.Boolean> DoOpenAsync(Azur.Gameplay.UI.UIOpenData); // RVA: 0x492F6C0 Offset: 0x492F6C0 VA: 0x7FFD88F9F6C0 Token: 0x602CC85
+    private System.Void InitPageJumpGroup(); // RVA: 0x49316D0 Offset: 0x49316D0 VA: 0x7FFD88FA16D0 Token: 0x602CC86
+    private System.Void ClearPageJumpGroup(); // RVA: 0x492E0C0 Offset: 0x492E0C0 VA: 0x7FFD88F9E0C0 Token: 0x602CC87
+    private static System.Int32 GetFuncJumpId(System.String); // RVA: 0x116E110 Offset: 0x116E110 VA: 0x7FFD857DE110 Token: 0x602CC88
+    private static System.String GetFuncJumpDes(System.Int32); // RVA: 0x49303A0 Offset: 0x49303A0 VA: 0x7FFD88FA03A0 Token: 0x602CC89
+    private static System.Void OnJumpOpenConfig(Azur.Gameplay.FunctionJump.FunctionJumpAction, System.String, Azur.Gameplay.UI.UIOpenData); // RVA: 0x1507910 Offset: 0x1507910 VA: 0x7FFD85B77910 Token: 0x602CC8A
+    private static System.Void OnJumpOpenBlocked(Azur.Gameplay.FunctionJump.BlockedReason, System.Int32, Azur.Gameplay.UI.UIOpenData); // RVA: 0x1507910 Offset: 0x1507910 VA: 0x7FFD85B77910 Token: 0x602CC8B
+    private static System.Void ShowJumpOpenBlockedFlyMsg(Azur.Gameplay.FunctionJump.BlockedReason, System.Int32); // RVA: 0x1176040 Offset: 0x1176040 VA: 0x7FFD857E6040 Token: 0x602CC8C
+    private static System.Void TryInvokeRewardCloseCallback(Azur.Gameplay.UI.UIOptions); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FFD8579EC30 Token: 0x602CC8D
+    private static System.Void InvokeCallback(System.Action<System.Boolean>, System.Boolean); // RVA: 0x4932440 Offset: 0x4932440 VA: 0x7FFD88FA2440 Token: 0x602CC8E
+    private static System.Void OnJumpOpenOpen(System.String); // RVA: 0x49333A0 Offset: 0x49333A0 VA: 0x7FFD88FA33A0 Token: 0x602CC8F
+    private static System.Void OnJumpOpenInterrupted(System.String, Azur.Gameplay.UI.UIOpenData); // RVA: 0x11E0DB0 Offset: 0x11E0DB0 VA: 0x7FFD85850DB0 Token: 0x602CC90
+    private static System.Void Condition_CheckAndSend(Azur.Gameplay.UI.UIOpenData); // RVA: 0x492EEB0 Offset: 0x492EEB0 VA: 0x7FFD88F9EEB0 Token: 0x602CC91
+    private static System.Boolean CheckOpen(Azur.Gameplay.UI.UIOpenData); // RVA: 0x492D200 Offset: 0x492D200 VA: 0x7FFD88F9D200 Token: 0x602CC92
+    public static System.Void Close(System.String, Azur.Gameplay.UI.UIOptions, System.Action, System.Boolean); // RVA: 0x492EC60 Offset: 0x492EC60 VA: 0x7FFD88F9EC60 Token: 0x602CC93
+    public static System.Void Close(Azur.Gameplay.UI.UIOptions, System.Action, System.Nullable<System.Int32>); // RVA: 0x1507910 Offset: 0x1507910 VA: 0x7FFD85B77910 Token: 0x602CC94
+    internal static System.Void ClosePageFunctionJump(System.String); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FFD8579EC30 Token: 0x602CC95
+    private static Cysharp.Threading.Tasks.UniTask CloseAsync(System.String, Azur.Gameplay.UI.UIOptions, System.Boolean); // RVA: 0x1118F90 Offset: 0x1118F90 VA: 0x7FFD85788F90 Token: 0x602CC96
+    private static Cysharp.Threading.Tasks.UniTask CloseAsync(Azur.Gameplay.UI.UIOptions, System.Boolean, System.Nullable<System.Int32>); // RVA: 0x1507910 Offset: 0x1507910 VA: 0x7FFD85B77910 Token: 0x602CC97
+    private static Cysharp.Threading.Tasks.UniTask CloseAsync(Azur.Gameplay.PageConfig, Azur.Gameplay.UI.UIOptions, System.Boolean); // RVA: 0x13404D0 Offset: 0x13404D0 VA: 0x7FFD859B04D0 Token: 0x602CC98
+    public static System.Void Dequeue(System.String); // RVA: 0x492F220 Offset: 0x492F220 VA: 0x7FFD88F9F220 Token: 0x602CC99
+    public static System.Void OpenRoot(System.String, Azur.Gameplay.UI.UIOptions, System.Action<System.Boolean>, System.Collections.Generic.List<System.String>); // RVA: 0x4934370 Offset: 0x4934370 VA: 0x7FFD88FA4370 Token: 0x602CC9A
+    public static System.Void BackAll(); // RVA: 0x492C870 Offset: 0x492C870 VA: 0x7FFD88F9C870 Token: 0x602CC9B
+    public static System.Void BackAllWithExclusion(System.Collections.Generic.List<System.String>); // RVA: 0x492C780 Offset: 0x492C780 VA: 0x7FFD88F9C780 Token: 0x602CC9C
+    public static System.Void Lua_BackAllWithExclusion(XLua.LuaTable); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FFD8579EC30 Token: 0x602CC9D
+    public static System.Void BackAllFree(); // RVA: 0x492C500 Offset: 0x492C500 VA: 0x7FFD88F9C500 Token: 0x602CC9E
+    public static System.Void BackToRoot(System.Action<System.Boolean>); // RVA: 0x492CDA0 Offset: 0x492CDA0 VA: 0x7FFD88F9CDA0 Token: 0x602CC9F
+    private static Cysharp.Threading.Tasks.UniTaskVoid BackToRootAsync(System.Action<System.Boolean>); // RVA: 0x1112F90 Offset: 0x1112F90 VA: 0x7FFD85782F90 Token: 0x602CCA0
+    public static System.Void BackToPageBelowFirstExclusiveAboveRoot(System.Action<System.Boolean>); // RVA: 0x492C950 Offset: 0x492C950 VA: 0x7FFD88F9C950 Token: 0x602CCA1
+    public static System.Void BackToPage(System.String, Azur.Gameplay.UI.UIOptions, System.Action<System.Boolean>); // RVA: 0x492CB00 Offset: 0x492CB00 VA: 0x7FFD88F9CB00 Token: 0x602CCA2
+    public static System.Void CloseAllAbovePage(System.String); // RVA: 0x492E1B0 Offset: 0x492E1B0 VA: 0x7FFD88F9E1B0 Token: 0x602CCA3
+    public static System.Void CleanHidePage(); // RVA: 0x492DB40 Offset: 0x492DB40 VA: 0x7FFD88F9DB40 Token: 0x602CCA4
+    private static Cysharp.Threading.Tasks.UniTask CloseInstanceAsync(System.String, Azur.Gameplay.EUIGroup, Azur.Gameplay.UI.UIOptions); // RVA: 0x1138D50 Offset: 0x1138D50 VA: 0x7FFD857A8D50 Token: 0x602CCA5
+    public static System.Boolean IsPageShowed(System.String); // RVA: 0x4932800 Offset: 0x4932800 VA: 0x7FFD88FA2800 Token: 0x602CCA6
+    public static System.Boolean IsPageHidden(System.String); // RVA: 0x4932580 Offset: 0x4932580 VA: 0x7FFD88FA2580 Token: 0x602CCA7
+    public static System.Boolean IsPageOpeningOrOpened(System.String); // RVA: 0x4932700 Offset: 0x4932700 VA: 0x7FFD88FA2700 Token: 0x602CCA8
+    public static System.Boolean IsPageInStackTop(System.String); // RVA: 0x4932610 Offset: 0x4932610 VA: 0x7FFD88FA2610 Token: 0x602CCA9
+    public static Azur.Gameplay.UI.EUIStatus GetPageStatus(System.String); // RVA: 0x4930AD0 Offset: 0x4930AD0 VA: 0x7FFD88FA0AD0 Token: 0x602CCAA
+    public static Azur.Gameplay.UI.Page GetPage(System.String); // RVA: 0x4930C10 Offset: 0x4930C10 VA: 0x7FFD88FA0C10 Token: 0x602CCAB
+    public static T GetPage(System.String); // RVA: 0x1507910 Offset: 0x1507910 VA: 0x7FFD85B77910 Token: 0x602CCAC
+    public static Azur.Gameplay.UI.UIGroupBase GetGroup(Azur.Gameplay.EUIGroup); // RVA: 0x4930580 Offset: 0x4930580 VA: 0x7FFD88FA0580 Token: 0x602CCAD
+    public static System.Boolean HasGroup(Azur.Gameplay.EUIGroup); // RVA: 0x4931630 Offset: 0x4931630 VA: 0x7FFD88FA1630 Token: 0x602CCAE
+    public static System.Void ForeachGroup_Unsafe(System.Func<Azur.Gameplay.EUIGroup,Azur.Gameplay.UI.UIGroupBase,System.Boolean>); // RVA: 0x492FB10 Offset: 0x492FB10 VA: 0x7FFD88F9FB10 Token: 0x602CCAF
+    public static Azur.Gameplay.UI.Page GetTopPage(Azur.Gameplay.EUIGroup); // RVA: 0x4931190 Offset: 0x4931190 VA: 0x7FFD88FA1190 Token: 0x602CCB0
+    public static Azur.Gameplay.UI.Page GetPreTopPage(Azur.Gameplay.EUIGroup); // RVA: 0x4930CC0 Offset: 0x4930CC0 VA: 0x7FFD88FA0CC0 Token: 0x602CCB1
+    public static Azur.Gameplay.UI.Page GetShowedTopPage(Azur.Gameplay.EUIGroup); // RVA: 0x49310C0 Offset: 0x49310C0 VA: 0x7FFD88FA10C0 Token: 0x602CCB2
+    public static System.Collections.Generic.List<Azur.Gameplay.UI.Page> GetAllPages(Azur.Gameplay.EUIGroup); // RVA: 0x492FEE0 Offset: 0x492FEE0 VA: 0x7FFD88F9FEE0 Token: 0x602CCB3
+    public static System.Int32 GetAllPagesCount(Azur.Gameplay.EUIGroup); // RVA: 0x492FE50 Offset: 0x492FE50 VA: 0x7FFD88F9FE50 Token: 0x602CCB4
+    public static System.Void ForeachPage_Unsafe(System.Predicate<Azur.Gameplay.UI.Page>); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FFD8579EC30 Token: 0x602CCB5
+    public static System.Void ForeachPage_Unsafe(Azur.Gameplay.EUIGroup, System.Predicate<Azur.Gameplay.UI.Page>); // RVA: 0x492FDB0 Offset: 0x492FDB0 VA: 0x7FFD88F9FDB0 Token: 0x602CCB6
+    public static System.Int32 GetPageCount(); // RVA: 0x115BBC0 Offset: 0x115BBC0 VA: 0x7FFD857CBBC0 Token: 0x602CCB7
+    public static System.Int32 GetPageCount(Azur.Gameplay.EUIGroup); // RVA: 0x4930870 Offset: 0x4930870 VA: 0x7FFD88FA0870 Token: 0x602CCB8
+    public static Azur.Gameplay.UI.Page GetRootPage(Azur.Gameplay.EUIGroup); // RVA: 0x4930FF0 Offset: 0x4930FF0 VA: 0x7FFD88FA0FF0 Token: 0x602CCB9
+    public static Azur.Gameplay.UI.Page Find(Azur.Gameplay.EUIGroup, System.Predicate<Azur.Gameplay.UI.Page>); // RVA: 0x492F9F0 Offset: 0x492F9F0 VA: 0x7FFD88F9F9F0 Token: 0x602CCBA
+    public static System.Void SetGloableMaskEnable(System.String, System.Boolean); // RVA: 0x4935DF0 Offset: 0x4935DF0 VA: 0x7FFD88FA5DF0 Token: 0x602CCBB
+    internal static System.Boolean IsPageControlExcluded(System.String); // RVA: 0x49324F0 Offset: 0x49324F0 VA: 0x7FFD88FA24F0 Token: 0x602CCBC
+    public static System.Void TriggerBehaviour(Azur.Gameplay.UI.EUIStatus, Azur.Gameplay.UI.Page); // RVA: 0x4936520 Offset: 0x4936520 VA: 0x7FFD88FA6520 Token: 0x602CCBD
+    private static System.Void DispatchEvent(Azur.Gameplay.UI.EUIStatus, System.String); // RVA: 0x492F2B0 Offset: 0x492F2B0 VA: 0x7FFD88F9F2B0 Token: 0x602CCBE
+    public static System.Void RegisterEvent(Azur.Gameplay.UI.EUIStatus, Azur.Gameplay.Core.Event.IEventDispatcher.Listener<Azur.Gameplay.UI.EUIStatus>); // RVA: 0x4935750 Offset: 0x4935750 VA: 0x7FFD88FA5750 Token: 0x602CCBF
+    public static System.Void UnregisterEvent(Azur.Gameplay.UI.EUIStatus, Azur.Gameplay.Core.Event.IEventDispatcher.Listener<Azur.Gameplay.UI.EUIStatus>); // RVA: 0x4936890 Offset: 0x4936890 VA: 0x7FFD88FA6890 Token: 0x602CCC0
+    public static Azur.Gameplay.PageConfig GetPageConfig(Azur.Gameplay.UI.UIOptions); // RVA: 0x1507910 Offset: 0x1507910 VA: 0x7FFD85B77910 Token: 0x602CCC1
+    public static Azur.Gameplay.PageConfig GetPageConfig(System.String, Azur.Gameplay.UI.UIOptions); // RVA: 0x4930620 Offset: 0x4930620 VA: 0x7FFD88FA0620 Token: 0x602CCC2
+    public static System.Boolean GetPageIsControlMove(System.String); // RVA: 0x4930A30 Offset: 0x4930A30 VA: 0x7FFD88FA0A30 Token: 0x602CCC3
+    public static Azur.Gameplay.UIConfigData GetUIConfigData(); // RVA: 0x4931260 Offset: 0x4931260 VA: 0x7FFD88FA1260 Token: 0x602CCC4
+    public static System.Boolean QueryPageType(System.String, System.Type&); // RVA: 0x49351F0 Offset: 0x49351F0 VA: 0x7FFD88FA51F0 Token: 0x602CCC5
+    public static System.Void RegisterEscShortCut(); // RVA: 0x4935670 Offset: 0x4935670 VA: 0x7FFD88FA5670 Token: 0x602CCC6
+    public static System.Void RemoveEscShortCut(); // RVA: 0x4935970 Offset: 0x4935970 VA: 0x7FFD88FA5970 Token: 0x602CCC7
+    public static System.Void changeAudioState(System.String, System.String); // RVA: 0x4937220 Offset: 0x4937220 VA: 0x7FFD88FA7220 Token: 0x602CCC8
+    public static System.Void OnListenEsc(System.Boolean); // RVA: 0x4933430 Offset: 0x4933430 VA: 0x7FFD88FA3430 Token: 0x602CCC9
+    public static System.Boolean TryTriggerSystemEsc(Azur.Gameplay.UI.Page); // RVA: 0x4936790 Offset: 0x4936790 VA: 0x7FFD88FA6790 Token: 0x602CCCA
+    public static System.Void EnableCubismMaskSetting(System.Boolean); // RVA: 0x492F8A0 Offset: 0x492F8A0 VA: 0x7FFD88F9F8A0 Token: 0x602CCCB
+    public static System.Void pushPopUIRTStack(System.Boolean); // RVA: 0x4937FA0 Offset: 0x4937FA0 VA: 0x7FFD88FA7FA0 Token: 0x602CCCC
+    public static System.Void popUIRTStack(); // RVA: 0x4937E10 Offset: 0x4937E10 VA: 0x7FFD88FA7E10 Token: 0x602CCCD
+    public static System.Void OpenCutin(System.Int32, System.Boolean, System.Int32); // RVA: 0x4934040 Offset: 0x4934040 VA: 0x7FFD88FA4040 Token: 0x602CCCE
+    public static System.Void OpenCutin(System.Int32, System.Int32); // RVA: 0x4934120 Offset: 0x4934120 VA: 0x7FFD88FA4120 Token: 0x602CCCF
+    public static System.Void OpenCutin(System.Int32, System.Action, System.Int32); // RVA: 0x4934290 Offset: 0x4934290 VA: 0x7FFD88FA4290 Token: 0x602CCD0
+    public static System.Void OpenCutin(System.String, System.Int32, System.Int32); // RVA: 0x49341E0 Offset: 0x49341E0 VA: 0x7FFD88FA41E0 Token: 0x602CCD1
+    public static System.Void OpenCutin(System.String, System.Int32, System.Action, System.Boolean, System.Int32); // RVA: 0x4933D80 Offset: 0x4933D80 VA: 0x7FFD88FA3D80 Token: 0x602CCD2
+    public static System.Void CloseCutin(System.String); // RVA: 0x492E950 Offset: 0x492E950 VA: 0x7FFD88F9E950 Token: 0x602CCD3
+    public static System.Void CloseCutin(System.Int32); // RVA: 0x492E840 Offset: 0x492E840 VA: 0x7FFD88F9E840 Token: 0x602CCD4
+    public static Cysharp.Threading.Tasks.UniTask WaitForCutin(); // RVA: 0x1116360 Offset: 0x1116360 VA: 0x7FFD85786360 Token: 0x602CCD5
+    public static System.Void ForbidCutinOnce(); // RVA: 0x492FA90 Offset: 0x492FA90 VA: 0x7FFD88F9FA90 Token: 0x602CCD6
+    public static System.Void OnLoginSuccess(); // RVA: 0x4933780 Offset: 0x4933780 VA: 0x7FFD88FA3780 Token: 0x602CCD7
+    public static System.Void SetIsAsyncInstantiate(System.Boolean); // RVA: 0x4936110 Offset: 0x4936110 VA: 0x7FFD88FA6110 Token: 0x602CCD8
+    public static System.Void SetIsAsyncLoadImage(System.Boolean); // RVA: 0x4936190 Offset: 0x4936190 VA: 0x7FFD88FA6190 Token: 0x602CCD9
+    public static Azur.Gameplay.Core.Asset.AssetPreloader GetPreloader(System.String); // RVA: 0x1115180 Offset: 0x1115180 VA: 0x7FFD85785180 Token: 0x602CCDA
+    public static System.Void PreloadPage(System.String, System.Single, System.Action<System.Boolean>); // RVA: 0x4934FF0 Offset: 0x4934FF0 VA: 0x7FFD88FA4FF0 Token: 0x602CCDB
+    public static System.Void CancelPreload(System.String, System.Single); // RVA: 0x492CFE0 Offset: 0x492CFE0 VA: 0x7FFD88F9CFE0 Token: 0x602CCDC
+    public static System.Boolean IsPreloading(System.String); // RVA: 0x4932A50 Offset: 0x4932A50 VA: 0x7FFD88FA2A50 Token: 0x602CCDD
+    public static System.Boolean IsPreloaded(System.String); // RVA: 0x4932890 Offset: 0x4932890 VA: 0x7FFD88FA2890 Token: 0x602CCDE
+    public static System.Void ClearAllPreloadCache(); // RVA: 0x492DEC0 Offset: 0x492DEC0 VA: 0x7FFD88F9DEC0 Token: 0x602CCDF
+    public static System.Boolean CheckPageOcclusion(System.String, System.String); // RVA: 0x492D730 Offset: 0x492D730 VA: 0x7FFD88F9D730 Token: 0x602CCE0
+    public static UnityEngine.Transform GetUIRootChildTransform(UnityEngine.Transform); // RVA: 0x4931450 Offset: 0x4931450 VA: 0x7FFD88FA1450 Token: 0x602CCE1
+    public static System.Boolean CheckPriorityQueueClean(); // RVA: 0x492DAC0 Offset: 0x492DAC0 VA: 0x7FFD88F9DAC0 Token: 0x602CCE2
+    public static System.Void PausePriorityQueue(); // RVA: 0x4934F70 Offset: 0x4934F70 VA: 0x7FFD88FA4F70 Token: 0x602CCE3
+    public static System.Void ResumePriorityQueue(); // RVA: 0x4935AB0 Offset: 0x4935AB0 VA: 0x7FFD88FA5AB0 Token: 0x602CCE4
+    public static System.Void SetPriorityQueueWhiteList(XLua.LuaTable); // RVA: 0x112EC30 Offset: 0x112EC30 VA: 0x7FFD8579EC30 Token: 0x602CCE5
+    public static System.Void CloseMidStackPages(System.String); // RVA: 0x492EB30 Offset: 0x492EB30 VA: 0x7FFD88F9EB30 Token: 0x602CCE6
+    public static System.Void RegisterLSortingOrder(Lens.Framework.UI.LSortingOrderFromCanvas); // RVA: 0x4935810 Offset: 0x4935810 VA: 0x7FFD88FA5810 Token: 0x602CCE7
+    public static System.Void UnregisterLSortingOrder(Lens.Framework.UI.LSortingOrderFromCanvas); // RVA: 0x4936950 Offset: 0x4936950 VA: 0x7FFD88FA6950 Token: 0x602CCE8
+    public static System.Void RefreshLSortingOrder(); // RVA: 0x49354E0 Offset: 0x49354E0 VA: 0x7FFD88FA54E0 Token: 0x602CCE9
+    public static System.Void SetGamepadConfigMapUpdate(System.Boolean); // RVA: 0x4935CC0 Offset: 0x4935CC0 VA: 0x7FFD88FA5CC0 Token: 0x602CCEA
+    private System.Void SetCancelActionStateChangeCheck(System.Boolean); // RVA: 0x4935B30 Offset: 0x4935B30 VA: 0x7FFD88FA5B30 Token: 0x602CCEB
+    private System.Void OnCancelActionStateChange(UnityEngine.InputSystem.InputAction.CallbackContext); // RVA: 0x4932DA0 Offset: 0x4932DA0 VA: 0x7FFD88FA2DA0 Token: 0x602CCEC
+    public static System.Void RecoverMainCityPage(); // RVA: 0x4935290 Offset: 0x4935290 VA: 0x7FFD88FA5290 Token: 0x602CCED
+    public static UnityEngine.Vector2 GetCustomSafeAreaMargin(); // RVA: 0x492FF70 Offset: 0x492FF70 VA: 0x7FFD88F9FF70 Token: 0x602CCEE
+    public static System.Void ClearQueue(); // RVA: 0x492E130 Offset: 0x492E130 VA: 0x7FFD88F9E130 Token: 0x602CCEF
+    private System.Void OnGameReconnected(Azur.Gameplay.Core.Net.EGameConnectStatus, Azur.Gameplay.Core.VarList); // RVA: 0x4932F20 Offset: 0x4932F20 VA: 0x7FFD88FA2F20 Token: 0x602CCF0
+    public System.Void .ctor(); // RVA: 0x4937120 Offset: 0x4937120 VA: 0x7FFD88FA7120 Token: 0x602CCF1
+    private static System.Void .cctor(); // RVA: 0x4936B00 Offset: 0x4936B00 VA: 0x7FFD88FA6B00 Token: 0x602CCF2
+}
+
+public struct <OpenWithStandardUIManagerAsync>d__24 : System.ValueType
+{
+    public System.Int32 <>1__state; // 0x10
+    public Cysharp.Threading.Tasks.CompilerServices.AsyncUniTaskMethodBuilder<System.Boolean> <>t__builder; // 0x18
+    public Azur.Gameplay.UI.UIPerformanceAutoCollect.UIPerfAutoSpecialItemContext <>4__this; // 0x30
+    public Azur.Gameplay.UI.UIOptions options; // 0x38
+    private Cysharp.Threading.Tasks.UniTask.Awaiter<System.ValueTuple<System.Boolean,System.Boolean>> <>u__1; // 0x40
+    private virtual System.Void MoveNext(); // RVA: 0x4925330 Offset: 0x4925330 VA: 0x7FFD88F95330 Token: 0x602CD52
+    private virtual System.Void SetStateMachine(System.Runtime.CompilerServices.IAsyncStateMachine); // RVA: 0x4925760 Offset: 0x4925760 VA: 0x7FFD88F95760 Token: 0x602CD53
+}
+
+public struct <OpenWithStandardUIManagerCoreAsync>d__48 : System.ValueType
+{
+    public System.Int32 <>1__state; // 0x10
+    public Cysharp.Threading.Tasks.CompilerServices.AsyncUniTaskMethodBuilder<System.ValueTuple<System.Boolean,System.Boolean>> <>t__builder; // 0x18
+    public System.String pageName; // 0x30
+    public Azur.Gameplay.UI.UIOptions uo; // 0x38
+    public System.Single openTimeoutSec; // 0x40
+    public System.Threading.CancellationToken ct; // 0x48
+    private Cysharp.Threading.Tasks.UniTask.Awaiter<System.ValueTuple<System.Boolean,System.Boolean>> <>u__1; // 0x50
+    private virtual System.Void MoveNext(); // RVA: 0x49257E0 Offset: 0x49257E0 VA: 0x7FFD88F957E0 Token: 0x602CD64
+    private virtual System.Void SetStateMachine(System.Runtime.CompilerServices.IAsyncStateMachine); // RVA: 0x4925D00 Offset: 0x4925D00 VA: 0x7FFD88F95D00 Token: 0x602CD65
+}
+
+public class XLua.CSObjectWrap.AzurGameplayUIUIManagerWrap : System.Object
+{
+    public static System.Void __Register(System.IntPtr); // RVA: 0x53974A0 Offset: 0x53974A0 VA: 0x7FFD89A074A0 Token: 0x60337B8
+    private static System.Int32 __CreateInstance(System.IntPtr); // RVA: 0x5397330 Offset: 0x5397330 VA: 0x7FFD89A07330 Token: 0x60337B9
+    private static System.Int32 _m_GetPageUpdateHandlerId_xlua_st_(System.IntPtr); // RVA: 0x539E3B0 Offset: 0x539E3B0 VA: 0x7FFD89A0E3B0 Token: 0x60337BA
+    private static System.Int32 _m_ResetPageUpdateHandlerId_xlua_st_(System.IntPtr); // RVA: 0x53A2300 Offset: 0x53A2300 VA: 0x7FFD89A12300 Token: 0x60337BB
+    private static System.Int32 _m_CheckPageInPriorityPageData_xlua_st_(System.IntPtr); // RVA: 0x539BAE0 Offset: 0x539BAE0 VA: 0x7FFD89A0BAE0 Token: 0x60337BC
+    private static System.Int32 _m_Initialize(System.IntPtr); // RVA: 0x539EFD0 Offset: 0x539EFD0 VA: 0x7FFD89A0EFD0 Token: 0x60337BD
+    private static System.Int32 _m_OnPageOpened(System.IntPtr); // RVA: 0x539FFA0 Offset: 0x539FFA0 VA: 0x7FFD89A0FFA0 Token: 0x60337BE
+    private static System.Int32 _m_OnPageClose(System.IntPtr); // RVA: 0x539FD30 Offset: 0x539FD30 VA: 0x7FFD89A0FD30 Token: 0x60337BF
+    private static System.Int32 _m_Dispose(System.IntPtr); // RVA: 0x539CA90 Offset: 0x539CA90 VA: 0x7FFD89A0CA90 Token: 0x60337C0
+    private static System.Int32 _m_Enqueue_xlua_st_(System.IntPtr); // RVA: 0x539CD00 Offset: 0x539CD00 VA: 0x7FFD89A0CD00 Token: 0x60337C1
+    private static System.Int32 _m_Open_xlua_st_(System.IntPtr); // RVA: 0x53A1120 Offset: 0x53A1120 VA: 0x7FFD89A11120 Token: 0x60337C2
+    private static System.Int32 _m_ShowOrHide_xlua_st_(System.IntPtr); // RVA: 0x53A2BA0 Offset: 0x53A2BA0 VA: 0x7FFD89A12BA0 Token: 0x60337C3
+    private static System.Int32 _m_Close_xlua_st_(System.IntPtr); // RVA: 0x539C380 Offset: 0x539C380 VA: 0x7FFD89A0C380 Token: 0x60337C4
+    private static System.Int32 _m_Dequeue_xlua_st_(System.IntPtr); // RVA: 0x539C990 Offset: 0x539C990 VA: 0x7FFD89A0C990 Token: 0x60337C5
+    private static System.Int32 _m_OpenRoot_xlua_st_(System.IntPtr); // RVA: 0x53A0A80 Offset: 0x53A0A80 VA: 0x7FFD89A10A80 Token: 0x60337C6
+    private static System.Int32 _m_BackAll_xlua_st_(System.IntPtr); // RVA: 0x539B430 Offset: 0x539B430 VA: 0x7FFD89A0B430 Token: 0x60337C7
+    private static System.Int32 _m_BackAllWithExclusion_xlua_st_(System.IntPtr); // RVA: 0x539B250 Offset: 0x539B250 VA: 0x7FFD89A0B250 Token: 0x60337C8
+    private static System.Int32 _m_Lua_BackAllWithExclusion_xlua_st_(System.IntPtr); // RVA: 0x539F960 Offset: 0x539F960 VA: 0x7FFD89A0F960 Token: 0x60337C9
+    private static System.Int32 _m_BackAllFree_xlua_st_(System.IntPtr); // RVA: 0x539B160 Offset: 0x539B160 VA: 0x7FFD89A0B160 Token: 0x60337CA
+    private static System.Int32 _m_BackToRoot_xlua_st_(System.IntPtr); // RVA: 0x539B6F0 Offset: 0x539B6F0 VA: 0x7FFD89A0B6F0 Token: 0x60337CB
+    private static System.Int32 _m_BackToPageBelowFirstExclusiveAboveRoot_xlua_st_(System.IntPtr); // RVA: 0x539B520 Offset: 0x539B520 VA: 0x7FFD89A0B520 Token: 0x60337CC
+    private static System.Int32 _m_CleanHidePage_xlua_st_(System.IntPtr); // RVA: 0x539BE30 Offset: 0x539BE30 VA: 0x7FFD89A0BE30 Token: 0x60337CD
+    private static System.Int32 _m_IsPageShowed_xlua_st_(System.IntPtr); // RVA: 0x539F600 Offset: 0x539F600 VA: 0x7FFD89A0F600 Token: 0x60337CE
+    private static System.Int32 _m_IsPageHidden_xlua_st_(System.IntPtr); // RVA: 0x539F2A0 Offset: 0x539F2A0 VA: 0x7FFD89A0F2A0 Token: 0x60337CF
+    private static System.Int32 _m_IsPageOpeningOrOpened_xlua_st_(System.IntPtr); // RVA: 0x539F4E0 Offset: 0x539F4E0 VA: 0x7FFD89A0F4E0 Token: 0x60337D0
+    private static System.Int32 _m_IsPageInStackTop_xlua_st_(System.IntPtr); // RVA: 0x539F3C0 Offset: 0x539F3C0 VA: 0x7FFD89A0F3C0 Token: 0x60337D1
+    private static System.Int32 _m_GetPageStatus_xlua_st_(System.IntPtr); // RVA: 0x539E230 Offset: 0x539E230 VA: 0x7FFD89A0E230 Token: 0x60337D2
+    private static System.Int32 _m_GetPage_xlua_st_(System.IntPtr); // RVA: 0x539E4B0 Offset: 0x539E4B0 VA: 0x7FFD89A0E4B0 Token: 0x60337D3
+    private static System.Int32 _m_GetGroup_xlua_st_(System.IntPtr); // RVA: 0x539D980 Offset: 0x539D980 VA: 0x7FFD89A0D980 Token: 0x60337D4
+    private static System.Int32 _m_ForeachGroup_Unsafe_xlua_st_(System.IntPtr); // RVA: 0x539D1A0 Offset: 0x539D1A0 VA: 0x7FFD89A0D1A0 Token: 0x60337D5
+    private static System.Int32 _m_GetTopPage_xlua_st_(System.IntPtr); // RVA: 0x539EA70 Offset: 0x539EA70 VA: 0x7FFD89A0EA70 Token: 0x60337D6
+    private static System.Int32 _m_GetShowedTopPage_xlua_st_(System.IntPtr); // RVA: 0x539E8F0 Offset: 0x539E8F0 VA: 0x7FFD89A0E8F0 Token: 0x60337D7
+    private static System.Int32 _m_GetAllPages_xlua_st_(System.IntPtr); // RVA: 0x539D6D0 Offset: 0x539D6D0 VA: 0x7FFD89A0D6D0 Token: 0x60337D8
+    private static System.Int32 _m_GetAllPagesCount_xlua_st_(System.IntPtr); // RVA: 0x539D570 Offset: 0x539D570 VA: 0x7FFD89A0D570 Token: 0x60337D9
+    private static System.Int32 _m_ForeachPage_Unsafe_xlua_st_(System.IntPtr); // RVA: 0x539D2F0 Offset: 0x539D2F0 VA: 0x7FFD89A0D2F0 Token: 0x60337DA
+    private static System.Int32 _m_GetPageCount_xlua_st_(System.IntPtr); // RVA: 0x539DF10 Offset: 0x539DF10 VA: 0x7FFD89A0DF10 Token: 0x60337DB
+    private static System.Int32 _m_GetRootPage_xlua_st_(System.IntPtr); // RVA: 0x539E770 Offset: 0x539E770 VA: 0x7FFD89A0E770 Token: 0x60337DC
+    private static System.Int32 _m_Find_xlua_st_(System.IntPtr); // RVA: 0x539CF00 Offset: 0x539CF00 VA: 0x7FFD89A0CF00 Token: 0x60337DD
+    private static System.Int32 _m_SetGloableMaskEnable_xlua_st_(System.IntPtr); // RVA: 0x53A25E0 Offset: 0x53A25E0 VA: 0x7FFD89A125E0 Token: 0x60337DE
+    private static System.Int32 _m_TriggerBehaviour_xlua_st_(System.IntPtr); // RVA: 0x53A2E10 Offset: 0x53A2E10 VA: 0x7FFD89A12E10 Token: 0x60337DF
+    private static System.Int32 _m_RegisterEvent_xlua_st_(System.IntPtr); // RVA: 0x53A1EB0 Offset: 0x53A1EB0 VA: 0x7FFD89A11EB0 Token: 0x60337E0
+    private static System.Int32 _m_UnregisterEvent_xlua_st_(System.IntPtr); // RVA: 0x53A3030 Offset: 0x53A3030 VA: 0x7FFD89A13030 Token: 0x60337E1
+    private static System.Int32 _m_GetPageConfig_xlua_st_(System.IntPtr); // RVA: 0x539DB00 Offset: 0x539DB00 VA: 0x7FFD89A0DB00 Token: 0x60337E2
+    private static System.Int32 _m_GetPageIsControlMove_xlua_st_(System.IntPtr); // RVA: 0x539E110 Offset: 0x539E110 VA: 0x7FFD89A0E110 Token: 0x60337E3
+    private static System.Int32 _m_GetUIConfigData_xlua_st_(System.IntPtr); // RVA: 0x539EBF0 Offset: 0x539EBF0 VA: 0x7FFD89A0EBF0 Token: 0x60337E4
+    private static System.Int32 _m_QueryPageType_xlua_st_(System.IntPtr); // RVA: 0x53A1B70 Offset: 0x53A1B70 VA: 0x7FFD89A11B70 Token: 0x60337E5
+    private static System.Int32 _m_RegisterEscShortCut_xlua_st_(System.IntPtr); // RVA: 0x53A1DC0 Offset: 0x53A1DC0 VA: 0x7FFD89A11DC0 Token: 0x60337E6
+    private static System.Int32 _m_RemoveEscShortCut_xlua_st_(System.IntPtr); // RVA: 0x53A2210 Offset: 0x53A2210 VA: 0x7FFD89A12210 Token: 0x60337E7
+    private static System.Int32 _m_changeAudioState_xlua_st_(System.IntPtr); // RVA: 0x53A34F0 Offset: 0x53A34F0 VA: 0x7FFD89A134F0 Token: 0x60337E8
+    private static System.Int32 _m_OnListenEsc_xlua_st_(System.IntPtr); // RVA: 0x539FB40 Offset: 0x539FB40 VA: 0x7FFD89A0FB40 Token: 0x60337E9
+    private static System.Int32 _m_EnableCubismMaskSetting_xlua_st_(System.IntPtr); // RVA: 0x539CC00 Offset: 0x539CC00 VA: 0x7FFD89A0CC00 Token: 0x60337EA
+    private static System.Int32 _m_pushPopUIRTStack_xlua_st_(System.IntPtr); // RVA: 0x53A3700 Offset: 0x53A3700 VA: 0x7FFD89A13700 Token: 0x60337EB
+    private static System.Int32 _m_popUIRTStack_xlua_st_(System.IntPtr); // RVA: 0x53A3610 Offset: 0x53A3610 VA: 0x7FFD89A13610 Token: 0x60337EC
+    private static System.Int32 _m_OpenCutin_xlua_st_(System.IntPtr); // RVA: 0x53A0210 Offset: 0x53A0210 VA: 0x7FFD89A10210 Token: 0x60337ED
+    private static System.Int32 _m_CloseCutin_xlua_st_(System.IntPtr); // RVA: 0x539C010 Offset: 0x539C010 VA: 0x7FFD89A0C010 Token: 0x60337EE
+    private static System.Int32 _m_WaitForCutin_xlua_st_(System.IntPtr); // RVA: 0x53A3390 Offset: 0x53A3390 VA: 0x7FFD89A13390 Token: 0x60337EF
+    private static System.Int32 _m_ForbidCutinOnce_xlua_st_(System.IntPtr); // RVA: 0x539D0B0 Offset: 0x539D0B0 VA: 0x7FFD89A0D0B0 Token: 0x60337F0
+    private static System.Int32 _m_OnLoginSuccess_xlua_st_(System.IntPtr); // RVA: 0x539FC40 Offset: 0x539FC40 VA: 0x7FFD89A0FC40 Token: 0x60337F1
+    private static System.Int32 _m_SetIsAsyncInstantiate_xlua_st_(System.IntPtr); // RVA: 0x53A2700 Offset: 0x53A2700 VA: 0x7FFD89A12700 Token: 0x60337F2
+    private static System.Int32 _m_SetIsAsyncLoadImage_xlua_st_(System.IntPtr); // RVA: 0x53A2860 Offset: 0x53A2860 VA: 0x7FFD89A12860 Token: 0x60337F3
+    private static System.Int32 _m_GetPreloader_xlua_st_(System.IntPtr); // RVA: 0x539E610 Offset: 0x539E610 VA: 0x7FFD89A0E610 Token: 0x60337F4
+    private static System.Int32 _m_PreloadPage_xlua_st_(System.IntPtr); // RVA: 0x53A1820 Offset: 0x53A1820 VA: 0x7FFD89A11820 Token: 0x60337F5
+    private static System.Int32 _m_CancelPreload_xlua_st_(System.IntPtr); // RVA: 0x539B8C0 Offset: 0x539B8C0 VA: 0x7FFD89A0B8C0 Token: 0x60337F6
+    private static System.Int32 _m_IsPreloading_xlua_st_(System.IntPtr); // RVA: 0x539F840 Offset: 0x539F840 VA: 0x7FFD89A0F840 Token: 0x60337F7
+    private static System.Int32 _m_IsPreloaded_xlua_st_(System.IntPtr); // RVA: 0x539F720 Offset: 0x539F720 VA: 0x7FFD89A0F720 Token: 0x60337F8
+    private static System.Int32 _m_ClearAllPreloadCache_xlua_st_(System.IntPtr); // RVA: 0x539BF20 Offset: 0x539BF20 VA: 0x7FFD89A0BF20 Token: 0x60337F9
+    private static System.Int32 _m_CheckPageOcclusion_xlua_st_(System.IntPtr); // RVA: 0x539BC00 Offset: 0x539BC00 VA: 0x7FFD89A0BC00 Token: 0x60337FA
+    private static System.Int32 _m_GetUIRootChildTransform_xlua_st_(System.IntPtr); // RVA: 0x539EDE0 Offset: 0x539EDE0 VA: 0x7FFD89A0EDE0 Token: 0x60337FB
+    private static System.Int32 _m_CheckPriorityQueueClean_xlua_st_(System.IntPtr); // RVA: 0x539BD30 Offset: 0x539BD30 VA: 0x7FFD89A0BD30 Token: 0x60337FC
+    private static System.Int32 _m_PausePriorityQueue_xlua_st_(System.IntPtr); // RVA: 0x53A1730 Offset: 0x53A1730 VA: 0x7FFD89A11730 Token: 0x60337FD
+    private static System.Int32 _m_ResumePriorityQueue_xlua_st_(System.IntPtr); // RVA: 0x53A23F0 Offset: 0x53A23F0 VA: 0x7FFD89A123F0 Token: 0x60337FE
+    private static System.Int32 _m_SetPriorityQueueWhiteList_xlua_st_(System.IntPtr); // RVA: 0x53A29C0 Offset: 0x53A29C0 VA: 0x7FFD89A129C0 Token: 0x60337FF
+    private static System.Int32 _m_CloseMidStackPages_xlua_st_(System.IntPtr); // RVA: 0x539C1E0 Offset: 0x539C1E0 VA: 0x7FFD89A0C1E0 Token: 0x6033800
+    private static System.Int32 _m_RegisterLSortingOrder_xlua_st_(System.IntPtr); // RVA: 0x53A2030 Offset: 0x53A2030 VA: 0x7FFD89A12030 Token: 0x6033801
+    private static System.Int32 _m_UnregisterLSortingOrder_xlua_st_(System.IntPtr); // RVA: 0x53A31B0 Offset: 0x53A31B0 VA: 0x7FFD89A131B0 Token: 0x6033802
+    private static System.Int32 _m_RefreshLSortingOrder_xlua_st_(System.IntPtr); // RVA: 0x53A1CD0 Offset: 0x53A1CD0 VA: 0x7FFD89A11CD0 Token: 0x6033803
+    private static System.Int32 _m_SetGamepadConfigMapUpdate_xlua_st_(System.IntPtr); // RVA: 0x53A24E0 Offset: 0x53A24E0 VA: 0x7FFD89A124E0 Token: 0x6033804
+    private static System.Int32 _m_GetCustomSafeAreaMargin_xlua_st_(System.IntPtr); // RVA: 0x539D850 Offset: 0x539D850 VA: 0x7FFD89A0D850 Token: 0x6033805
+    private static System.Int32 _g_get_root(System.IntPtr); // RVA: 0x539AA60 Offset: 0x539AA60 VA: 0x7FFD89A0AA60 Token: 0x6033806
+    private static System.Int32 _g_get_pageConfigMap(System.IntPtr); // RVA: 0x539A630 Offset: 0x539A630 VA: 0x7FFD89A0A630 Token: 0x6033807
+    private static System.Int32 _g_get_gamepadConfigMap(System.IntPtr); // RVA: 0x5399BA0 Offset: 0x5399BA0 VA: 0x7FFD89A09BA0 Token: 0x6033808
+    private static System.Int32 _g_get_moduleConfigMap(System.IntPtr); // RVA: 0x539A4F0 Offset: 0x539A4F0 VA: 0x7FFD89A0A4F0 Token: 0x6033809
+    private static System.Int32 _g_get_shorCutInputMap(System.IntPtr); // RVA: 0x539ABA0 Offset: 0x539ABA0 VA: 0x7FFD89A0ABA0 Token: 0x603380A
+    private static System.Int32 _g_get_loadMiddleware(System.IntPtr); // RVA: 0x539A1B0 Offset: 0x539A1B0 VA: 0x7FFD89A0A1B0 Token: 0x603380B
+    private static System.Int32 _g_get_audioMiddleware(System.IntPtr); // RVA: 0x5399860 Offset: 0x5399860 VA: 0x7FFD89A09860 Token: 0x603380C
+    private static System.Int32 _g_get_luaMiddleware(System.IntPtr); // RVA: 0x539A350 Offset: 0x539A350 VA: 0x7FFD89A0A350 Token: 0x603380D
+    private static System.Int32 _g_get_cameraMiddleware(System.IntPtr); // RVA: 0x5399A00 Offset: 0x5399A00 VA: 0x7FFD89A09A00 Token: 0x603380E
+    private static System.Int32 _g_get_inputMiddleware(System.IntPtr); // RVA: 0x5399CE0 Offset: 0x5399CE0 VA: 0x7FFD89A09CE0 Token: 0x603380F
+    private static System.Int32 _g_get_tagMiddleware(System.IntPtr); // RVA: 0x539ACE0 Offset: 0x539ACE0 VA: 0x7FFD89A0ACE0 Token: 0x6033810
+    private static System.Int32 _g_get_uiListenerMiddleware(System.IntPtr); // RVA: 0x539AE80 Offset: 0x539AE80 VA: 0x7FFD89A0AE80 Token: 0x6033811
+    private static System.Int32 _g_get_priorityQueueMiddleware(System.IntPtr); // RVA: 0x539A770 Offset: 0x539A770 VA: 0x7FFD89A0A770 Token: 0x6033812
+    private static System.Int32 _g_get_uiLoader(System.IntPtr); // RVA: 0x539B020 Offset: 0x539B020 VA: 0x7FFD89A0B020 Token: 0x6033813
+    private static System.Int32 _g_get_recorder(System.IntPtr); // RVA: 0x539A910 Offset: 0x539A910 VA: 0x7FFD89A0A910 Token: 0x6033814
+    private static System.Int32 _g_get_isAsyncInstantiate(System.IntPtr); // RVA: 0x5399E80 Offset: 0x5399E80 VA: 0x7FFD89A09E80 Token: 0x6033815
+    private static System.Int32 _g_get_isForceSyncLoad(System.IntPtr); // RVA: 0x539A0A0 Offset: 0x539A0A0 VA: 0x7FFD89A0A0A0 Token: 0x6033816
+    private static System.Int32 _g_get_isAsyncLoadImage(System.IntPtr); // RVA: 0x5399F90 Offset: 0x5399F90 VA: 0x7FFD89A09F90 Token: 0x6033817
+    private static System.Int32 _s_set_recorder(System.IntPtr); // RVA: 0x53A3B30 Offset: 0x53A3B30 VA: 0x7FFD89A13B30 Token: 0x6033818
+    private static System.Int32 _s_set_isAsyncInstantiate(System.IntPtr); // RVA: 0x53A3800 Offset: 0x53A3800 VA: 0x7FFD89A13800 Token: 0x6033819
+    private static System.Int32 _s_set_isForceSyncLoad(System.IntPtr); // RVA: 0x53A3A20 Offset: 0x53A3A20 VA: 0x7FFD89A13A20 Token: 0x603381A
+    private static System.Int32 _s_set_isAsyncLoadImage(System.IntPtr); // RVA: 0x53A3910 Offset: 0x53A3910 VA: 0x7FFD89A13910 Token: 0x603381B
+    public System.Void .ctor(); // RVA: 0x5399810 Offset: 0x5399810 VA: 0x7FFD89A09810 Token: 0x603381C
+}
+
+public class XLua.CSObjectWrap.LensGameplayModulesBigWorldUIUIManagerWrap : System.Object
+{
+    public static System.Void __Register(System.IntPtr); // RVA: 0x58F09D0 Offset: 0x58F09D0 VA: 0x7FFD89F609D0 Token: 0x6035C13
+    private static System.Int32 __CreateInstance(System.IntPtr); // RVA: 0x58F0860 Offset: 0x58F0860 VA: 0x7FFD89F60860 Token: 0x6035C14
+    private static System.Int32 _m_Initialize(System.IntPtr); // RVA: 0x58F1FA0 Offset: 0x58F1FA0 VA: 0x7FFD89F61FA0 Token: 0x6035C15
+    private static System.Int32 _m_EnterGame(System.IntPtr); // RVA: 0x58F1860 Offset: 0x58F1860 VA: 0x7FFD89F61860 Token: 0x6035C16
+    private static System.Int32 _m_WorldInitialize_xlua_st_(System.IntPtr); // RVA: 0x58F2950 Offset: 0x58F2950 VA: 0x7FFD89F62950 Token: 0x6035C17
+    private static System.Int32 _m_BattleStart_xlua_st_(System.IntPtr); // RVA: 0x58F13E0 Offset: 0x58F13E0 VA: 0x7FFD89F613E0 Token: 0x6035C18
+    private static System.Int32 _m_BattleDispose_xlua_st_(System.IntPtr); // RVA: 0x58F12F0 Offset: 0x58F12F0 VA: 0x7FFD89F612F0 Token: 0x6035C19
+    private static System.Int32 _m_Update(System.IntPtr); // RVA: 0x58F27E0 Offset: 0x58F27E0 VA: 0x7FFD89F627E0 Token: 0x6035C1A
+    private static System.Int32 _m_MonoUpdate(System.IntPtr); // RVA: 0x58F2270 Offset: 0x58F2270 VA: 0x7FFD89F62270 Token: 0x6035C1B
+    private static System.Int32 _m_ExitGame(System.IntPtr); // RVA: 0x58F19D0 Offset: 0x58F19D0 VA: 0x7FFD89F619D0 Token: 0x6035C1C
+    private static System.Int32 _m_Dispose(System.IntPtr); // RVA: 0x58F16F0 Offset: 0x58F16F0 VA: 0x7FFD89F616F0 Token: 0x6035C1D
+    private static System.Int32 _m_DispatchEvent_xlua_st_(System.IntPtr); // RVA: 0x58F14D0 Offset: 0x58F14D0 VA: 0x7FFD89F614D0 Token: 0x6035C1E
+    private static System.Int32 _m_Transmit_xlua_st_(System.IntPtr); // RVA: 0x58F25E0 Offset: 0x58F25E0 VA: 0x7FFD89F625E0 Token: 0x6035C1F
+    private static System.Int32 _m_GMSetUIShowState_xlua_st_(System.IntPtr); // RVA: 0x58F1B40 Offset: 0x58F1B40 VA: 0x7FFD89F61B40 Token: 0x6035C20
+    private static System.Int32 _m_SetDamageTextState_xlua_st_(System.IntPtr); // RVA: 0x58F23E0 Offset: 0x58F23E0 VA: 0x7FFD89F623E0 Token: 0x6035C21
+    private static System.Int32 _m_SetUIRoot_xlua_st_(System.IntPtr); // RVA: 0x58F24E0 Offset: 0x58F24E0 VA: 0x7FFD89F624E0 Token: 0x6035C22
+    private static System.Int32 _m_Hide_xlua_st_(System.IntPtr); // RVA: 0x58F1DA0 Offset: 0x58F1DA0 VA: 0x7FFD89F61DA0 Token: 0x6035C23
+    private static System.Int32 _m_GetHeroIcon_xlua_st_(System.IntPtr); // RVA: 0x58F1C40 Offset: 0x58F1C40 VA: 0x7FFD89F61C40 Token: 0x6035C24
+    private static System.Int32 _g_get_s_damage_text_show(System.IntPtr); // RVA: 0x58F1190 Offset: 0x58F1190 VA: 0x7FFD89F61190 Token: 0x6035C25
+    public System.Void .ctor(); // RVA: 0x58F1140 Offset: 0x58F1140 VA: 0x7FFD89F61140 Token: 0x6035C26
+}
+
+public class XLua.CSObjectWrap.LensGameplayUIManagerRewardRewardManagerLuaMangerWrap : System.Object
+{
+    public static System.Void __Register(System.IntPtr); // RVA: 0x59C1510 Offset: 0x59C1510 VA: 0x7FFD8A031510 Token: 0x603612A
+    private static System.Int32 __CreateInstance(System.IntPtr); // RVA: 0x59C13A0 Offset: 0x59C13A0 VA: 0x7FFD8A0313A0 Token: 0x603612B
+    private static System.Int32 _m_ShowReward_xlua_st_(System.IntPtr); // RVA: 0x59C20C0 Offset: 0x59C20C0 VA: 0x7FFD8A0320C0 Token: 0x603612C
+    private static System.Int32 _m_ShowPage_xlua_st_(System.IntPtr); // RVA: 0x59C1F30 Offset: 0x59C1F30 VA: 0x7FFD8A031F30 Token: 0x603612D
+    private static System.Int32 _m_ShowTplReward_xlua_st_(System.IntPtr); // RVA: 0x59C2300 Offset: 0x59C2300 VA: 0x7FFD8A032300 Token: 0x603612E
+    private static System.Int32 _m_ShowBattlePage_xlua_st_(System.IntPtr); // RVA: 0x59C1BE0 Offset: 0x59C1BE0 VA: 0x7FFD8A031BE0 Token: 0x603612F
+    private static System.Int32 _m_ShowFullPageReward_xlua_st_(System.IntPtr); // RVA: 0x59C1D80 Offset: 0x59C1D80 VA: 0x7FFD8A031D80 Token: 0x6036130
+    private static System.Int32 _m_HasMorePetEgg_xlua_st_(System.IntPtr); // RVA: 0x59C1B00 Offset: 0x59C1B00 VA: 0x7FFD8A031B00 Token: 0x6036131
+    private static System.Int32 _g_get_IsUseCsImplementation(System.IntPtr); // RVA: 0x59C19C0 Offset: 0x59C19C0 VA: 0x7FFD8A0319C0 Token: 0x6036132
+    private static System.Int32 _s_set_IsUseCsImplementation(System.IntPtr); // RVA: 0x59C2490 Offset: 0x59C2490 VA: 0x7FFD8A032490 Token: 0x6036133
+    public System.Void .ctor(); // RVA: 0x59C1970 Offset: 0x59C1970 VA: 0x7FFD8A031970 Token: 0x6036134
+}
+
+public class XLua.CSObjectWrap.LensGameplayUIManagerRewardRewardManagerWrap : System.Object
+{
+    public static System.Void __Register(System.IntPtr); // RVA: 0x59C2740 Offset: 0x59C2740 VA: 0x7FFD8A032740 Token: 0x6036135
+    private static System.Int32 __CreateInstance(System.IntPtr); // RVA: 0x59C25D0 Offset: 0x59C25D0 VA: 0x7FFD8A0325D0 Token: 0x6036136
+    private static System.Int32 _m_ShowPage(System.IntPtr); // RVA: 0x59C3580 Offset: 0x59C3580 VA: 0x7FFD8A033580 Token: 0x6036137
+    private static System.Int32 _m_ShowTplReward(System.IntPtr); // RVA: 0x59C4E30 Offset: 0x59C4E30 VA: 0x7FFD8A034E30 Token: 0x6036138
+    private static System.Int32 _m_ShowBattlePage(System.IntPtr); // RVA: 0x59C30F0 Offset: 0x59C30F0 VA: 0x7FFD8A0330F0 Token: 0x6036139
+    private static System.Int32 _m_ShowFullPageReward(System.IntPtr); // RVA: 0x59C3300 Offset: 0x59C3300 VA: 0x7FFD8A033300 Token: 0x603613A
+    private static System.Int32 _m_GetItemTotalNum(System.IntPtr); // RVA: 0x59C2D50 Offset: 0x59C2D50 VA: 0x7FFD8A032D50 Token: 0x603613B
+    private static System.Int32 _m_ShowReward_Lua(System.IntPtr); // RVA: 0x59C3970 Offset: 0x59C3970 VA: 0x7FFD8A033970 Token: 0x603613C
+    private static System.Int32 _m_ShowReward(System.IntPtr); // RVA: 0x59C4170 Offset: 0x59C4170 VA: 0x7FFD8A034170 Token: 0x603613D
+    private static System.Int32 _g_get_UseCsImplementation(System.IntPtr); // RVA: 0x59C2C40 Offset: 0x59C2C40 VA: 0x7FFD8A032C40 Token: 0x603613E
+    private static System.Int32 _s_set_UseCsImplementation(System.IntPtr); // RVA: 0x59C5220 Offset: 0x59C5220 VA: 0x7FFD8A035220 Token: 0x603613F
+    public System.Void .ctor(); // RVA: 0x59C2BF0 Offset: 0x59C2BF0 VA: 0x7FFD8A032BF0 Token: 0x6036140
+}
+
+public class XLua.CSObjectWrap.LensGameplayUIManagerRewardRewardShowBundleWrap : System.Object
+{
+    public static System.Void __Register(System.IntPtr); // RVA: 0x59C54A0 Offset: 0x59C54A0 VA: 0x7FFD8A0354A0 Token: 0x6036141
+    private static System.Int32 __CreateInstance(System.IntPtr); // RVA: 0x59C5330 Offset: 0x59C5330 VA: 0x7FFD8A035330 Token: 0x6036142
+    private static System.Int32 _m_ConstructOne(System.IntPtr); // RVA: 0x59C68A0 Offset: 0x59C68A0 VA: 0x7FFD8A0368A0 Token: 0x6036143
+    private static System.Int32 _m_Create_xlua_st_(System.IntPtr); // RVA: 0x59C6A80 Offset: 0x59C6A80 VA: 0x7FFD8A036A80 Token: 0x6036144
+    private static System.Int32 _m_ConstructList(System.IntPtr); // RVA: 0x59C66C0 Offset: 0x59C66C0 VA: 0x7FFD8A0366C0 Token: 0x6036145
+    private static System.Int32 _g_get_src(System.IntPtr); // RVA: 0x59C63C0 Offset: 0x59C63C0 VA: 0x7FFD8A0363C0 Token: 0x6036146
+    private static System.Int32 _g_get_rewards(System.IntPtr); // RVA: 0x59C6240 Offset: 0x59C6240 VA: 0x7FFD8A036240 Token: 0x6036147
+    private static System.Int32 _g_get_ignoreQueueCheck(System.IntPtr); // RVA: 0x59C5DC0 Offset: 0x59C5DC0 VA: 0x7FFD8A035DC0 Token: 0x6036148
+    private static System.Int32 _g_get_rewardShowType(System.IntPtr); // RVA: 0x59C60C0 Offset: 0x59C60C0 VA: 0x7FFD8A0360C0 Token: 0x6036149
+    private static System.Int32 _g_get_rewardShowTypeSpecified(System.IntPtr); // RVA: 0x59C5F40 Offset: 0x59C5F40 VA: 0x7FFD8A035F40 Token: 0x603614A
+    private static System.Int32 _g_get_forceShow(System.IntPtr); // RVA: 0x59C5C10 Offset: 0x59C5C10 VA: 0x7FFD8A035C10 Token: 0x603614B
+    private static System.Int32 _g_get_title(System.IntPtr); // RVA: 0x59C6540 Offset: 0x59C6540 VA: 0x7FFD8A036540 Token: 0x603614C
+    private static System.Int32 _s_set_src(System.IntPtr); // RVA: 0x59C7800 Offset: 0x59C7800 VA: 0x7FFD8A037800 Token: 0x603614D
+    private static System.Int32 _s_set_rewards(System.IntPtr); // RVA: 0x59C7550 Offset: 0x59C7550 VA: 0x7FFD8A037550 Token: 0x603614E
+    private static System.Int32 _s_set_ignoreQueueCheck(System.IntPtr); // RVA: 0x59C70D0 Offset: 0x59C70D0 VA: 0x7FFD8A0370D0 Token: 0x603614F
+    private static System.Int32 _s_set_rewardShowType(System.IntPtr); // RVA: 0x59C73D0 Offset: 0x59C73D0 VA: 0x7FFD8A0373D0 Token: 0x6036150
+    private static System.Int32 _s_set_rewardShowTypeSpecified(System.IntPtr); // RVA: 0x59C7250 Offset: 0x59C7250 VA: 0x7FFD8A037250 Token: 0x6036151
+    private static System.Int32 _s_set_forceShow(System.IntPtr); // RVA: 0x59C6F30 Offset: 0x59C6F30 VA: 0x7FFD8A036F30 Token: 0x6036152
+    private static System.Int32 _s_set_title(System.IntPtr); // RVA: 0x59C7980 Offset: 0x59C7980 VA: 0x7FFD8A037980 Token: 0x6036153
+    public System.Void .ctor(); // RVA: 0x59C5BC0 Offset: 0x59C5BC0 VA: 0x7FFD8A035BC0 Token: 0x6036154
+}
+
+
+// ===== image: ThirdPart.dll (25 classes)
+

@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "locale": "zh-CN",
+  "messages": {
+    "window.title": "视距追踪",
+    "plugin.description": "读取内存中的目标坐标并驱动游戏原生 HUD 追踪图标，支持按分类开关的多目标追踪",
+    "tab.common": "常用",
+    "tab.specific": "特定",
+    "toggle.special-kibo": "特殊奇波",
+    "toggle.kibo-egg": "奇波蛋",
+    "toggle.random-chest": "随机宝箱",
+    "toggle.chest-normal": "普通宝箱",
+    "toggle.chest-gold": "金色宝箱",
+    "toggle.chest-puzzle": "解密宝箱",
+    "toggle.kibo-puzzle": "奇波解密",
+    "toggle.explore-challenge": "探索挑战",
+    "toggle.wumi": "乌咪",
+    "toggle.xinglv": "星律",
+    "toggle.star-vein": "星脉激活",
+    "toggle.build-boost": "建造增效设施",
+    "toggle.strong-enemy": "强敌挑战",
+    "toggle.photo-point": "拍照点",
+    "log.bind-failed": "视距追踪: 游戏 HUD 元数据不可用或版本不兼容",
+    "log.settings-invalid": "视距追踪: 保存的设置无效，已恢复默认值",
+    "log.save-failed": "视距追踪: 设置未能写入保存队列"
+  }
+}
