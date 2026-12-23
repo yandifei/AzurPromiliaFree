@@ -423,7 +423,19 @@ void EnsureLock(Runtime& r, Object* data, Held& held, std::int32_t lower, bool t
     // dictionary by hand, this produces an element the game registers and syncs.
     // Arguments 2/3 follow the same order as SetLockPercent(low, high, total):
     // the low floor and the ceiling, in ten-thousandths.
-    if (!driven && category == Category::Boss && held.element == 0) {
+    // The created element is not permanent: measured 07:37, LockHp produced
+    // `LockHpElement ... dur=26.6 lock=100/10000/1`, it expired 26 s later and
+    // the boss died ten seconds after that. So re-create it whenever the stored
+    // uid is gone from the target's element list.
+    // The element instance stays in the list after it expires, so "is it still
+    // there" is not a usable signal (measured 07:38: no re-creation was logged).
+    // Its lifetime is 26.6 s, so re-create it every 20 s: there is always a live
+    // element covering the target.
+    const auto element_now = Clock::now();
+    bool need_lock_element = !driven && category == Category::Boss &&
+        (held.element == 0 || held.element_retry == Clock::time_point{} ||
+         element_now - held.element_retry > std::chrono::seconds(20));
+    if (need_lock_element) {
         try {
             std::int32_t target_id = held.entity;
             std::int32_t lock_low = lower;
@@ -435,10 +447,13 @@ void EnsureLock(Runtime& r, Object* data, Held& held, std::int32_t lower, bool t
                 nullptr, {&target_id, &lock_low, &lock_high, &lock_total}));
             if (created != 0) {
                 held.element = created;
-                LogOnce((static_cast<std::uint64_t>(held.entity) << 8) | 6,
-                    "lockHp: entity=" + std::to_string(held.entity) +
-                    " uid=" + std::to_string(created) +
-                    " low=" + std::to_string(lock_low));
+                held.element_retry = element_now;
+                if (g_core && g_core->log) {
+                    g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        StringView("lockHp: entity=" + std::to_string(held.entity) +
+                            " uid=" + std::to_string(created) +
+                            " low=" + std::to_string(lock_low)));
+                }
             }
         } catch (...) {}
     }
