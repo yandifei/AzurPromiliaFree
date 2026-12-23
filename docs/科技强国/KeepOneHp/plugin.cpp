@@ -415,6 +415,33 @@ void EnsureLock(Runtime& r, Object* data, Held& held, std::int32_t lower, bool t
         current = Get<std::int32_t>(r, property, "lockTotalHpPercent", kInt);
         per_bar = Get<std::int32_t>(r, property, "lockHpPercent", kInt);
     } catch (...) {}
+    // Route B: create a REAL LockHpElement on the target through the game's own
+    // public API. LockHpElement.LockHp(Int32, Int32, Int32, Boolean) is static
+    // and its disassembly (0x19245D0) calls EntityManager.GetEntity with argument
+    // 1 and ConfigManager.GetElement with the fixed common lock config, so it is
+    // "create the lock element on this entity". Unlike writing the lock
+    // dictionary by hand, this produces an element the game registers and syncs.
+    // Arguments 2/3 follow the same order as SetLockPercent(low, high, total):
+    // the low floor and the ceiling, in ten-thousandths.
+    if (!driven && category == Category::Boss && held.element == 0) {
+        try {
+            std::int32_t target_id = held.entity;
+            std::int32_t lock_low = lower;
+            std::int32_t lock_high = kCeiling;
+            bool lock_total = true;
+            const auto created = r.Value<std::uint64_t>(r.Invoke(
+                r.Method("Lens.Gameplay.Modules.BigWorld.LockHpElement", "LockHp",
+                    "System.UInt64", {kInt, kInt, kInt, "System.Boolean"}, true),
+                nullptr, {&target_id, &lock_low, &lock_high, &lock_total}));
+            if (created != 0) {
+                held.element = created;
+                LogOnce((static_cast<std::uint64_t>(held.entity) << 8) | 6,
+                    "lockHp: entity=" + std::to_string(held.entity) +
+                    " uid=" + std::to_string(created) +
+                    " low=" + std::to_string(lock_low));
+            }
+        } catch (...) {}
+    }
     LogOnce((static_cast<std::uint64_t>(held.entity) << 8) | 1,
         "lock applied: entity=" + std::to_string(held.entity) +
         " lower=" + std::to_string(lower) +
@@ -2215,7 +2242,13 @@ std::map<std::int32_t, Held> live;
         // AliveElementSystem.InjectElement(300000, 0, target, target, ...) the
         // game itself calls (measured 07:05). Re-issued every 20 s so the buff
         // does not lapse mid-fight.
-        if (boss_seen && settings.boss != 0) {
+        // Route A (replicating the dumpling BUFF) is disabled: measured 07:32,
+        // the injected buff sits on the player ("ok 300000 ... (captured)
+        // buffs=1") but never injects a lock element into the target, and the
+        // boss died at 6 % without reaching the floor. Route B (EnsureLock)
+        // creates the LockHpElement directly on the boss instead.
+        constexpr bool kAutoInjectDumpling = false;
+        if (kAutoInjectDumpling && boss_seen && settings.boss != 0) {
             static Clock::time_point next_inject{};
             const auto inject_now = Clock::now();
             if (inject_now >= next_inject) {
