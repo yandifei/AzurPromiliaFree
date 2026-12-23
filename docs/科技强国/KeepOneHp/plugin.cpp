@@ -34,6 +34,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <cstdio>
 #include <cstdint>
 #include <map>
 #include <mutex>
@@ -995,6 +996,48 @@ constexpr std::size_t kVerifyStructBytes = 0x38;
 std::atomic_bool g_captured{};
 std::uint8_t g_captured_element[kElementStructBytes]{};
 std::uint8_t g_captured_verify[kVerifyStructBytes]{};
+// The capture lives in this DLL's memory, so a hot reload would lose it. Persist
+// it next to the game executable so a single dumpling is enough forever.
+std::atomic_bool g_capture_saved{};
+bool CapturePath(char (&out)[MAX_PATH]) {
+    try {
+        char exe[MAX_PATH]{};
+        if (GetModuleFileNameA(nullptr, exe, MAX_PATH) == 0) return false;
+        char* slash = std::strrchr(exe, '\\');
+        if (!slash) return false;
+        *slash = '\0';
+        std::snprintf(out, sizeof(out), "%s\\KeepOneHp-capture.bin", exe);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+void SaveCapture() {
+    char path[MAX_PATH]{};
+    if (!CapturePath(path)) return;
+    std::FILE* file = std::fopen(path, "wb");
+    if (!file) return;
+    std::fwrite(g_captured_element, 1, kElementStructBytes, file);
+    std::fwrite(g_captured_verify, 1, kVerifyStructBytes, file);
+    std::fclose(file);
+}
+void LoadCapture() {
+    char path[MAX_PATH]{};
+    if (!CapturePath(path)) return;
+    std::FILE* file = std::fopen(path, "rb");
+    if (!file) return;
+    std::uint8_t element[kElementStructBytes]{};
+    std::uint8_t verify[kVerifyStructBytes]{};
+    const auto got = std::fread(element, 1, kElementStructBytes, file);
+    const auto got2 = std::fread(verify, 1, kVerifyStructBytes, file);
+    std::fclose(file);
+    if (got == kElementStructBytes && got2 == kVerifyStructBytes) {
+        std::memcpy(g_captured_element, element, kElementStructBytes);
+        std::memcpy(g_captured_verify, verify, kVerifyStructBytes);
+        g_captured.store(true, std::memory_order_release);
+        g_capture_saved.store(true, std::memory_order_release);
+    }
+}
 // ---------------------------------------------------------------------------
 // Element creation chain. Measured 06:54: eating a dumpling does NOT go through
 // AliveElementSystem.InjectElement (inject=0), it goes through
@@ -1097,6 +1140,9 @@ void __fastcall InjectDetour(std::int32_t a, std::int32_t b, std::int32_t c, std
             std::memcpy(g_captured_element, element, kElementStructBytes);
             if (verify != nullptr) std::memcpy(g_captured_verify, verify, kVerifyStructBytes);
             g_captured.store(true, std::memory_order_relaxed);
+            // Do not touch the filesystem from a detour: mark it and let Update
+            // persist once.
+            g_capture_saved.store(false, std::memory_order_relaxed);
         }
     } catch (...) {}
     if (g_inject_orig)
@@ -1783,6 +1829,34 @@ std::string InjectDumplingBuff(Runtime& r) {
         if (!playerData) return "no main player";
         const auto playerId = Get<std::int32_t>(r, playerData, "entityId", kInt);
         if (playerId <= 0) return "bad player id";
+        // Never stack: if the player already carries any BuffElement (a real
+        // dumpling, or a previous injection), leave it alone. Measured 07:15:
+        // re-injecting every 20 s while a real dumpling was active made the
+        // boss's element count jump 12 -> 18 in one second and the game crashed.
+        // Only the dumpling buff (elementConfigId 300000) may block us. The
+        // player permanently carries other BuffElements, so "any BuffElement"
+        // made this guard skip every single time (measured 07:18-07:19).
+        std::int32_t shared{};
+        std::int32_t dumpling_buffs{};
+        std::string config_list;
+        try {
+            if (auto* existing = ElementPropertyOf(r, playerData)) {
+                auto* list = r.Invoke(
+                    r.Method(ClassOf(r, existing), "get_existElements", "@ref"), existing);
+                for (auto* el : r.Items(list, 256)) {
+                    ++shared;
+                    try {
+                        const auto cid = r.Value<std::int32_t>(r.Invoke(
+                            r.Method(ClassOf(r, el), "get_elementConfigId", kInt), el));
+                        if (cid == 300000) ++dumpling_buffs;
+                        if (config_list.size() < 64) config_list += std::to_string(cid) + ",";
+                    } catch (...) {}
+                }
+            }
+        } catch (...) {}
+        if (dumpling_buffs > 0)
+            return "skip: dumpling buff present (" + std::to_string(dumpling_buffs) + ")";
+        if (shared > 48) return "skip: too many elements (" + std::to_string(shared) + ")";
 
         std::uint32_t align{};
         const auto elemSize = r.Api().il2cpp_class_value_size(elementClass, &align);
@@ -1846,7 +1920,8 @@ std::string InjectDumplingBuff(Runtime& r) {
         return "ok 300000 -> " + std::to_string(playerId) +
             (captured ? " (captured)" : " (DEFAULT)") +
             " elems=" + std::to_string(element_total) +
-            " buffs=" + std::to_string(buff_total);
+            " buffs=" + std::to_string(buff_total) +
+            " ids=" + config_list;
     } catch (const std::exception& error) {
         return std::string("failed: ") + error.what();
     } catch (...) {
@@ -2509,6 +2584,23 @@ void CABBIRD_CALL Update(void*, double) {
                         " expectedMin=" + std::to_string(g_dmg_min.load()) +
                         " expectedMax=" + std::to_string(g_dmg_max.load());
                     g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
+                }
+            }
+        }
+        // Persist a fresh capture exactly once, outside the detour.
+        {
+            static bool loaded{};
+            if (!loaded) {
+                loaded = true;
+                if (!g_captured.load(std::memory_order_acquire)) LoadCapture();
+            }
+            if (g_captured.load(std::memory_order_acquire) &&
+                !g_capture_saved.load(std::memory_order_acquire)) {
+                SaveCapture();
+                g_capture_saved.store(true, std::memory_order_release);
+                if (g_core && g_core->log) {
+                    g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        StringView("capture: saved to disk"));
                 }
             }
         }
