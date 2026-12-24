@@ -446,7 +446,7 @@ void EnsureLock(Runtime& r, Object* data, Held& held, std::int32_t lower, bool t
     // element covering the target.
     const auto element_now = Clock::now();
     bool need_lock_element = !driven && category == Category::Boss &&
-        (held.element == 0 || held.element_retry == Clock::time_point{} ||
+        (force || held.element == 0 || held.element_retry == Clock::time_point{} ||
          element_now - held.element_retry > std::chrono::seconds(20));
     if (need_lock_element) {
         try {
@@ -461,11 +461,19 @@ void EnsureLock(Runtime& r, Object* data, Held& held, std::int32_t lower, bool t
             if (created != 0) {
                 held.element = created;
                 held.element_retry = element_now;
+                std::int32_t lock_now{-1}, bar_now{-1};
+                try {
+                    lock_now = Get<std::int32_t>(r, property, "lockTotalHpPercent", kInt);
+                    bar_now = Get<std::int32_t>(r, property, "lockHpPercent", kInt);
+                } catch (...) {}
                 if (g_core && g_core->log) {
                     g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                         StringView("lockHp: entity=" + std::to_string(held.entity) +
                             " uid=" + std::to_string(created) +
-                            " low=" + std::to_string(lock_low)));
+                            " low=" + std::to_string(lock_low) +
+                            " force=" + std::to_string(force ? 1 : 0) +
+                            " lockNow=" + std::to_string(lock_now) +
+                            "/" + std::to_string(bar_now)));
                 }
             }
         } catch (...) {}
