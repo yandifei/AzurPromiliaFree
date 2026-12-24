@@ -1912,11 +1912,13 @@ std::string InjectDumplingBuff(Runtime& r) {
         // injection. The dumpling most likely stacks a LAYER on the existing
         // 300000 element instead of creating a new one; the captured
         // AddElementStruct carries that layer in its first field.
-        // The buff now actually executes (injExec grew 1 -> 30 on 07:57), so it
-        // only needs re-applying when it lapses. Keep at most two 300000
-        // elements so the list cannot grow without bound.
-        if (dumpling_buffs >= 2)
-            return "skip: already layered (" + std::to_string(dumpling_buffs) + ")";
+        // Do NOT gate on the element count: an expired element stays in
+        // existElements, so the count never drops back (measured 08:00: the
+        // plugin logged "already layered (2)" for minutes after the buff ended
+        // and the next boss was therefore unprotected). Re-application is driven
+        // purely by the timer in LockPass; the total-element guard below is the
+        // only safety net.
+        (void)dumpling_buffs;
         if (shared > 48) return "skip: too many elements (" + std::to_string(shared) + ")";
 
         std::uint32_t align{};
@@ -2319,9 +2321,9 @@ std::map<std::int32_t, Held> live;
             static Clock::time_point next_inject{};
             const auto inject_now = Clock::now();
             if (inject_now >= next_inject) {
-                // 10 s: long enough not to pile elements up, short enough to
-                // take over soon after the buff lapses.
-                next_inject = inject_now + std::chrono::seconds(10);
+                // 25 s: the buff lasts ~26 s, so one re-application keeps a live
+                // layer at all times without piling many up.
+                next_inject = inject_now + std::chrono::seconds(25);
                 const auto note = InjectDumplingBuff(r);
                 if (g_core && g_core->log) {
                     g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
