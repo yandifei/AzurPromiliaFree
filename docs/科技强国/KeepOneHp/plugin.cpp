@@ -1189,10 +1189,122 @@ void __fastcall ElemSyncDetour(void* self, void* data, void* method) noexcept {
 std::uintptr_t g_lockexec_orig{};
 CabbirdGenerationHandleV1 g_lockexec_handle{};
 std::atomic<std::uint32_t> g_lockexec_calls{};
+std::atomic<std::uint32_t> g_lockexec_dumpling{}, g_lockexec_ours{}, g_lockexec_other{};
 void __fastcall LockExecDetour(void* self, void* method) noexcept {
     g_lockexec_calls.fetch_add(1, std::memory_order_relaxed);
+    try {
+        if (self != nullptr) {
+            const auto cfg = *reinterpret_cast<const std::int32_t*>(
+                static_cast<const std::uint8_t*>(self) + 0xD8);
+            if (cfg == 600087) {
+                if (g_lockexec_dumpling.fetch_add(1, std::memory_order_relaxed) == 0 &&
+                    g_core && g_core->log)
+                    g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        StringView("lockExec: dumpling element 600087 executed"));
+            } else if (cfg == 705283762) {
+                g_lockexec_ours.fetch_add(1, std::memory_order_relaxed);
+            } else {
+                g_lockexec_other.fetch_add(1, std::memory_order_relaxed);
+            }
+        }
+    } catch (...) {}
     if (g_lockexec_orig)
         reinterpret_cast<void(__fastcall*)(void*, void*)>(g_lockexec_orig)(self, method);
+}
+std::uintptr_t g_hpidx1_orig{}, g_hpidx2_orig{};
+CabbirdGenerationHandleV1 g_hpidx1_handle{}, g_hpidx2_handle{};
+std::atomic<std::uint32_t> g_hpidx1_calls{}, g_hpidx2_calls{};
+// MultipleHpInfoHandler.OnHpIndexChange(AliveProperty, Int32, Int32, ObjBattlePhaseInfo)
+void __fastcall HpIndexChange1Detour(void* self, void* property, std::int32_t a,
+    std::int32_t b, void* info, void* method) noexcept {
+    g_hpidx1_calls.fetch_add(1, std::memory_order_relaxed);
+    if (g_core && g_core->log) {
+        const auto msg = "hpIndexChange: a=" + std::to_string(a) +
+            " b=" + std::to_string(b);
+        g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
+    }
+    if (g_hpidx1_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*, std::int32_t, std::int32_t,
+            void*, void*)>(g_hpidx1_orig)(self, property, a, b, info, method);
+}
+// MultipleHpInfoHandler.OnHpIndexChange(AliveData, Int32) static
+void __fastcall HpIndexChange2Detour(void* data, std::int32_t a, void* method) noexcept {
+    g_hpidx2_calls.fetch_add(1, std::memory_order_relaxed);
+    if (g_core && g_core->log) {
+        const auto msg = "hpIndexChange(data): a=" + std::to_string(a);
+        g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
+    }
+    if (g_hpidx2_orig)
+        reinterpret_cast<void(__fastcall*)(void*, std::int32_t, void*)>(g_hpidx2_orig)(
+            data, a, method);
+}
+std::uintptr_t g_triggerdead_orig{}, g_removebf_orig{}, g_removeinternal_orig{}, g_waitdelete_orig{};
+std::uintptr_t g_checkhp_orig{};
+CabbirdGenerationHandleV1 g_checkhp_handle{};
+std::atomic<std::uint32_t> g_checkhp_calls{};
+// MultipleHpInfoHandlerUtility.CheckMultipleHpByServerData(AliveData, ObjBattlePhaseInfo)
+// Entry that consumes the server's phase HP packet; log so we can see whether it fires
+// around a death.
+void __fastcall CheckMultipleHpDetour(void* alive_data, void* info, void* method) noexcept {
+    g_checkhp_calls.fetch_add(1, std::memory_order_relaxed);
+    if (g_core && g_core->log) {
+        g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            StringView("checkMultipleHpByServerData"));
+    }
+    if (g_checkhp_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*, void*)>(g_checkhp_orig)(
+            alive_data, info, method);
+}
+CabbirdGenerationHandleV1 g_triggerdead_handle{}, g_removebf_handle{}, g_removeinternal_handle{},
+    g_waitdelete_handle{};
+std::atomic<std::uint32_t> g_triggerdead_calls{}, g_removebf_calls{}, g_removeinternal_calls{},
+    g_waitdelete_calls{}, g_waitdelete_boss{};
+void __fastcall TriggerDeadDetour(std::int32_t id, void* method) noexcept {
+    g_triggerdead_calls.fetch_add(1, std::memory_order_relaxed);
+    if (g_core && g_core->log) {
+        const auto msg = "triggerDead: id=" + std::to_string(id);
+        g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
+    }
+    if (g_triggerdead_orig)
+        reinterpret_cast<void(__fastcall*)(std::int32_t, void*)>(g_triggerdead_orig)(
+            id, method);
+}
+void __fastcall RemoveBattleFieldDetour(std::int32_t id, void* method) noexcept {
+    g_removebf_calls.fetch_add(1, std::memory_order_relaxed);
+    if (g_core && g_core->log) {
+        const auto msg = "removeBattleField: id=" + std::to_string(id);
+        g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
+    }
+    if (g_removebf_orig)
+        reinterpret_cast<void(__fastcall*)(std::int32_t, void*)>(g_removebf_orig)(
+            id, method);
+}
+void __fastcall RemoveInternalDetour(std::int32_t id, void* method) noexcept {
+    g_removeinternal_calls.fetch_add(1, std::memory_order_relaxed);
+    if (g_core && g_core->log) {
+        const auto msg = "removeEntityInternal: id=" + std::to_string(id);
+        g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
+    }
+    if (g_removeinternal_orig)
+        reinterpret_cast<void(__fastcall*)(std::int32_t, void*)>(g_removeinternal_orig)(
+            id, method);
+}
+void __fastcall WaitDeleteDetour(void* self, void* method) noexcept {
+    g_waitdelete_calls.fetch_add(1, std::memory_order_relaxed);
+    try {
+        if (auto* slot = FindGuarded(reinterpret_cast<std::uintptr_t>(self));
+            slot != nullptr && slot->category.load(std::memory_order_relaxed) ==
+                static_cast<std::int32_t>(Category::Boss)) {
+            g_waitdelete_boss.fetch_add(1, std::memory_order_relaxed);
+            if (g_core && g_core->log) {
+                const auto msg = "boss WaitDelete: entity=" +
+                    std::to_string(slot->id.load(std::memory_order_relaxed));
+                g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
+            }
+        }
+    } catch (...) {}
+    if (g_waitdelete_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*)>(g_waitdelete_orig)(self, method);
 }
 void __fastcall InjectDetour(std::int32_t a, std::int32_t b, std::int32_t c, std::int32_t d,
     const void* element, const void* verify, void* list1, std::int32_t e, void* list2,
@@ -1857,6 +1969,36 @@ CabbirdStatusV1 CABBIRD_CALL InstallDeathHook(void*, const CabbirdIl2CppApiV2*) 
             hookOn("Lens.Gameplay.Modules.BigWorld.BaseElement", "OnSycServerElementData",
                 "System.Void", {"Protocal.Cs.SCElementDataSync"}, false,
                 reinterpret_cast<void*>(&ElemSyncDetour), g_elemsync_orig, g_elemsync_handle);
+            hookOn("Lens.Gameplay.Modules.BigWorld.MultipleHpInfoHandler", "OnHpIndexChange",
+                "System.Void",
+                {"Lens.Gameplay.Modules.BigWorld.AliveProperty", "System.Int32",
+                 "System.Int32", "Protocal.Cs.ObjBattlePhaseInfo"}, false,
+                reinterpret_cast<void*>(&HpIndexChange1Detour), g_hpidx1_orig, g_hpidx1_handle);
+            hookOn("Lens.Gameplay.Modules.BigWorld.MultipleHpInfoHandlerUtility",
+                "OnHpIndexChange",
+                "System.Void",
+                {"Lens.Gameplay.Modules.BigWorld.AliveData", "System.Int32"}, true,
+                reinterpret_cast<void*>(&HpIndexChange2Detour), g_hpidx2_orig, g_hpidx2_handle);
+            hookOn("Lens.Gameplay.Modules.BigWorld.MultipleHpInfoHandlerUtility",
+                "CheckMultipleHpByServerData", "System.Void",
+                {"Lens.Gameplay.Modules.BigWorld.AliveData",
+                 "Protocal.Cs.ObjBattlePhaseInfo"}, true,
+                reinterpret_cast<void*>(&CheckMultipleHpDetour), g_checkhp_orig,
+                g_checkhp_handle);
+            hookOn("Lens.Gameplay.Modules.BigWorld.EntityManager", "TriggerDead", "System.Void",
+                {"System.Int32"}, true, reinterpret_cast<void*>(&TriggerDeadDetour),
+                g_triggerdead_orig, g_triggerdead_handle);
+            hookOn("Lens.Gameplay.Modules.BigWorld.EntityManager", "RemoveBattleField",
+                "System.Void", {"System.Int32"}, true,
+                reinterpret_cast<void*>(&RemoveBattleFieldDetour), g_removebf_orig,
+                g_removebf_handle);
+            hookOn("Lens.Gameplay.Modules.BigWorld.EntityManager", "RemoveEntityInternal",
+                "System.Void", {"System.Int32"}, true,
+                reinterpret_cast<void*>(&RemoveInternalDetour), g_removeinternal_orig,
+                g_removeinternal_handle);
+            hookOn("Lens.Gameplay.Modules.BigWorld.AliveEntity", "WaitDelete", "System.Void",
+                {}, false, reinterpret_cast<void*>(&WaitDeleteDetour), g_waitdelete_orig,
+                g_waitdelete_handle);
         }
         // Server per-phase HP write (reference-only ABI, safe).
         {
