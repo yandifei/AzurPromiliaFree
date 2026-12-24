@@ -1438,23 +1438,13 @@ std::atomic<std::uint32_t> g_ondying_calls{}, g_ondying_blocked{};
 void __fastcall OnDeadDetour(void* self, void* method) noexcept {
     g_ondead_calls.fetch_add(1, std::memory_order_relaxed);
     try {
-        // Suppress the entity-level death for a guarded target. Measured
-        // 05:31: with these two suppressed the fight never settled -- no reward,
-        // no challenge count consumed -- so the server never treated the boss as
-        // killed. The cost was a shared-HP duplicate entity, which is why the
-        // whole block was reverted once; it is restored here on its own, with
-        // removal and AliveStateNetwork.Dead left untouched.
-        if (IsGuardedEntity(reinterpret_cast<std::uintptr_t>(self))) {
+        // Count only. Suppressing OnDead/OnDying made the game retry the dying
+        // callback forever (measured 09:20:50: thousands of "boss OnDying
+        // blocked" per second) and the boss STILL died via TriggerDead ->
+        // OnEntityDead(fromServer=1). So the suppression does not protect and
+        // only creates stuck/duplicate entities. Pass through.
+        if (IsGuardedEntity(reinterpret_cast<std::uintptr_t>(self)))
             g_ondead_blocked.fetch_add(1, std::memory_order_relaxed);
-            if (auto* slot = FindGuarded(reinterpret_cast<std::uintptr_t>(self));
-                slot != nullptr && slot->category.load(std::memory_order_relaxed) ==
-                    static_cast<std::int32_t>(Category::Boss) && g_core && g_core->log) {
-                const auto msg = "boss OnDead blocked: entity=" + std::to_string(
-                    slot->id.load(std::memory_order_relaxed));
-                g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
-            }
-            return;
-        }
     } catch (...) {}
     if (g_ondead_orig)
         reinterpret_cast<void(__fastcall*)(void*, void*)>(g_ondead_orig)(self, method);
@@ -1462,19 +1452,9 @@ void __fastcall OnDeadDetour(void* self, void* method) noexcept {
 void __fastcall OnDyingDetour(void* self, void* method) noexcept {
     g_ondying_calls.fetch_add(1, std::memory_order_relaxed);
     try {
-        // See OnDeadDetour: this is the first callback of the death flow, so it is
-        // the least invasive place to stop the settlement from being submitted.
-        if (IsGuardedEntity(reinterpret_cast<std::uintptr_t>(self))) {
+        // See OnDeadDetour: count only, pass through.
+        if (IsGuardedEntity(reinterpret_cast<std::uintptr_t>(self)))
             g_ondying_blocked.fetch_add(1, std::memory_order_relaxed);
-            if (auto* slot = FindGuarded(reinterpret_cast<std::uintptr_t>(self));
-                slot != nullptr && slot->category.load(std::memory_order_relaxed) ==
-                    static_cast<std::int32_t>(Category::Boss) && g_core && g_core->log) {
-                const auto msg = "boss OnDying blocked: entity=" + std::to_string(
-                    slot->id.load(std::memory_order_relaxed));
-                g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
-            }
-            return;
-        }
     } catch (...) {}
     if (g_ondying_orig)
         reinterpret_cast<void(__fastcall*)(void*, void*)>(g_ondying_orig)(self, method);
