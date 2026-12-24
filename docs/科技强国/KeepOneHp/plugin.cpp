@@ -1893,13 +1893,30 @@ std::string InjectDumplingBuff(Runtime& r) {
                         const auto cid = r.Value<std::int32_t>(r.Invoke(
                             r.Method(ClassOf(r, el), "get_elementConfigId", kInt), el));
                         if (cid == 300000) ++dumpling_buffs;
-                        if (config_list.size() < 64) config_list += std::to_string(cid) + ",";
+                        if (config_list.size() < 120) {
+                            auto uid = std::uint64_t{};
+                            try {
+                                uid = r.Value<std::uint64_t>(r.Invoke(
+                                    r.Method(ClassOf(r, el), "get_uniqueId", "System.UInt64"), el));
+                            } catch (...) {}
+                            config_list += std::to_string(cid) + "@" +
+                                std::to_string(uid) + ",";
+                        }
                     } catch (...) {}
                 }
             }
         } catch (...) {}
-        if (dumpling_buffs > 0)
-            return "skip: dumpling buff present (" + std::to_string(dumpling_buffs) + ")";
+        // Do NOT skip on "300000 already present": measured 07:57 the player
+        // permanently carries elements 300000 / 300002 / 300004 (equipment or
+        // skill elements), so that test was always true and blocked every
+        // injection. The dumpling most likely stacks a LAYER on the existing
+        // 300000 element instead of creating a new one; the captured
+        // AddElementStruct carries that layer in its first field.
+        // The buff now actually executes (injExec grew 1 -> 30 on 07:57), so it
+        // only needs re-applying when it lapses. Keep at most two 300000
+        // elements so the list cannot grow without bound.
+        if (dumpling_buffs >= 2)
+            return "skip: already layered (" + std::to_string(dumpling_buffs) + ")";
         if (shared > 48) return "skip: too many elements (" + std::to_string(shared) + ")";
 
         std::uint32_t align{};
@@ -1910,12 +1927,32 @@ std::string InjectDumplingBuff(Runtime& r) {
         std::vector<std::uint8_t> elem(static_cast<std::size_t>(elemSize), 0);
         std::vector<std::uint8_t> verify(verifySize > 0 ? verifySize : 1, 0);
         bool captured = false;
+        std::int32_t captured_layer{-1};
         if (g_captured.load(std::memory_order_acquire)) {
             std::memcpy(elem.data(), g_captured_element,
                 (std::min)(elem.size(), kElementStructBytes));
             if (verifySize > 0) {
                 std::memcpy(verify.data(), g_captured_verify,
                     (std::min)(verify.size(), kVerifyStructBytes));
+            }
+            // The captured copy still carries the ORIGINAL element's uniqueID
+            // and parentUniqueID. Replaying them verbatim makes the game treat
+            // the new element as a duplicate of one that already existed, which
+            // would explain why our injected buff never runs
+            // ExecuteInjectElements (injExec did not grow, measured 07:31).
+            // By-value layout: layer@0, isRemote@4, removeOnSwitchClient@5,
+            // uniqueID@8, parentUniqueID@16. Zero both so the game assigns new
+            // ones. NOTE: this is a layout-derived hypothesis, and it is logged
+            // so the result can be checked against the element's actual uid.
+            if (elem.size() >= 24) {
+                std::memset(elem.data() + 8, 0, 16);
+            }
+            // Layer is the first field of the by-value struct; report it so the
+            // log shows how many layers the dumpling actually applies.
+            if (elem.size() >= 4) {
+                std::int32_t layer{};
+                std::memcpy(&layer, elem.data(), sizeof(layer));
+                captured_layer = layer;
             }
             captured = true;
         } else {
@@ -1945,6 +1982,7 @@ std::string InjectDumplingBuff(Runtime& r) {
         // player carries and how many of them are BuffElement.
         std::int32_t element_total = -1;
         std::int32_t buff_total = -1;
+        std::string after_list;
         try {
             if (auto* elements = ElementPropertyOf(r, playerData)) {
                 auto* list = r.Invoke(r.Method(ClassOf(r, elements), "get_existElements", "@ref"),
@@ -1957,15 +1995,23 @@ std::string InjectDumplingBuff(Runtime& r) {
                         const auto name = r.View().TypeName(
                             r.Api().v1.il2cpp_class_get_type(ClassOf(r, el)));
                         if (name.find("BuffElement") != std::string::npos) ++buff_total;
+                        if (after_list.size() < 160) {
+                            const auto cid = r.Value<std::int32_t>(r.Invoke(
+                                r.Method(ClassOf(r, el), "get_elementConfigId", kInt), el));
+                            const auto uid = r.Value<std::uint64_t>(r.Invoke(
+                                r.Method(ClassOf(r, el), "get_uniqueId", "System.UInt64"), el));
+                            after_list += std::to_string(cid) + "@" + std::to_string(uid) + ",";
+                        }
                     } catch (...) {}
                 }
             }
         } catch (...) {}
         return "ok 300000 -> " + std::to_string(playerId) +
             (captured ? " (captured)" : " (DEFAULT)") +
+            " layer=" + std::to_string(captured_layer) +
             " elems=" + std::to_string(element_total) +
             " buffs=" + std::to_string(buff_total) +
-            " ids=" + config_list;
+            " ids=" + config_list + " after=" + after_list;
     } catch (const std::exception& error) {
         return std::string("failed: ") + error.what();
     } catch (...) {
@@ -2262,15 +2308,20 @@ std::map<std::int32_t, Held> live;
         // buffs=1") but never injects a lock element into the target, and the
         // boss died at 6 % without reaching the floor. Route B (EnsureLock)
         // creates the LockHpElement directly on the boss instead.
-        constexpr bool kAutoInjectDumpling = false;
-        if (kAutoInjectDumpling && boss_seen && settings.boss != 0) {
+        // Re-enabled to exercise the uniqueID fix: the injected copy no longer
+        // reuses the original element's uniqueID/parentUniqueID, and the skip
+        // guard still prevents stacking.
+        constexpr bool kAutoInjectDumpling = true;
+        // No boss needed: verifying whether the injected buff actually runs
+        // (ExecuteInjectElements) must not depend on having fight attempts left.
+        (void)boss_seen;
+        if (kAutoInjectDumpling && settings.boss != 0) {
             static Clock::time_point next_inject{};
             const auto inject_now = Clock::now();
             if (inject_now >= next_inject) {
-                // 3 s: the dumpling buff can lapse mid-fight and the boss died
-                // 5 s before the previous 20 s check would have re-applied it
-                // (measured 07:24:48, boss at the 1 % floor).
-                next_inject = inject_now + std::chrono::seconds(3);
+                // 10 s: long enough not to pile elements up, short enough to
+                // take over soon after the buff lapses.
+                next_inject = inject_now + std::chrono::seconds(10);
                 const auto note = InjectDumplingBuff(r);
                 if (g_core && g_core->log) {
                     g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
