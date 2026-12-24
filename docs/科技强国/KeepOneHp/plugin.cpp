@@ -365,6 +365,19 @@ void EnsureLock(Runtime& r, Object* data, Held& held, std::int32_t lower, bool t
                         {kInt, kInt, "System.Boolean"}), el, {&low, &high, &lock_total});
                     r.Invoke(r.Method(ClassOf(r, el), "Execute", "System.Void"), el);
                     driven = true;
+                    // A LockHpElement that this plugin did NOT create means the
+                    // replicated dumpling buff successfully injected into the
+                    // target. This is the success/failure boundary (measured
+                    // 08:00 vs 08:05), and it can be observed on an ordinary
+                    // monster -- no boss attempt required.
+                    if (!held.element) {
+                        LogOnce((static_cast<std::uint64_t>(held.entity) << 8) | 7,
+                            "buffInjected: entity=" + std::to_string(held.entity) +
+                            " element=" + std::to_string(
+                                r.Value<std::uint64_t>(r.Invoke(
+                                    r.Method(ClassOf(r, el), "get_uniqueId",
+                                        "System.UInt64"), el))));
+                    }
                     break;
                 } catch (...) {}
             }
