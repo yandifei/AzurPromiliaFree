@@ -1334,6 +1334,13 @@ void __fastcall OnDeadDetour(void* self, void* method) noexcept {
         // removal and AliveStateNetwork.Dead left untouched.
         if (IsGuardedEntity(reinterpret_cast<std::uintptr_t>(self))) {
             g_ondead_blocked.fetch_add(1, std::memory_order_relaxed);
+            if (auto* slot = FindGuarded(reinterpret_cast<std::uintptr_t>(self));
+                slot != nullptr && slot->category.load(std::memory_order_relaxed) ==
+                    static_cast<std::int32_t>(Category::Boss) && g_core && g_core->log) {
+                const auto msg = "boss OnDead blocked: entity=" + std::to_string(
+                    slot->id.load(std::memory_order_relaxed));
+                g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
+            }
             return;
         }
     } catch (...) {}
@@ -1347,6 +1354,13 @@ void __fastcall OnDyingDetour(void* self, void* method) noexcept {
         // the least invasive place to stop the settlement from being submitted.
         if (IsGuardedEntity(reinterpret_cast<std::uintptr_t>(self))) {
             g_ondying_blocked.fetch_add(1, std::memory_order_relaxed);
+            if (auto* slot = FindGuarded(reinterpret_cast<std::uintptr_t>(self));
+                slot != nullptr && slot->category.load(std::memory_order_relaxed) ==
+                    static_cast<std::int32_t>(Category::Boss) && g_core && g_core->log) {
+                const auto msg = "boss OnDying blocked: entity=" + std::to_string(
+                    slot->id.load(std::memory_order_relaxed));
+                g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
+            }
             return;
         }
     } catch (...) {}
