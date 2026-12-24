@@ -2232,6 +2232,43 @@ std::map<std::int32_t, Held> live;
                         }
                     }
                 } catch (...) {}
+                // Own HP sampling for bosses, so diagnosis never depends on the
+                // DumplingChain probe (it tracks only one entity and may be
+                // following something else -- happened at 08:47).
+                if (category == Category::Boss) {
+                    static std::mutex hp_log_mutex;
+                    static std::map<std::int32_t, Clock::time_point> last_hp_log;
+                    try {
+                        std::scoped_lock guard(hp_log_mutex);
+                        const auto& last = last_hp_log[entity];
+                        if (last == Clock::time_point{} ||
+                            now - last > std::chrono::milliseconds(500)) {
+                            last_hp_log[entity] = now;
+                            const auto hp_cur = Get<float>(r, property, "hp", "System.Single");
+                            float tot_cur = 0.f, tot_max = 0.f;
+                            try {
+                                tot_cur = Get<float>(r, property, "TotalHp", "System.Single");
+                            } catch (...) { tot_cur = hp_cur; }
+                            try {
+                                tot_max = Get<float>(r, property, "totalMaxHp", "System.Single");
+                            } catch (...) { tot_max = Get<float>(r, property, "maxHp", "System.Single"); }
+                            std::int32_t lt{-1}, lb{-1}, idx_cur{-1};
+                            try { lt = Get<std::int32_t>(r, property, "lockTotalHpPercent", kInt); } catch (...) {}
+                            try { lb = Get<std::int32_t>(r, property, "lockHpPercent", kInt); } catch (...) {}
+                            try { idx_cur = Get<std::int32_t>(r, property, "hpIndex", kInt); } catch (...) {}
+                            if (g_core && g_core->log) {
+                                char line[192]{};
+                                std::snprintf(line, sizeof(line),
+                                    "bosshp: entity=%d hp=%.0f/%.0f tot=%.0f/%.0f idx=%d lock=%d/%d",
+                                    entity, hp_cur,
+                                    Get<float>(r, property, "maxHp", "System.Single"),
+                                    tot_cur, tot_max, idx_cur, lt, lb);
+                                g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                                    StringView(line));
+                            }
+                        }
+                    } catch (...) {}
+                }
                 held.asserted = now;
                 live[entity] = held;
                 // Register this target's AliveStateNetwork so ONLY it gets death
