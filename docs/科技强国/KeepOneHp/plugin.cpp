@@ -353,34 +353,42 @@ void EnsureLock(Runtime& r, Object* data, Held& held, std::int32_t lower, bool t
     try {
         auto* elements = ElementPropertyOf(r, data);
         if (elements) {
-            auto* list = r.Invoke(r.Method(ClassOf(r, elements), "get_existElements", "@ref"), elements);
-            for (auto* el : r.Items(list, 64)) {
-                try {
-                    const auto name = r.View().TypeName(
-                        r.Api().v1.il2cpp_class_get_type(ClassOf(r, el)));
-                    if (name.find("LockHpElement") == std::string::npos) continue;
-                    std::int32_t low = lower, high = kCeiling;
-                    bool lock_total = true;
-                    r.Invoke(r.Method(ClassOf(r, el), "SetLockPercent", "System.Void",
-                        {kInt, kInt, "System.Boolean"}), el, {&low, &high, &lock_total});
-                    r.Invoke(r.Method(ClassOf(r, el), "Execute", "System.Void"), el);
-                    driven = true;
-                    // A LockHpElement that this plugin did NOT create means the
-                    // replicated dumpling buff successfully injected into the
-                    // target. This is the success/failure boundary (measured
-                    // 08:00 vs 08:05), and it can be observed on an ordinary
-                    // monster -- no boss attempt required.
-                    if (!held.element) {
-                        LogOnce((static_cast<std::uint64_t>(held.entity) << 8) | 7,
-                            "buffInjected: entity=" + std::to_string(held.entity) +
-                            " element=" + std::to_string(
-                                r.Value<std::uint64_t>(r.Invoke(
-                                    r.Method(ClassOf(r, el), "get_uniqueId",
-                                        "System.UInt64"), el))));
-                    }
-                    break;
-                } catch (...) {}
-            }
+            // The replicated dumpling buff injects its LockHpElement into
+            // injectedElements, not existElements (measured 09:29: 600087 was
+            // executing with attacker=execute=source=boss while the boss's
+            // existElements list never contained 600087). Scan both.
+            const auto scan = [&](const char* getter) -> bool {
+                auto* list = r.Invoke(
+                    r.Method(ClassOf(r, elements), getter, "@ref"), elements);
+                for (auto* el : r.Items(list, 160)) {
+                    try {
+                        const auto name = r.View().TypeName(
+                            r.Api().v1.il2cpp_class_get_type(ClassOf(r, el)));
+                        if (name.find("LockHpElement") == std::string::npos) continue;
+                        std::int32_t low = lower, high = kCeiling;
+                        bool lock_total = true;
+                        r.Invoke(r.Method(ClassOf(r, el), "SetLockPercent", "System.Void",
+                            {kInt, kInt, "System.Boolean"}), el, {&low, &high, &lock_total});
+                        r.Invoke(r.Method(ClassOf(r, el), "Execute", "System.Void"), el);
+                        const auto cfg = *reinterpret_cast<const std::int32_t*>(
+                            static_cast<const std::uint8_t*>(
+                                static_cast<const void*>(el)) + 0xD8);
+                        if (cfg == 600087 && !held.element) {
+                            LogOnce((static_cast<std::uint64_t>(held.entity) << 8) | 7,
+                                "buffInjected: entity=" + std::to_string(held.entity) +
+                                " cfg=" + std::to_string(cfg) +
+                                " element=" + std::to_string(
+                                    r.Value<std::uint64_t>(r.Invoke(
+                                        r.Method(ClassOf(r, el), "get_uniqueId",
+                                            "System.UInt64"), el))));
+                        }
+                        return true;
+                    } catch (...) {}
+                }
+                return false;
+            };
+            if (scan("get_existElements")) driven = true;
+            else if (scan("get_injectedElements")) driven = true;
         }
     } catch (...) {}
     // 2) Raw lock always follows, verified against the property's own lock
