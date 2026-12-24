@@ -2321,9 +2321,13 @@ std::map<std::int32_t, Held> live;
             static Clock::time_point next_inject{};
             const auto inject_now = Clock::now();
             if (inject_now >= next_inject) {
-                // 25 s: the buff lasts ~26 s, so one re-application keeps a live
-                // layer at all times without piling many up.
-                next_inject = inject_now + std::chrono::seconds(25);
+                // 5 s: the only run that actually held a world boss (08:00,
+                // 巨刺凶鸟 399/39931) had been re-applied every ~3 s. With a
+                // 25 s cadence the same boss died, and the log showed the buff
+                // had NOT injected a LockHpElement into the target (EnsureLock
+                // had to fall back to route B). Frequent re-application looks
+                // required for the buff to inject into the current target.
+                next_inject = inject_now + std::chrono::seconds(5);
                 const auto note = InjectDumplingBuff(r);
                 if (g_core && g_core->log) {
                     g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
