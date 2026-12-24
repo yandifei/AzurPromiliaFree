@@ -1190,21 +1190,47 @@ std::uintptr_t g_lockexec_orig{};
 CabbirdGenerationHandleV1 g_lockexec_handle{};
 std::atomic<std::uint32_t> g_lockexec_calls{};
 std::atomic<std::uint32_t> g_lockexec_dumpling{}, g_lockexec_ours{}, g_lockexec_other{};
+std::mutex g_lockexec_log_mutex;
+std::set<std::uint64_t> g_lockexec_logged;
 void __fastcall LockExecDetour(void* self, void* method) noexcept {
     g_lockexec_calls.fetch_add(1, std::memory_order_relaxed);
     try {
         if (self != nullptr) {
-            const auto cfg = *reinterpret_cast<const std::int32_t*>(
-                static_cast<const std::uint8_t*>(self) + 0xD8);
+            const auto* raw = static_cast<const std::uint8_t*>(self);
+            const auto cfg = *reinterpret_cast<const std::int32_t*>(raw + 0xD8);
             if (cfg == 600087) {
-                if (g_lockexec_dumpling.fetch_add(1, std::memory_order_relaxed) == 0 &&
-                    g_core && g_core->log)
-                    g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                        StringView("lockExec: dumpling element 600087 executed"));
+                g_lockexec_dumpling.fetch_add(1, std::memory_order_relaxed);
             } else if (cfg == 705283762) {
                 g_lockexec_ours.fetch_add(1, std::memory_order_relaxed);
             } else {
                 g_lockexec_other.fetch_add(1, std::memory_order_relaxed);
+            }
+            if ((cfg == 600087 || cfg == 705283762) && g_core && g_core->log) {
+                const auto uid = *reinterpret_cast<const std::uint64_t*>(raw + 0xB0);
+                const auto p_attacker = *reinterpret_cast<const std::int32_t*>(raw + 0x48);
+                const auto p_execute = *reinterpret_cast<const std::int32_t*>(raw + 0x4C);
+                const auto p_source = *reinterpret_cast<const std::int32_t*>(raw + 0x50);
+                const auto p_source_player =
+                    *reinterpret_cast<const std::int32_t*>(raw + 0x54);
+                const auto low = *reinterpret_cast<const std::int32_t*>(raw + 0x234);
+                const auto high = *reinterpret_cast<const std::int32_t*>(raw + 0x238);
+                const auto lock_total = raw[0x23C];
+                const auto lock_id = *reinterpret_cast<const std::int32_t*>(raw + 0x240);
+                std::scoped_lock guard(g_lockexec_log_mutex);
+                if (g_lockexec_logged.insert(uid).second) {
+                    const auto msg = "lockExec: cfg=" + std::to_string(cfg) +
+                        " uid=" + std::to_string(uid) +
+                        " attacker=" + std::to_string(p_attacker) +
+                        " execute=" + std::to_string(p_execute) +
+                        " source=" + std::to_string(p_source) +
+                        " sourcePlayer=" + std::to_string(p_source_player) +
+                        " low=" + std::to_string(low) +
+                        " high=" + std::to_string(high) +
+                        " total=" + std::to_string(lock_total) +
+                        " lockId=" + std::to_string(lock_id);
+                    g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        StringView(msg));
+                }
             }
         }
     } catch (...) {}
@@ -1254,6 +1280,75 @@ void __fastcall CheckMultipleHpDetour(void* alive_data, void* info, void* method
     if (g_checkhp_orig)
         reinterpret_cast<void(__fastcall*)(void*, void*, void*)>(g_checkhp_orig)(
             alive_data, info, method);
+}
+std::uintptr_t g_cpexec_orig{}, g_cpreset_orig{};
+CabbirdGenerationHandleV1 g_cpexec_handle{}, g_cpreset_handle{};
+std::atomic<std::uint32_t> g_cpexec_calls{}, g_cpreset_calls{};
+std::mutex g_change_prop_log_mutex;
+std::set<std::uint64_t> g_change_prop_logged;
+// ChangePropertyElement.OnExecuteElement(ChangePropertyInfo, Single&, Single&, Int32)
+// and OnElementReset(ChangePropertyInfo, Single&) are two of the SetHp callers in
+// the call graph. If a killing blow comes from an element changing a property, it
+// shows up here together with the boss entity id.
+void __fastcall ChangePropExecDetour(void* self, void* info, void* f1, void* f2,
+    std::int32_t kind, void* method) noexcept {
+    g_cpexec_calls.fetch_add(1, std::memory_order_relaxed);
+    try {
+        if (self != nullptr && g_core && g_core->log) {
+            const auto* raw = static_cast<const std::uint8_t*>(self);
+            const auto exec_id = *reinterpret_cast<const std::int32_t*>(raw + 0x4C);
+            const auto src_id = *reinterpret_cast<const std::int32_t*>(raw + 0x50);
+            if (IsGuardedBossId(exec_id) || IsGuardedBossId(src_id)) {
+                const auto uid = *reinterpret_cast<const std::uint64_t*>(raw + 0xB0);
+                const auto cfg = *reinterpret_cast<const std::int32_t*>(raw + 0xD8);
+                std::scoped_lock guard(g_change_prop_log_mutex);
+                if (g_change_prop_logged.insert(uid ^ 0x100000000ULL).second) {
+                    const auto v1 = f1 ? *reinterpret_cast<const float*>(f1) : 0.0f;
+                    const auto v2 = f2 ? *reinterpret_cast<const float*>(f2) : 0.0f;
+                    const auto msg = "changePropExec: cfg=" + std::to_string(cfg) +
+                        " uid=" + std::to_string(uid) +
+                        " exec=" + std::to_string(exec_id) +
+                        " src=" + std::to_string(src_id) +
+                        " v1=" + std::to_string(v1) +
+                        " v2=" + std::to_string(v2) +
+                        " kind=" + std::to_string(kind);
+                    g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        StringView(msg));
+                }
+            }
+        }
+    } catch (...) {}
+    if (g_cpexec_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*, void*, void*, std::int32_t,
+            void*)>(g_cpexec_orig)(self, info, f1, f2, kind, method);
+}
+void __fastcall ChangePropResetDetour(void* self, void* info, void* f, void* method) noexcept {
+    g_cpreset_calls.fetch_add(1, std::memory_order_relaxed);
+    try {
+        if (self != nullptr && g_core && g_core->log) {
+            const auto* raw = static_cast<const std::uint8_t*>(self);
+            const auto exec_id = *reinterpret_cast<const std::int32_t*>(raw + 0x4C);
+            const auto src_id = *reinterpret_cast<const std::int32_t*>(raw + 0x50);
+            if (IsGuardedBossId(exec_id) || IsGuardedBossId(src_id)) {
+                const auto uid = *reinterpret_cast<const std::uint64_t*>(raw + 0xB0);
+                const auto cfg = *reinterpret_cast<const std::int32_t*>(raw + 0xD8);
+                std::scoped_lock guard(g_change_prop_log_mutex);
+                if (g_change_prop_logged.insert(uid ^ 0x200000000ULL).second) {
+                    const auto v = f ? *reinterpret_cast<const float*>(f) : 0.0f;
+                    const auto msg = "changePropReset: cfg=" + std::to_string(cfg) +
+                        " uid=" + std::to_string(uid) +
+                        " exec=" + std::to_string(exec_id) +
+                        " src=" + std::to_string(src_id) +
+                        " v=" + std::to_string(v);
+                    g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        StringView(msg));
+                }
+            }
+        }
+    } catch (...) {}
+    if (g_cpreset_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*, void*, void*)>(g_cpreset_orig)(
+            self, info, f, method);
 }
 CabbirdGenerationHandleV1 g_triggerdead_handle{}, g_removebf_handle{}, g_removeinternal_handle{},
     g_waitdelete_handle{};
@@ -1965,6 +2060,17 @@ CabbirdStatusV1 CABBIRD_CALL InstallDeathHook(void*, const CabbirdIl2CppApiV2*) 
                  "Protocal.Cs.ObjBattlePhaseInfo"}, true,
                 reinterpret_cast<void*>(&CheckMultipleHpDetour), g_checkhp_orig,
                 g_checkhp_handle);
+            hookOn("Lens.Gameplay.Modules.BigWorld.ChangePropertyElement",
+                "OnExecuteElement", "System.Void",
+                {"Lens.Gameplay.Modules.BigWorld.ChangePropertyInfo", "System.Single&",
+                 "System.Single&", "System.Int32"}, false,
+                reinterpret_cast<void*>(&ChangePropExecDetour), g_cpexec_orig,
+                g_cpexec_handle);
+            hookOn("Lens.Gameplay.Modules.BigWorld.ChangePropertyElement",
+                "OnElementReset", "System.Void",
+                {"Lens.Gameplay.Modules.BigWorld.ChangePropertyInfo", "System.Single&"},
+                false, reinterpret_cast<void*>(&ChangePropResetDetour), g_cpreset_orig,
+                g_cpreset_handle);
             hookOn("Lens.Gameplay.Modules.BigWorld.EntityManager", "TriggerDead", "System.Void",
                 {"System.Int32"}, true, reinterpret_cast<void*>(&TriggerDeadDetour),
                 g_triggerdead_orig, g_triggerdead_handle);
