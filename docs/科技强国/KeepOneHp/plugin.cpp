@@ -598,6 +598,11 @@ std::atomic<std::uint32_t> g_guarded_cursor{};
 // died, slot reused by the allocator) go stale and are ignored by the damage
 // hook instead of freezing an unrelated entity.
 std::atomic<std::uint32_t> g_pass_tick{};
+// Function-local statics with non-trivial destructors trigger
+// "unsupported-static-tls" in this loader (measured 08:50:41, the whole plugin
+// reload was rolled back). Keep these at namespace scope instead.
+std::mutex g_boss_hp_log_mutex;
+std::map<std::int32_t, Clock::time_point> g_boss_hp_log;
 
 GuardedTarget* FindGuarded(std::uintptr_t entity) {
     if (!entity) return nullptr;
@@ -2236,14 +2241,12 @@ std::map<std::int32_t, Held> live;
                 // DumplingChain probe (it tracks only one entity and may be
                 // following something else -- happened at 08:47).
                 if (category == Category::Boss) {
-                    static std::mutex hp_log_mutex;
-                    static std::map<std::int32_t, Clock::time_point> last_hp_log;
                     try {
-                        std::scoped_lock guard(hp_log_mutex);
-                        const auto& last = last_hp_log[entity];
+                        std::scoped_lock guard(g_boss_hp_log_mutex);
+                        const auto& last = g_boss_hp_log[entity];
                         if (last == Clock::time_point{} ||
                             now - last > std::chrono::milliseconds(500)) {
-                            last_hp_log[entity] = now;
+                            g_boss_hp_log[entity] = now;
                             const auto hp_cur = Get<float>(r, property, "hp", "System.Single");
                             float tot_cur = 0.f, tot_max = 0.f;
                             try {
