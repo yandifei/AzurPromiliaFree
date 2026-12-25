@@ -1013,6 +1013,14 @@ std::atomic<std::uint32_t> g_addhurt_calls{};
 std::atomic<std::int64_t> g_addhurt_tar{};
 std::atomic<std::int32_t> g_addhurt_hp{};
 std::atomic<std::int32_t> g_addhurt_cur{};
+// Measured 11:45:23 on 310054 (雷冠牦): the bar sat exactly on the 9 % floor
+// (30719/341324) and never sampled below it, yet triggerDead arrived 8 s later.
+// A2 rewrites HP back to the floor after every hit, so the local samples hide
+// the lethal one. What is NOT clamped is the hurt change sent to the server
+// (HurtInfo.hpChange @0x4C). These two counters surface the largest outgoing
+// change so that killed blow can be identified and then clamped.
+std::atomic<std::int32_t> g_addhurt_biggest{};
+std::atomic<std::uint32_t> g_addhurt_big_logged{};
 // HurtInfo layout (dump): tarId Nullable<UInt64> @0x30 (value @0x38),
 // hpChange Nullable<Int32> @0x48 (value @0x4C), curHp Nullable<UInt32> @0x50
 // (value @0x54).
@@ -1031,6 +1039,21 @@ void __fastcall AddHurtDetour(void* info, void* method) noexcept {
                 std::int32_t change{};
                 std::memcpy(&change, raw + 0x4C, sizeof(change));
                 g_addhurt_hp.store(change, std::memory_order_relaxed);
+                const auto magnitude = change < 0 ? -change : change;
+                if (magnitude > g_addhurt_biggest.load(std::memory_order_relaxed) &&
+                    g_addhurt_big_logged.fetch_add(1, std::memory_order_relaxed) < 20 &&
+                    g_core && g_core->log) {
+                    g_addhurt_biggest.store(magnitude, std::memory_order_relaxed);
+                    std::uint64_t tar{};
+                    if (raw[0x30] != 0) std::memcpy(&tar, raw + 0x38, sizeof(tar));
+                    std::uint32_t cur{};
+                    if (raw[0x50] != 0) std::memcpy(&cur, raw + 0x54, sizeof(cur));
+                    const auto msg = "addHurt BIG: tar=" + std::to_string(tar) +
+                        " change=" + std::to_string(change) +
+                        " cur=" + std::to_string(cur);
+                    g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        StringView(msg));
+                }
             }
             if (raw[0x50] != 0) {
                 std::uint32_t cur{};
