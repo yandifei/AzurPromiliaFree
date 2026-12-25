@@ -1210,18 +1210,106 @@ Object* __fastcall ParseChildUObjectDetour(void* self, const void* object_id, vo
 std::uintptr_t g_parsec_orig{};
 CabbirdGenerationHandleV1 g_parsec_handle{};
 std::atomic<std::uint32_t> g_parsec_calls{};
+// Recent uids this plugin injected. ExecuteInjectElements runs on the PREVIOUS
+// injection (measured 10:40:01: executing uid ...478 while the newest was
+// ...475), so a single "newest uid" makes every comparison miss by one
+// generation. The ring also decides whether a child element was created by our
+// own dumpling buff.
+std::mutex g_our_uid_mutex;
+std::uint64_t g_our_recent[8]{};
+std::uint32_t g_our_recent_pos{};
+void NoteOurUid(std::uint64_t uid) {
+    if (uid == 0) return;
+    std::scoped_lock guard(g_our_uid_mutex);
+    g_our_recent[g_our_recent_pos++ % 8] = uid;
+}
+bool IsOurRecentUid(std::uint64_t uid) {
+    if (uid == 0) return false;
+    std::scoped_lock guard(g_our_uid_mutex);
+    for (const auto known : g_our_recent)
+        if (known == uid) return true;
+    return false;
+}
+std::atomic<std::uint32_t> g_child_logged{};
+// Set while our InjectElement call is on the stack. The game creates the
+// element and runs BuffElement.ExecuteInjectElements synchronously INSIDE that
+// call (measured 10:41:44: uid ...559 injected and executed in the same
+// instant), which is before the plugin can read the new uid back, so an
+// uid-only match always misses.
+std::atomic_bool g_inject_in_flight{};
 Object* __fastcall ParseChildConfigDetour(void* self, void* config, void* method) noexcept {
     g_parsec_calls.fetch_add(1, std::memory_order_relaxed);
-    if (g_parsec_orig)
-        return reinterpret_cast<Object*(__fastcall*)(void*, void*, void*)>(g_parsec_orig)(
-            self, config, method);
-    return nullptr;
+    auto* child = g_parsec_orig
+        ? reinterpret_cast<Object*(__fastcall*)(void*, void*, void*)>(g_parsec_orig)(
+              self, config, method)
+        : nullptr;
+    try {
+        if (self != nullptr && child != nullptr) {
+            const auto* raw = static_cast<const std::uint8_t*>(
+                static_cast<const void*>(self));
+            {
+                const auto parent_cfg =
+                    *reinterpret_cast<const std::int32_t*>(raw + 0xD8);
+                const auto parent_uid =
+                    *reinterpret_cast<const std::uint64_t*>(raw + 0xB0);
+                const auto ours = parent_cfg == 300000 &&
+                    (g_inject_in_flight.load(std::memory_order_relaxed) ||
+                     IsOurRecentUid(parent_uid));
+                const auto* craw = static_cast<const std::uint8_t*>(
+                    static_cast<const void*>(child));
+                const auto child_cfg =
+                    *reinterpret_cast<const std::int32_t*>(craw + 0xD8);
+                const auto child_uid =
+                    *reinterpret_cast<const std::uint64_t*>(craw + 0xB0);
+                if (g_child_logged.fetch_add(1, std::memory_order_relaxed) < 24 &&
+                    g_core && g_core->log) {
+                    const auto msg = std::string("parseChild: parentCfg=") +
+                        std::to_string(parent_cfg) + (ours ? " OURS " : " ") +
+                        "childCfg=" + std::to_string(child_cfg) +
+                        " childUid=" + std::to_string(child_uid);
+                    g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        StringView(msg));
+                }
+            }
+        }
+    } catch (...) {}
+    return child;
 }
 std::uintptr_t g_setchild_orig{};
 CabbirdGenerationHandleV1 g_setchild_handle{};
 std::atomic<std::uint32_t> g_setchild_calls{};
 void __fastcall SetChildDetour(void* self, void* element, void* method) noexcept {
     g_setchild_calls.fetch_add(1, std::memory_order_relaxed);
+    try {
+        if (self != nullptr && element != nullptr) {
+            const auto* raw = static_cast<const std::uint8_t*>(
+                static_cast<const void*>(self));
+            {
+                const auto parent_cfg =
+                    *reinterpret_cast<const std::int32_t*>(raw + 0xD8);
+                const auto parent_uid =
+                    *reinterpret_cast<const std::uint64_t*>(raw + 0xB0);
+                const auto ours = parent_cfg == 300000 &&
+                    (g_inject_in_flight.load(std::memory_order_relaxed) ||
+                     IsOurRecentUid(parent_uid));
+                const auto* craw = static_cast<const std::uint8_t*>(
+                    static_cast<const void*>(element));
+                const auto child_cfg =
+                    *reinterpret_cast<const std::int32_t*>(craw + 0xD8);
+                // 0x48/0x4C/0x50 are BaseElement's attacker/execute/source ids.
+                const auto who = std::to_string(
+                    *reinterpret_cast<const std::int32_t*>(craw + 0x4C));
+                if (g_child_logged.fetch_add(1, std::memory_order_relaxed) < 24 &&
+                    g_core && g_core->log) {
+                    const auto msg = std::string("setChild: parentCfg=") +
+                        std::to_string(parent_cfg) + (ours ? " OURS " : " ") +
+                        "childCfg=" + std::to_string(child_cfg) + " childExec=" + who;
+                    g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        StringView(msg));
+                }
+            }
+        }
+    } catch (...) {}
     if (g_setchild_orig)
         reinterpret_cast<void(__fastcall*)(void*, void*, void*)>(g_setchild_orig)(
             self, element, method);
@@ -1520,21 +1608,39 @@ std::atomic<std::uint32_t> g_injexec_calls{};
 std::atomic<std::uint64_t> g_our_element_uid{};
 std::atomic<std::uint32_t> g_our_injexec_hits{};
 std::atomic<std::uint32_t> g_our_injexec_logged{};
+std::atomic<std::uint32_t> g_other_injexec_logged{};
 void __fastcall InjectExecDetour(void* self, void* method) noexcept {
     g_injexec_calls.fetch_add(1, std::memory_order_relaxed);
     try {
-        const auto ours = g_our_element_uid.load(std::memory_order_relaxed);
-        if (self != nullptr && ours != 0) {
+        const auto newest = g_our_element_uid.load(std::memory_order_relaxed);
+        if (self != nullptr) {
             const auto* raw = static_cast<const std::uint8_t*>(
                 static_cast<const void*>(self));
             const auto cfg = *reinterpret_cast<const std::int32_t*>(raw + 0xD8);
             const auto uid = *reinterpret_cast<const std::uint64_t*>(raw + 0xB0);
-            if (cfg == 300000 && uid == ours) {
+            const bool ours = cfg == 300000 &&
+                (g_inject_in_flight.load(std::memory_order_relaxed) ||
+                 IsOurRecentUid(uid));
+            if (ours) {
                 g_our_injexec_hits.fetch_add(1, std::memory_order_relaxed);
                 if (g_our_injexec_logged.fetch_add(1, std::memory_order_relaxed) < 5 &&
                     g_core && g_core->log) {
                     const auto msg = "injExec OURS: cfg=300000 uid=" + std::to_string(uid) +
-                        " (the injected dumpling buff really ran)";
+                        " via=" +
+                        (g_inject_in_flight.load(std::memory_order_relaxed) ? "inflight"
+                                                                           : "uid") +
+                        " (our injected dumpling buff ran)";
+                    g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        StringView(msg));
+                }
+            } else if (cfg == 300000) {
+                // Some OTHER 300000 ran (a real dumpling, or the player's
+                // permanent element). Logged once per uid, capped, so the
+                // comparison against "ours" stays readable.
+                if (g_other_injexec_logged.fetch_add(1, std::memory_order_relaxed) < 12 &&
+                    g_core && g_core->log) {
+                    const auto msg = "injExec 300000 (not ours): uid=" + std::to_string(uid) +
+                        " newest=" + std::to_string(newest);
                     g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                         StringView(msg));
                 }
@@ -2298,6 +2404,11 @@ std::string InjectDumplingBuff(Runtime& r) {
         // player permanently carries other BuffElements, so "any BuffElement"
         // made this guard skip every single time (measured 07:18-07:19).
         std::int32_t shared{};
+        // uid of every 300000 the player already carries. The player can carry a
+        // permanent 300000 (equipment/skill element), so "the last 300000 in the
+        // list" is not necessarily the one this plugin injects -- taking that one
+        // would make the uid probe in InjectExecDetour meaningless.
+        std::vector<std::uint64_t> before_uids;
         std::int32_t dumpling_buffs{};
         std::string config_list;
         try {
@@ -2310,6 +2421,14 @@ std::string InjectDumplingBuff(Runtime& r) {
                         const auto cid = r.Value<std::int32_t>(r.Invoke(
                             r.Method(ClassOf(r, el), "get_elementConfigId", kInt), el));
                         if (cid == 300000) ++dumpling_buffs;
+                        if (cid == 300000) {
+                            try {
+                                const auto before_uid = r.Value<std::uint64_t>(r.Invoke(
+                                    r.Method(ClassOf(r, el), "get_uniqueId",
+                                        "System.UInt64"), el));
+                                if (before_uid != 0) before_uids.push_back(before_uid);
+                            } catch (...) {}
+                        }
                         if (config_list.size() < 120) {
                             auto uid = std::uint64_t{};
                             try {
@@ -2396,7 +2515,17 @@ std::string InjectDumplingBuff(Runtime& r) {
         void* args[12] = {&configId, &zero, &target, &target, elem.data(), verify.data(),
                           nullptr, &zero, nullptr, &zero, &g, &zero};
         const std::span<void* const> argsSpan(args, 12);
-        r.Invoke(method, nullptr, argsSpan);
+        // Marks the synchronous create+ExecuteInjectElements that happens inside
+        // this call, so InjectExecDetour can recognise it as ours even though the
+        // uid cannot be read back until the call returns.
+        g_inject_in_flight.store(true, std::memory_order_relaxed);
+        try {
+            r.Invoke(method, nullptr, argsSpan);
+        } catch (...) {
+            g_inject_in_flight.store(false, std::memory_order_relaxed);
+            throw;
+        }
+        g_inject_in_flight.store(false, std::memory_order_relaxed);
         // Verify the buff really landed on the player: count the elements the
         // player carries and how many of them are BuffElement.
         std::int32_t element_total = -1;
@@ -2414,18 +2543,28 @@ std::string InjectDumplingBuff(Runtime& r) {
                         const auto name = r.View().TypeName(
                             r.Api().v1.il2cpp_class_get_type(ClassOf(r, el)));
                         if (name.find("BuffElement") != std::string::npos) ++buff_total;
-                        if (after_list.size() < 160) {
-                            const auto cid = r.Value<std::int32_t>(r.Invoke(
-                                r.Method(ClassOf(r, el), "get_elementConfigId", kInt), el));
-                            const auto uid = r.Value<std::uint64_t>(r.Invoke(
-                                r.Method(ClassOf(r, el), "get_uniqueId", "System.UInt64"), el));
-                            // Remember the uid the game gave to the element we just
-                            // injected: InjectExecDetour matches it to prove the buff
-                            // really executes (see the probe comment there).
-                            if (cid == 300000 && uid != 0)
-                                g_our_element_uid.store(uid, std::memory_order_relaxed);
-                            after_list += std::to_string(cid) + "@" + std::to_string(uid) + ",";
-                        }
+                        // Read the id/uid for EVERY element: the list is ordered by
+                        // insertion, so the 300000 we just injected sits at the end,
+                        // far past the log's character budget (measured 10:39, a
+                        // size-capped read left ourUid at 0 forever).
+                        const auto cid = r.Value<std::int32_t>(r.Invoke(
+                            r.Method(ClassOf(r, el), "get_elementConfigId", kInt), el));
+                        const auto uid = r.Value<std::uint64_t>(r.Invoke(
+                            r.Method(ClassOf(r, el), "get_uniqueId", "System.UInt64"), el));
+                        // Remember the uid the game gave to the element we just
+                        // injected: InjectExecDetour matches it to prove the buff
+                        // really executes (see the probe comment there).
+                        // Only a uid that was NOT there before injection can be
+                        // ours; a permanent 300000 must not be mistaken for it.
+                        const bool is_new = cid == 300000 && uid != 0 &&
+                            std::find(before_uids.begin(), before_uids.end(), uid) ==
+                                before_uids.end();
+                        if (is_new)
+                            g_our_element_uid.store(uid, std::memory_order_relaxed);
+                        if (is_new) NoteOurUid(uid);
+                        if (after_list.size() < 160 || is_new)
+                            after_list += std::to_string(cid) + "@" + std::to_string(uid) +
+                                (is_new ? "*" : "") + ",";
                     } catch (...) {}
                 }
             }
