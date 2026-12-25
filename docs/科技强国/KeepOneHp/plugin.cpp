@@ -162,6 +162,18 @@ std::atomic_bool g_element_logged{};
 std::atomic_bool g_set_hp_logged{};
 std::mutex g_log_mutex;
 std::set<std::uint64_t> g_logged_locks;
+// Bosses whose death callback this plugin dropped. ShouldBlockRemoval consults
+// this so only a death-suppressed boss is kept in the world; a boss the game
+// spawns and removes on its own (measured 10:23:34, entity 92082 alive 1.5 s)
+// is left alone. Value: (when suppressed, how many removals already blocked).
+std::mutex g_suppress_mutex;
+std::map<std::int32_t, std::pair<Clock::time_point, std::uint32_t>> g_suppress;
+void NoteDeathSuppressed(std::int32_t id) {
+    if (id <= 0) return;
+    std::scoped_lock guard(g_suppress_mutex);
+    if (g_suppress.size() > 32) g_suppress.clear();
+    g_suppress[id] = {Clock::now(), 0};
+}
 void LogOnce(std::uint64_t key, const std::string& message) {
     try {
         std::scoped_lock guard(g_log_mutex);
@@ -1526,17 +1538,34 @@ void __fastcall RecvDetour(void* self, void* message, void* method) noexcept {
 }
 
 bool ShouldBlockRemoval(std::int32_t id) {
-    // Blocked again (a326dff behavior, requested 10:14). Measured 10:13:16 on
-    // 91299: AliveStateNetwork.Dead was suppressed (hit=1) and OnDead was
-    // hooked, yet the entity still left the world through
-    // AliveEntity.WaitDelete -> EntityManager.RemoveEntityInternal, so the
-    // removal call is a gate that has to be closed as well. The known side
-    // effect is a static ghost of the boss (measured 05:30); the boss does not
-    // survive a real kill without it either.
+    // Block removal (a326dff behavior, requested 10:14) but only for a boss we
+    // have just suppressed the death of. Measured 10:22:34.365: blocking the
+    // freshly spawned 92082 (alive 1.5 s, never death-touched) left another
+    // ghost, so "any guarded boss" is too wide. A boss whose Dead callback we
+    // dropped is the only one worth keeping in the world.
     if (!IsGuardedBossId(id)) return false;
-    LogOnce((static_cast<std::uint64_t>(id) << 8) | 10,
-        "boss removal blocked: entity=" + std::to_string(id));
-    return true;
+    bool block = false;
+    {
+        std::scoped_lock guard(g_suppress_mutex);
+        auto it = g_suppress.find(id);
+        if (it != g_suppress.end()) {
+            const auto age = Clock::now() - it->second.first;
+            if (age > std::chrono::seconds(120) || it->second.second >= 3) {
+                // Expired, or we already kept it three times: hand the entity
+                // back so a ghost can never pile up forever.
+                g_suppress.erase(it);
+            } else {
+                ++it->second.second;
+                block = true;
+            }
+        }
+    }
+    if (block) {
+        LogOnce((static_cast<std::uint64_t>(id) << 8) | 10,
+            "boss removal blocked: entity=" + std::to_string(id));
+        return true;
+    }
+    return false;
 }
 void __fastcall RemoveEntityDetour(std::int32_t id, void* method) noexcept {
     g_remove_calls.fetch_add(1, std::memory_order_relaxed);
@@ -1702,7 +1731,19 @@ void __fastcall DeadDetour(void* self, void* method) noexcept {
         g_last_dead_self.store(reinterpret_cast<std::uintptr_t>(self), std::memory_order_relaxed);
         g_last_dead_hit.store(hit ? 1 : 0, std::memory_order_relaxed);
         // See MainDeadDetour (restored from a326dff).
-        if (hit) return;
+        if (hit) {
+            // Remember which boss this was: ShouldBlockRemoval only keeps a
+            // death-suppressed boss in the world (see the comment there).
+            std::int32_t id = 0;
+            {
+                std::scoped_lock guard(g_guard_mutex);
+                const auto it = g_guard_entities.find(
+                    reinterpret_cast<std::uintptr_t>(self));
+                if (it != g_guard_entities.end()) id = it->second;
+            }
+            if (id > 0) NoteDeathSuppressed(id);
+            return;
+        }
     } catch (...) {}
     if (g_dead_orig)
         reinterpret_cast<void(__fastcall*)(void*, void*)>(g_dead_orig)(self, method);
