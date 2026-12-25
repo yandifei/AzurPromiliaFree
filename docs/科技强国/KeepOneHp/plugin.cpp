@@ -638,6 +638,30 @@ bool IsGuardedBossId(std::int32_t id) {
 bool IsGuardedEntity(std::uintptr_t entity) {
     return FindGuarded(entity) != nullptr;
 }
+// AliveEntity's own id. AliveEntity.data (AliveData) sits at 0x130 and
+// BaseData.entityId (get_entityId) at 0x130 inside it, so the id is two hops
+// away. Needed because AliveEntity.OnDead/OnDying receive the AliveEntity
+// object, while the guarded table stores ids -- pointer equality never matched
+// there (measured 10:13:16: onDead=240 onDeadBlocked=0 while the boss died).
+std::int32_t AliveEntityId(void* self) {
+    if (self == nullptr) return 0;
+    const auto data = *reinterpret_cast<const std::uintptr_t*>(
+        static_cast<const std::uint8_t*>(self) + 0x130);
+    if (data < 0x10000) return 0;
+    const auto id = *reinterpret_cast<const std::int32_t*>(
+        reinterpret_cast<const std::uint8_t*>(data) + 0x130);
+    if (id <= 0 || id > 100000000) return 0;
+    return id;
+}
+bool IsGuardedBossSelf(void* self) {
+    if (self == nullptr) return false;
+    try {
+        if (IsGuardedEntity(reinterpret_cast<std::uintptr_t>(self))) return true;
+        const auto id = AliveEntityId(self);
+        return id > 0 && IsGuardedBossId(id);
+    } catch (...) {}
+    return false;
+}
 // The floor has to use the SAME basis as the game's own lock. Measured
 // 06:04:40 on 400062: the local lock stopped at 194, which is
 // totalMaxHp(19368) x 1%, not maxHp(7043) x 1% (=70). Using the per-bar maximum
@@ -1502,13 +1526,17 @@ void __fastcall RecvDetour(void* self, void* message, void* method) noexcept {
 }
 
 bool ShouldBlockRemoval(std::int32_t id) {
-    (void)id;
-    // Never block removal. Blocking it does not prevent the kill -- the game has
-    // already settled the death and granted the rewards -- it only leaves the
-    // entity in the world as a static ghost. Measured 05:30: two 怯影之翼 and two
-    // 森彩灵蝶 on screen, one of each frozen, and 铁鬃霸主 left a frozen copy
-    // after a normal kill. Counted for diagnostics only.
-    return false;
+    // Blocked again (a326dff behavior, requested 10:14). Measured 10:13:16 on
+    // 91299: AliveStateNetwork.Dead was suppressed (hit=1) and OnDead was
+    // hooked, yet the entity still left the world through
+    // AliveEntity.WaitDelete -> EntityManager.RemoveEntityInternal, so the
+    // removal call is a gate that has to be closed as well. The known side
+    // effect is a static ghost of the boss (measured 05:30); the boss does not
+    // survive a real kill without it either.
+    if (!IsGuardedBossId(id)) return false;
+    LogOnce((static_cast<std::uint64_t>(id) << 8) | 10,
+        "boss removal blocked: entity=" + std::to_string(id));
+    return true;
 }
 void __fastcall RemoveEntityDetour(std::int32_t id, void* method) noexcept {
     g_remove_calls.fetch_add(1, std::memory_order_relaxed);
@@ -1543,22 +1571,39 @@ std::uintptr_t g_ondead_orig{}, g_ondying_orig{};
 CabbirdGenerationHandleV1 g_ondead_handle{}, g_ondying_handle{};
 std::atomic<std::uint32_t> g_ondead_calls{}, g_ondead_blocked{};
 std::atomic<std::uint32_t> g_ondying_calls{}, g_ondying_blocked{};
+// OnDying is re-entered by the game while it is suppressed: measured 09:20:50,
+// thousands of calls per second for one boss. Blocking it is what the 08:00
+// success did, but logging every call flooded the runtime log. Two guards here:
+//   * the log line goes through LogOnce (one line per entity), and
+//   * if the game retries the same entity more than kOnDyingRetryPerSecond
+//     times in a second the call is forwarded, so a suppressed OnDying can
+//     never spin the game forever.
+// Namespace scope on purpose: function-local statics with non-trivial
+// destructors make this loader reject the plugin (unsupported-static-tls).
+constexpr std::uint32_t kOnDyingRetryPerSecond = 120;
+std::mutex g_ondying_flood_mutex;
+std::map<std::int32_t, std::pair<Clock::time_point, std::uint32_t>> g_ondying_flood;
+
+bool OnDyingFloodRelease(std::int32_t id) {
+    std::scoped_lock guard(g_ondying_flood_mutex);
+    if (g_ondying_flood.size() > 256) g_ondying_flood.clear();
+    auto& state = g_ondying_flood[id];
+    const auto now = Clock::now();
+    if (state.first == Clock::time_point{} ||
+        now - state.first > std::chrono::seconds(1)) {
+        state.first = now;
+        state.second = 0;
+    }
+    return ++state.second > kOnDyingRetryPerSecond;
+}
 void __fastcall OnDeadDetour(void* self, void* method) noexcept {
     g_ondead_calls.fetch_add(1, std::memory_order_relaxed);
     try {
-        // Restore the entity-level death gate (present in 94398ea/08:00 success).
-        // OnDead is the final "entity is dead" callback; block it for guarded
-        // targets. OnDying is left pass-through because suppressing it made the
-        // game retry it every frame (measured 09:20:50).
-        if (IsGuardedEntity(reinterpret_cast<std::uintptr_t>(self))) {
+        // Entity-level death gate (present in 94398ea / 08:00 success).
+        if (IsGuardedBossSelf(self)) {
             g_ondead_blocked.fetch_add(1, std::memory_order_relaxed);
-            if (auto* slot = FindGuarded(reinterpret_cast<std::uintptr_t>(self));
-                slot != nullptr && g_core && g_core->log) {
-                LogOnce((static_cast<std::uint64_t>(slot->id.load(
-                    std::memory_order_relaxed)) << 8) | 8,
-                    "boss OnDead blocked: entity=" + std::to_string(
-                        slot->id.load(std::memory_order_relaxed)));
-            }
+            LogOnce((static_cast<std::uint64_t>(AliveEntityId(self)) << 8) | 8,
+                "boss OnDead blocked: entity=" + std::to_string(AliveEntityId(self)));
             return;
         }
     } catch (...) {}
@@ -1568,9 +1613,18 @@ void __fastcall OnDeadDetour(void* self, void* method) noexcept {
 void __fastcall OnDyingDetour(void* self, void* method) noexcept {
     g_ondying_calls.fetch_add(1, std::memory_order_relaxed);
     try {
-        // See OnDeadDetour: count only, pass through.
-        if (IsGuardedEntity(reinterpret_cast<std::uintptr_t>(self)))
+        // Requested again at 10:14: suppress the dying callback, but keep the
+        // log to one line per entity and release the call if the game retries
+        // it faster than kOnDyingRetryPerSecond (see the comment above).
+        if (IsGuardedBossSelf(self)) {
+            const auto id = AliveEntityId(self);
             g_ondying_blocked.fetch_add(1, std::memory_order_relaxed);
+            LogOnce((static_cast<std::uint64_t>(id) << 8) | 9,
+                "boss OnDying blocked: entity=" + std::to_string(id));
+            if (!OnDyingFloodRelease(id)) return;
+            LogOnce((static_cast<std::uint64_t>(id) << 8) | 11,
+                "boss OnDying released (retry flood): entity=" + std::to_string(id));
+        }
     } catch (...) {}
     if (g_ondying_orig)
         reinterpret_cast<void(__fastcall*)(void*, void*)>(g_ondying_orig)(self, method);
