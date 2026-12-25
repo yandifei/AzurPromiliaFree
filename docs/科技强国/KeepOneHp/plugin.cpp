@@ -624,6 +624,12 @@ struct GuardedTarget {
     // 1% floor and stop there instead of being tanked outright.
     std::atomic<float> est{0.0f};
     std::atomic<std::int32_t> bar{-1};
+    // Per-fight verification, printed once when the boss leaves the world.
+    // Exists so testing a new boss costs one log line instead of a manual log
+    // dig: cfg says which boss, minHp/floorTicks say whether the floor held.
+    std::atomic<std::int32_t> cfg{-1};
+    std::atomic<float> min_hp{-1.0f};
+    std::atomic<std::uint32_t> floor_ticks{0};
 };
 GuardedTarget g_guarded_entities[kMaxGuardedEntities]{};
 std::atomic<std::uint32_t> g_guarded_cursor{};
@@ -2745,6 +2751,9 @@ std::map<std::int32_t, Held> live;
                         " mt=" + std::to_string(monster_type) +
                         " bars=" + std::to_string(bars) +
                         " cat=" + std::to_string(static_cast<int>(category)));
+                    // Remember the config so the exit report can name the boss.
+                    if (auto* slot = FindGuarded(static_cast<std::uintptr_t>(entity)))
+                        slot->cfg.store(cfg, std::memory_order_relaxed);
                 }
                 auto* property = AlivePropertyOf(r, data);
                 if (!property) continue;
@@ -2780,6 +2789,17 @@ std::map<std::int32_t, Held> live;
                     // at 0 HP, and writing the floor back restores the 1% display.
                     if (max_now > 0.f) {
                         const auto floor_value = max_now * floor_percent / 10000.0f;
+                        // Record what this fight actually did, for the report
+                        // printed when the boss leaves the world.
+                        if (auto* slot = FindGuarded(
+                                static_cast<std::uintptr_t>(held.entity))) {
+                            const auto previous_min =
+                                slot->min_hp.load(std::memory_order_relaxed);
+                            if (previous_min < 0.0f || hp_now < previous_min)
+                                slot->min_hp.store(hp_now, std::memory_order_relaxed);
+                            if (hp_now <= floor_value * 1.02f)
+                                slot->floor_ticks.fetch_add(1, std::memory_order_relaxed);
+                        }
                         if (hp_now < floor_value) {
                             auto value = floor_value;
                             bool notify = true;
@@ -2953,10 +2973,30 @@ std::map<std::int32_t, Held> live;
             }
         }
         for (auto& [held, data] : stale) {
-            if (held.category == static_cast<std::int32_t>(Category::Boss))
+            if (held.category == static_cast<std::int32_t>(Category::Boss)) {
+                // One line per fight: enough to tell a new boss pass from fail
+                // without digging through bosshp samples.
+                if (auto* slot = FindGuarded(
+                        static_cast<std::uintptr_t>(held.entity))) {
+                    if (g_core && g_core->log) {
+                        const auto report = "boss report: entity=" +
+                            std::to_string(held.entity) +
+                            " cfg=" + std::to_string(slot->cfg.load(std::memory_order_relaxed)) +
+                            " minHp=" + std::to_string(static_cast<int>(
+                                slot->min_hp.load(std::memory_order_relaxed))) +
+                            " floorTicks=" + std::to_string(
+                                slot->floor_ticks.load(std::memory_order_relaxed)) +
+                            " deadCalls=" + std::to_string(g_dead_total.load()) +
+                            " removalBlocked=" + std::to_string(g_remove_blocked.load()) +
+                            (data ? " leftWithData" : " dataGone");
+                        g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                            StringView(report));
+                    }
+                }
                 LogOnce((static_cast<std::uint64_t>(held.entity) << 8) | 3,
                     "boss lost: entity=" + std::to_string(held.entity) +
                     (data ? " (data present)" : " (data gone)"));
+            }
             if (data) {
                 try { ReleaseLock(r, data, held); } catch (...) {}
             }
