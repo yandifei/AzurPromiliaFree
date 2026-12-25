@@ -1261,7 +1261,7 @@ Object* __fastcall ParseChildConfigDetour(void* self, void* config, void* method
                     *reinterpret_cast<const std::int32_t*>(craw + 0xD8);
                 const auto child_uid =
                     *reinterpret_cast<const std::uint64_t*>(craw + 0xB0);
-                if (g_child_logged.fetch_add(1, std::memory_order_relaxed) < 24 &&
+                if (g_child_logged.fetch_add(1, std::memory_order_relaxed) < 120 &&
                     g_core && g_core->log) {
                     const auto msg = std::string("parseChild: parentCfg=") +
                         std::to_string(parent_cfg) + (ours ? " OURS " : " ") +
@@ -1299,7 +1299,7 @@ void __fastcall SetChildDetour(void* self, void* element, void* method) noexcept
                 // 0x48/0x4C/0x50 are BaseElement's attacker/execute/source ids.
                 const auto who = std::to_string(
                     *reinterpret_cast<const std::int32_t*>(craw + 0x4C));
-                if (g_child_logged.fetch_add(1, std::memory_order_relaxed) < 24 &&
+                if (g_child_logged.fetch_add(1, std::memory_order_relaxed) < 120 &&
                     g_core && g_core->log) {
                     const auto msg = std::string("setChild: parentCfg=") +
                         std::to_string(parent_cfg) + (ours ? " OURS " : " ") +
@@ -1623,7 +1623,7 @@ void __fastcall InjectExecDetour(void* self, void* method) noexcept {
                  IsOurRecentUid(uid));
             if (ours) {
                 g_our_injexec_hits.fetch_add(1, std::memory_order_relaxed);
-                if (g_our_injexec_logged.fetch_add(1, std::memory_order_relaxed) < 5 &&
+                if (g_our_injexec_logged.fetch_add(1, std::memory_order_relaxed) < 80 &&
                     g_core && g_core->log) {
                     const auto msg = "injExec OURS: cfg=300000 uid=" + std::to_string(uid) +
                         " via=" +
@@ -1637,7 +1637,7 @@ void __fastcall InjectExecDetour(void* self, void* method) noexcept {
                 // Some OTHER 300000 ran (a real dumpling, or the player's
                 // permanent element). Logged once per uid, capped, so the
                 // comparison against "ours" stays readable.
-                if (g_other_injexec_logged.fetch_add(1, std::memory_order_relaxed) < 12 &&
+                if (g_other_injexec_logged.fetch_add(1, std::memory_order_relaxed) < 80 &&
                     g_core && g_core->log) {
                     const auto msg = "injExec 300000 (not ours): uid=" + std::to_string(uid) +
                         " newest=" + std::to_string(newest);
@@ -2404,6 +2404,7 @@ std::string InjectDumplingBuff(Runtime& r) {
         // player permanently carries other BuffElements, so "any BuffElement"
         // made this guard skip every single time (measured 07:18-07:19).
         std::int32_t shared{};
+        std::int32_t real_dumplings{};
         // uid of every 300000 the player already carries. The player can carry a
         // permanent 300000 (equipment/skill element), so "the last 300000 in the
         // list" is not necessarily the one this plugin injects -- taking that one
@@ -2421,6 +2422,12 @@ std::string InjectDumplingBuff(Runtime& r) {
                         const auto cid = r.Value<std::int32_t>(r.Invoke(
                             r.Method(ClassOf(r, el), "get_elementConfigId", kInt), el));
                         if (cid == 300000) ++dumpling_buffs;
+                        // The REAL 友爱团子 is not 300000: eating one at 10:45:27
+                        // put 601500100 / 601500103 on the player for ~25 s
+                        // (10:45:26-10:45:51) and nothing else changed. 300000 was
+                        // only ever this plugin's own injection. While a real
+                        // dumpling is up, do not stack on top of it.
+                        if (cid == 601500100 || cid == 601500103) ++real_dumplings;
                         if (cid == 300000) {
                             try {
                                 const auto before_uid = r.Value<std::uint64_t>(r.Invoke(
@@ -2455,6 +2462,12 @@ std::string InjectDumplingBuff(Runtime& r) {
         // purely by the timer in LockPass; the total-element guard below is the
         // only safety net.
         (void)dumpling_buffs;
+        if (real_dumplings > 0) {
+            LogOnce(static_cast<std::uint64_t>(playerId) << 8 | 12,
+                "real dumpling active (" + std::to_string(real_dumplings) +
+                    " elements), injection skipped");
+            return "skip: real dumpling active (" + std::to_string(real_dumplings) + ")";
+        }
         if (shared > 48) return "skip: too many elements (" + std::to_string(shared) + ")";
 
         std::uint32_t align{};
