@@ -1546,13 +1546,21 @@ std::atomic<std::uint32_t> g_ondying_calls{}, g_ondying_blocked{};
 void __fastcall OnDeadDetour(void* self, void* method) noexcept {
     g_ondead_calls.fetch_add(1, std::memory_order_relaxed);
     try {
-        // Count only. Suppressing OnDead/OnDying made the game retry the dying
-        // callback forever (measured 09:20:50: thousands of "boss OnDying
-        // blocked" per second) and the boss STILL died via TriggerDead ->
-        // OnEntityDead(fromServer=1). So the suppression does not protect and
-        // only creates stuck/duplicate entities. Pass through.
-        if (IsGuardedEntity(reinterpret_cast<std::uintptr_t>(self)))
+        // Restore the entity-level death gate (present in 94398ea/08:00 success).
+        // OnDead is the final "entity is dead" callback; block it for guarded
+        // targets. OnDying is left pass-through because suppressing it made the
+        // game retry it every frame (measured 09:20:50).
+        if (IsGuardedEntity(reinterpret_cast<std::uintptr_t>(self))) {
             g_ondead_blocked.fetch_add(1, std::memory_order_relaxed);
+            if (auto* slot = FindGuarded(reinterpret_cast<std::uintptr_t>(self));
+                slot != nullptr && g_core && g_core->log) {
+                LogOnce((static_cast<std::uint64_t>(slot->id.load(
+                    std::memory_order_relaxed)) << 8) | 8,
+                    "boss OnDead blocked: entity=" + std::to_string(
+                        slot->id.load(std::memory_order_relaxed)));
+            }
+            return;
+        }
     } catch (...) {}
     if (g_ondead_orig)
         reinterpret_cast<void(__fastcall*)(void*, void*)>(g_ondead_orig)(self, method);
@@ -1627,6 +1635,9 @@ void __fastcall MainDeadDetour(void* self, void* method) noexcept {
     try {
         const auto hit = IsGuarded(reinterpret_cast<std::uintptr_t>(self));
         g_main_hit.store(hit ? 1 : 0, std::memory_order_relaxed);
+        // Restored to match a326dff (04:31 success): AliveStateNetwork's local
+        // death entry is the "cannot die" gate the plugin previously had.
+        if (hit) return;
     } catch (...) {}
     if (g_main_orig) reinterpret_cast<void(__fastcall*)(void*, void*)>(g_main_orig)(self, method);
 }
@@ -1636,6 +1647,8 @@ void __fastcall DeadDetour(void* self, void* method) noexcept {
         const auto hit = IsGuarded(reinterpret_cast<std::uintptr_t>(self));
         g_last_dead_self.store(reinterpret_cast<std::uintptr_t>(self), std::memory_order_relaxed);
         g_last_dead_hit.store(hit ? 1 : 0, std::memory_order_relaxed);
+        // See MainDeadDetour (restored from a326dff).
+        if (hit) return;
     } catch (...) {}
     if (g_dead_orig)
         reinterpret_cast<void(__fastcall*)(void*, void*)>(g_dead_orig)(self, method);
