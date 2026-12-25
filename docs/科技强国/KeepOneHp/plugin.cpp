@@ -360,6 +360,7 @@ void EnsureLock(Runtime& r, Object* data, Held& held, std::int32_t lower, bool t
             const auto scan = [&](const char* getter) -> bool {
                 auto* list = r.Invoke(
                     r.Method(ClassOf(r, elements), getter, "@ref"), elements);
+                bool any = false;
                 for (auto* el : r.Items(list, 160)) {
                     try {
                         const auto name = r.View().TypeName(
@@ -380,15 +381,19 @@ void EnsureLock(Runtime& r, Object* data, Held& held, std::int32_t lower, bool t
                                 " element=" + std::to_string(
                                     r.Value<std::uint64_t>(r.Invoke(
                                         r.Method(ClassOf(r, el), "get_uniqueId",
-                                            "System.UInt64"), el))));
+                                        "System.UInt64"), el))));
                         }
-                        return true;
+                        any = true;
                     } catch (...) {}
                 }
-                return false;
+                return any;
             };
-            if (scan("get_existElements")) driven = true;
-            else if (scan("get_injectedElements")) driven = true;
+            // Both lists must be scanned every pass: existElements usually holds
+            // this plugin's own LockHpElement (so an else-if would skip
+            // injectedElements where the dumpling's 600087 lives).
+            const bool exist_found = scan("get_existElements");
+            const bool injected_found = scan("get_injectedElements");
+            driven = exist_found || injected_found;
         }
     } catch (...) {}
     // 2) Raw lock always follows, verified against the property's own lock
