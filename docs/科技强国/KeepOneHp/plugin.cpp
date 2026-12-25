@@ -1511,8 +1511,36 @@ void __fastcall AddBuffDetour(void* info, void* method) noexcept {
 std::uintptr_t g_injexec_orig{};
 CabbirdGenerationHandleV1 g_injexec_handle{};
 std::atomic<std::uint32_t> g_injexec_calls{};
+// Decisive probe for "does OUR injected BuffElement actually run
+// ExecuteInjectElements". The uid the game assigns to the element we inject is
+// captured in InjectDumplingBuff; here we compare it against the element this
+// callback is running on. Without this, g_injexec_calls only says that SOME
+// element ran -- at exactly our 5 s injection cadence (measured 10:25-10:29,
+// 4 -> 52 in 4 min), which is suggestive but not proof.
+std::atomic<std::uint64_t> g_our_element_uid{};
+std::atomic<std::uint32_t> g_our_injexec_hits{};
+std::atomic<std::uint32_t> g_our_injexec_logged{};
 void __fastcall InjectExecDetour(void* self, void* method) noexcept {
     g_injexec_calls.fetch_add(1, std::memory_order_relaxed);
+    try {
+        const auto ours = g_our_element_uid.load(std::memory_order_relaxed);
+        if (self != nullptr && ours != 0) {
+            const auto* raw = static_cast<const std::uint8_t*>(
+                static_cast<const void*>(self));
+            const auto cfg = *reinterpret_cast<const std::int32_t*>(raw + 0xD8);
+            const auto uid = *reinterpret_cast<const std::uint64_t*>(raw + 0xB0);
+            if (cfg == 300000 && uid == ours) {
+                g_our_injexec_hits.fetch_add(1, std::memory_order_relaxed);
+                if (g_our_injexec_logged.fetch_add(1, std::memory_order_relaxed) < 5 &&
+                    g_core && g_core->log) {
+                    const auto msg = "injExec OURS: cfg=300000 uid=" + std::to_string(uid) +
+                        " (the injected dumpling buff really ran)";
+                    g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        StringView(msg));
+                }
+            }
+        }
+    } catch (...) {}
     if (g_injexec_orig)
         reinterpret_cast<void(__fastcall*)(void*, void*)>(g_injexec_orig)(self, method);
 }
@@ -2391,6 +2419,11 @@ std::string InjectDumplingBuff(Runtime& r) {
                                 r.Method(ClassOf(r, el), "get_elementConfigId", kInt), el));
                             const auto uid = r.Value<std::uint64_t>(r.Invoke(
                                 r.Method(ClassOf(r, el), "get_uniqueId", "System.UInt64"), el));
+                            // Remember the uid the game gave to the element we just
+                            // injected: InjectExecDetour matches it to prove the buff
+                            // really executes (see the probe comment there).
+                            if (cid == 300000 && uid != 0)
+                                g_our_element_uid.store(uid, std::memory_order_relaxed);
                             after_list += std::to_string(cid) + "@" + std::to_string(uid) + ",";
                         }
                     } catch (...) {}
@@ -3069,6 +3102,8 @@ void CABBIRD_CALL Update(void*, double) {
                         " addBuffOp=" + std::to_string(g_addbuff_op.load()) +
                         " addBuffUniq=" + std::to_string(g_addbuff_unique.load()) +
                         " injExec=" + std::to_string(g_injexec_calls.load()) +
+                        " ourExec=" + std::to_string(g_our_injexec_hits.load()) +
+                        " ourUid=" + std::to_string(g_our_element_uid.load()) +
                         " inject=" + std::to_string(g_inject_calls.load()) +
                         " injA=" + std::to_string(g_inject_a.load()) +
                         " injB=" + std::to_string(g_inject_b.load()) +
@@ -3159,7 +3194,9 @@ void CABBIRD_CALL Update(void*, double) {
                         " tar=" + std::to_string(g_addbuff_tar.load()) +
                         " op=" + std::to_string(g_addbuff_op.load()) +
                         " uniq=" + std::to_string(g_addbuff_unique.load()) +
-                        " injExec=" + std::to_string(g_injexec_calls.load());
+                        " injExec=" + std::to_string(g_injexec_calls.load()) +
+                        " ourExec=" + std::to_string(g_our_injexec_hits.load()) +
+                        " ourUid=" + std::to_string(g_our_element_uid.load());
                     g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                         StringView(msg));
                 }
