@@ -558,6 +558,7 @@ bool IsGuarded(std::uintptr_t network) {
     return g_guard_networks.count(network) != 0;
 }
 std::atomic<std::uintptr_t> g_last_dead_self{};
+std::atomic<std::uint16_t> g_recent_recv_ids[8]{};
 std::atomic<int> g_last_dead_hit{-1};
 std::atomic<std::uint32_t> g_dead_total{};
 std::atomic<std::uint32_t> g_guard_count{};
@@ -965,6 +966,14 @@ std::atomic<std::uint16_t> g_seen_msg_ids[kMaxSeenMsgIds]{};
 std::atomic<std::uint32_t> g_seen_cursor{};
 
 void NoteMsgId(std::uint16_t id) {
+    // Ring of the most recent inbound ids, so a batch death can be tied to the
+    // packet that caused it (recvLast only holds the last one and is usually a
+    // high-frequency id, measured 12:21 = 17662 for the whole fight).
+    {
+        static std::atomic<std::uint32_t> cursor{};
+        g_recent_recv_ids[cursor.fetch_add(1, std::memory_order_relaxed) % 8].store(
+            id, std::memory_order_relaxed);
+    }
     for (auto& slot : g_seen_msg_ids) {
         const auto current = slot.load(std::memory_order_relaxed);
         if (current == id) return;
@@ -1675,6 +1684,13 @@ void __fastcall TriggerDeadDetour(std::int32_t id, void* method) noexcept {
         // .Dead never runs, so without this the entity is deleted anyway
         // (measured 12:14:38: triggerDead blocked, then removed).
         NoteDeathSuppressed(id);
+        {
+            std::string ring;
+            for (const auto& slot : g_recent_recv_ids)
+                ring += std::to_string(slot.load(std::memory_order_relaxed)) + ",";
+            LogOnce((static_cast<std::uint64_t>(id) << 8) | 17,
+                "death packet ring: entity=" + std::to_string(id) + " ids=" + ring);
+        }
         LogOnce((static_cast<std::uint64_t>(id) << 8) | 15,
             "triggerDead blocked: entity=" + std::to_string(id));
         return;
