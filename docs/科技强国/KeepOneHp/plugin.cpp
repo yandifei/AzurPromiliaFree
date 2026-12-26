@@ -842,6 +842,7 @@ void GuardRecord(void* record) {
                         // No estimate yet: be conservative and report nothing.
                         *expect = 0;
                         *real = 0;
+                        *reinterpret_cast<float*>(raw + 0x18) = 0.0f;
                         if (before != 0) {
                             g_dmg_cancelled.fetch_add(1, std::memory_order_relaxed);
                             g_dmg_zeroed.fetch_add(1, std::memory_order_relaxed);
@@ -868,6 +869,15 @@ void GuardRecord(void* record) {
                     *expect = -allowed;
                     *real = 0;
                     *hp_after = next;
+                    // DamageRecord.damage (0x18, Single) is the PRIMARY value of
+                    // the record; ExpectedHpChange/RealDamage are derived from
+                    // it. Measured 12:01:11 on 310054: cancelled == nonzero
+                    // (336/336) -- every record had already been zeroed here --
+                    // yet the bar kept dropping and the boss died 96 ms after
+                    // reaching the floor. Writing only the derived fields was
+                    // cosmetic. Clamp the primary field too.
+                    *reinterpret_cast<float*>(raw + 0x18) =
+                        static_cast<float>(allowed);
                     if (raw[0x68] == 0) raw[0x68] = 1;
                     return;
                 }
@@ -887,6 +897,10 @@ void GuardRecord(void* record) {
                 if (lethal) {
                     *expect = allowed;
                     *real = 0;
+                    // Also clamp the primary damage field (0x18), see the boss
+                    // branch: the derived fields alone do not stop the bar.
+                    *reinterpret_cast<float*>(raw + 0x18) =
+                        static_cast<float>(allowed);
                     g_dmg_cancelled.fetch_add(1, std::memory_order_relaxed);
                 }
                 // Advance the projection so the next record in the same batch is
