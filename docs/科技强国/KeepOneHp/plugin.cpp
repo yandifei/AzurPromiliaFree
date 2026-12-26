@@ -1643,6 +1643,16 @@ std::atomic<std::uint32_t> g_triggerdead_calls{}, g_removebf_calls{}, g_removein
     g_waitdelete_calls{}, g_waitdelete_boss{};
 void __fastcall TriggerDeadDetour(std::int32_t id, void* method) noexcept {
     g_triggerdead_calls.fetch_add(1, std::memory_order_relaxed);
+    // Earliest client-side death entry (EntityManager.TriggerDead) and the one
+    // that actually fires in these fights: measured 12:11:11.905, entities
+    // 94406 and 94597 got it in the SAME millisecond while 94597 sat on its
+    // 9 % floor (30719) -- a server batch, not damage. Suppress it for a
+    // guarded boss; the removal gate then keeps the entity in the world.
+    if (IsGuardedBossId(id)) {
+        LogOnce((static_cast<std::uint64_t>(id) << 8) | 15,
+            "triggerDead blocked: entity=" + std::to_string(id));
+        return;
+    }
     if (g_core && g_core->log) {
         const auto msg = "triggerDead: id=" + std::to_string(id);
         g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(msg));
