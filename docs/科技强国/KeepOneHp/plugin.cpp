@@ -3628,8 +3628,12 @@ void CABBIRD_CALL Update(void*, double) {
         if (now < g_next_pass) return;
         // A2/B variant: write the floor back as fast as possible so the corrected HP is
         // what reaches the server, instead of waiting a full 300 ms pass.
+        // 20 ms instead of 50 ms (user request): shrinks the window in which the
+        // bar is visibly below the floor. It does NOT stop the server-side death
+        // (measured 12:01: death at 59 % client HP, batch triggerDead), so this
+        // is a visual fix only -- see the doc section 46.
         g_next_pass = now + std::chrono::milliseconds(
-            (std::min)(ClampInterval(effective.interval), 50u));
+            (std::min)(ClampInterval(effective.interval), 20u));
         PassRequest request{&g_state, effective};
         static_cast<void>(g_il2cpp->with_runtime_v2(g_il2cpp->user, LockPass, &request));
     } catch (...) {}
