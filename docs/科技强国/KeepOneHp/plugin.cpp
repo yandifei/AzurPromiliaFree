@@ -1548,8 +1548,19 @@ std::atomic<std::uint32_t> g_sethp_calls{}, g_sethp_clamped{};
 void __fastcall SetHpDetour(void* self, float value, bool notify, void* method) noexcept {
     g_sethp_calls.fetch_add(1, std::memory_order_relaxed);
     try {
-        if (auto* slot = FindGuardedByProperty(
-                reinterpret_cast<std::uintptr_t>(self))) {
+        // BaseProperty.entityId sits at 0x10, so the owner is known directly.
+        // Matching by property pointer (the previous attempt) never fired:
+        // measured 12:08-12:11, no setHpClamped line at all while the boss
+        // visibly dipped below its floor and got restored by A2.
+        std::int32_t owner_id = 0;
+        if (self != nullptr) {
+            owner_id = *reinterpret_cast<const std::int32_t*>(
+                static_cast<const std::uint8_t*>(self) + 0x10);
+        }
+        auto* slot = owner_id > 0 ? FindGuardedById(owner_id) : nullptr;
+        if (slot == nullptr)
+            slot = FindGuardedByProperty(reinterpret_cast<std::uintptr_t>(self));
+        if (slot != nullptr) {
             if (slot->category.load(std::memory_order_relaxed) ==
                 static_cast<std::int32_t>(Category::Boss)) {
                 const auto floor_hp = slot->bar_floor.load(std::memory_order_relaxed);
@@ -1561,6 +1572,16 @@ void __fastcall SetHpDetour(void* self, float value, bool notify, void* method) 
                                 slot->id.load(std::memory_order_relaxed)) << 8) | 14,
                         "setHpClamped: entity=" + std::to_string(
                             slot->id.load(std::memory_order_relaxed)) +
+                            " floor=" + std::to_string(static_cast<int>(floor_hp)));
+                } else {
+                    // Proof that the hook really sees this boss: one line per
+                    // entity, so "no setHpClamped" can be read as "the write
+                    // never went below the floor" instead of "hook missed it".
+                    LogOnce((static_cast<std::uint64_t>(
+                                slot->id.load(std::memory_order_relaxed)) << 8) | 16,
+                        "setHpSeen: entity=" + std::to_string(
+                            slot->id.load(std::memory_order_relaxed)) +
+                            " value=" + std::to_string(static_cast<int>(value)) +
                             " floor=" + std::to_string(static_cast<int>(floor_hp)));
                 }
             }
@@ -1649,6 +1670,11 @@ void __fastcall TriggerDeadDetour(std::int32_t id, void* method) noexcept {
     // 9 % floor (30719) -- a server batch, not damage. Suppress it for a
     // guarded boss; the removal gate then keeps the entity in the world.
     if (IsGuardedBossId(id)) {
+        // Also arm the removal gate: ShouldBlockRemoval only keeps a boss whose
+        // death was suppressed, and blocking TriggerDead means AliveStateNetwork
+        // .Dead never runs, so without this the entity is deleted anyway
+        // (measured 12:14:38: triggerDead blocked, then removed).
+        NoteDeathSuppressed(id);
         LogOnce((static_cast<std::uint64_t>(id) << 8) | 15,
             "triggerDead blocked: entity=" + std::to_string(id));
         return;
