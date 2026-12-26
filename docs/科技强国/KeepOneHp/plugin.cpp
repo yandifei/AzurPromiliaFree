@@ -630,6 +630,12 @@ struct GuardedTarget {
     std::atomic<std::int32_t> cfg{-1};
     std::atomic<float> min_hp{-1.0f};
     std::atomic<std::uint32_t> floor_ticks{0};
+    // Current-bar HP and floor, refreshed by every lock pass. The outgoing
+    // HurtInfo only carries a handle id, and that id is not the entity id, so
+    // AddHurtDetour identifies the target by matching (curHp - hpChange)
+    // against these two values instead of decoding the handle.
+    std::atomic<float> bar_hp{0.0f};
+    std::atomic<float> bar_floor{0.0f};
 };
 GuardedTarget g_guarded_entities[kMaxGuardedEntities]{};
 std::atomic<std::uint32_t> g_guarded_cursor{};
@@ -1060,6 +1066,65 @@ void __fastcall AddHurtDetour(void* info, void* method) noexcept {
                 std::memcpy(&cur, raw + 0x54, sizeof(cur));
                 g_addhurt_cur.store(static_cast<std::int32_t>(cur),
                     std::memory_order_relaxed);
+                // ---- Damage immunity for a guarded boss ----------------------
+                // This is the record that actually reaches the server; the
+                // local DamageRecord clamp (GuardRecord) does not touch it.
+                // Measured 11:45:23 on 310054: the bar sat on its 9 % floor and
+                // still died, because one hit larger than the remaining HP was
+                // reported verbatim.
+                //
+                // Identify the target by arithmetic instead of decoding the
+                // handle: before = cur - change, and for a guarded boss that
+                // value equals the current-bar HP this plugin just sampled.
+                if (raw[0x48] != 0) {
+                    std::int32_t change{};
+                    std::memcpy(&change, raw + 0x4C, sizeof(change));
+                    if (change < 0) {
+                        const auto before =
+                            static_cast<float>(static_cast<std::int64_t>(cur) - change);
+                        for (auto& slot : g_guarded_entities) {
+                            if (slot.category.load(std::memory_order_relaxed) !=
+                                static_cast<std::int32_t>(Category::Boss))
+                                continue;
+                            const auto tracked_hp = slot.bar_hp.load(std::memory_order_relaxed);
+                            const auto floor_hp = slot.bar_floor.load(std::memory_order_relaxed);
+                            if (tracked_hp <= 0.0f || floor_hp <= 0.0f) continue;
+                            const auto tolerance = (std::max)(2.0f, tracked_hp * 0.002f);
+                            if (before < tracked_hp - tolerance ||
+                                before > tracked_hp + tolerance)
+                                continue;
+                            // The hit landed on this boss: cap it at the floor.
+                            const auto damage = static_cast<float>(-change);
+                            const auto room = tracked_hp - floor_hp;
+                            const auto allowed = room > 0.0f ? (std::min)(damage, room) : 0.0f;
+                            if (allowed >= damage) {
+                                // Nothing to clamp, but keep the tracked HP in
+                                // step so the next record of the same burst
+                                // still matches (lock passes are 0.5 s apart,
+                                // a burst can carry several hits).
+                                slot.bar_hp.store(static_cast<float>(cur),
+                                    std::memory_order_relaxed);
+                                break;
+                            }
+                            const auto clamped_change = -static_cast<std::int32_t>(allowed);
+                            const auto clamped_cur = static_cast<std::uint32_t>(
+                                before - allowed);
+                            std::memcpy(raw + 0x4C, &clamped_change, sizeof(clamped_change));
+                            std::memcpy(raw + 0x54, &clamped_cur, sizeof(clamped_cur));
+                            slot.bar_hp.store(static_cast<float>(clamped_cur),
+                                std::memory_order_relaxed);
+                            g_dmg_cancelled.fetch_add(1, std::memory_order_relaxed);
+                            LogOnce((static_cast<std::uint64_t>(
+                                        slot.id.load(std::memory_order_relaxed)) << 8) | 13,
+                                "hurtClamped: entity=" + std::to_string(
+                                    slot.id.load(std::memory_order_relaxed)) +
+                                    " damage=" + std::to_string(static_cast<int>(damage)) +
+                                    " allowed=" + std::to_string(static_cast<int>(allowed)) +
+                                    " floor=" + std::to_string(static_cast<int>(floor_hp)));
+                            break;
+                        }
+                    }
+                }
             }
         }
     } catch (...) {}
@@ -2822,6 +2887,8 @@ std::map<std::int32_t, Held> live;
                                 slot->min_hp.store(hp_now, std::memory_order_relaxed);
                             if (hp_now <= floor_value * 1.02f)
                                 slot->floor_ticks.fetch_add(1, std::memory_order_relaxed);
+                            slot->bar_hp.store(hp_now, std::memory_order_relaxed);
+                            slot->bar_floor.store(floor_value, std::memory_order_relaxed);
                         }
                         if (hp_now < floor_value) {
                             auto value = floor_value;
