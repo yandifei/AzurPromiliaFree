@@ -2984,8 +2984,15 @@ std::map<std::int32_t, Held> live;
                         const auto floor_value = max_now * floor_percent / 10000.0f;
                         // Record what this fight actually did, for the report
                         // printed when the boss leaves the world.
-                        if (auto* slot = FindGuarded(
-                                static_cast<std::uintptr_t>(held.entity))) {
+                        // held.entity is the entity ID, while slot.entity holds the
+                        // AliveEntity pointer -- a pointer compare never matches
+                        // (measured 12:38:44: "setHpSeen ... floor=0", i.e. bar_floor
+                        // was never written, so the SetHp clamp could never fire).
+                        auto* slot = FindGuardedById(held.entity);
+                        if (slot == nullptr)
+                            slot = FindGuardedByProperty(
+                                reinterpret_cast<std::uintptr_t>(property));
+                        if (slot != nullptr) {
                             const auto previous_min =
                                 slot->min_hp.load(std::memory_order_relaxed);
                             if (previous_min < 0.0f || hp_now < previous_min)
@@ -3171,8 +3178,7 @@ std::map<std::int32_t, Held> live;
             if (held.category == static_cast<std::int32_t>(Category::Boss)) {
                 // One line per fight: enough to tell a new boss pass from fail
                 // without digging through bosshp samples.
-                if (auto* slot = FindGuarded(
-                        static_cast<std::uintptr_t>(held.entity))) {
+                if (auto* slot = FindGuardedById(held.entity)) {
                     if (g_core && g_core->log) {
                         const auto report = "boss report: entity=" +
                             std::to_string(held.entity) +
