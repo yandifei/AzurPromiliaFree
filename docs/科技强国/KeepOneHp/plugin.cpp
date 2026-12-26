@@ -1536,6 +1536,40 @@ void __fastcall CheckMultipleHpDetour(void* alive_data, void* info, void* method
 }
 std::uintptr_t g_cpexec_orig{}, g_cpreset_orig{};
 CabbirdGenerationHandleV1 g_cpexec_handle{}, g_cpreset_handle{};
+// AliveProperty.SetHp(Single, Boolean) -- RVA 0x18037C0, instance method with
+// the float in xmm1 and the bool in r8b. This is the ONLY place HP is written:
+// the server phase packet, the damage path and the death path all end here.
+// Measured 12:05-12:06 on 310054: clamping DamageRecord (0x70/0x6C/0xBC, and
+// later the primary 0x18) left cancelled == nonzero (209/209) while the bar
+// still fell and the boss died. So the clamp has to sit on the writer.
+std::uintptr_t g_sethp_orig{};
+CabbirdGenerationHandleV1 g_sethp_handle{};
+std::atomic<std::uint32_t> g_sethp_calls{}, g_sethp_clamped{};
+void __fastcall SetHpDetour(void* self, float value, bool notify, void* method) noexcept {
+    g_sethp_calls.fetch_add(1, std::memory_order_relaxed);
+    try {
+        if (auto* slot = FindGuardedByProperty(
+                reinterpret_cast<std::uintptr_t>(self))) {
+            if (slot->category.load(std::memory_order_relaxed) ==
+                static_cast<std::int32_t>(Category::Boss)) {
+                const auto floor_hp = slot->bar_floor.load(std::memory_order_relaxed);
+                if (floor_hp > 0.0f && value < floor_hp) {
+                    value = floor_hp;
+                    notify = true;
+                    g_sethp_clamped.fetch_add(1, std::memory_order_relaxed);
+                    LogOnce((static_cast<std::uint64_t>(
+                                slot->id.load(std::memory_order_relaxed)) << 8) | 14,
+                        "setHpClamped: entity=" + std::to_string(
+                            slot->id.load(std::memory_order_relaxed)) +
+                            " floor=" + std::to_string(static_cast<int>(floor_hp)));
+                }
+            }
+        }
+    } catch (...) {}
+    if (g_sethp_orig)
+        reinterpret_cast<void(__fastcall*)(void*, float, bool, void*)>(g_sethp_orig)(
+            self, value, notify, method);
+}
 std::atomic<std::uint32_t> g_cpexec_calls{}, g_cpreset_calls{};
 std::mutex g_change_prop_log_mutex;
 std::set<std::uint64_t> g_change_prop_logged;
@@ -2425,6 +2459,11 @@ CabbirdStatusV1 CABBIRD_CALL InstallDeathHook(void*, const CabbirdIl2CppApiV2*) 
                 "System.Void",
                 {"Lens.Gameplay.Modules.BigWorld.AliveData", "System.Int32"}, true,
                 reinterpret_cast<void*>(&HpIndexChange2Detour), g_hpidx2_orig, g_hpidx2_handle);
+            // The single HP writer: clamps every source (damage, server phase
+            // packet, death path) to the 9 % floor. See SetHpDetour.
+            hookOn("Lens.Gameplay.Modules.BigWorld.AliveProperty", "SetHp",
+                "System.Void", {"System.Single", "System.Boolean"}, false,
+                reinterpret_cast<void*>(&SetHpDetour), g_sethp_orig, g_sethp_handle);
             hookOn("Lens.Gameplay.Modules.BigWorld.MultipleHpInfoHandlerUtility",
                 "CheckMultipleHpByServerData", "System.Void",
                 {"Lens.Gameplay.Modules.BigWorld.AliveData",
