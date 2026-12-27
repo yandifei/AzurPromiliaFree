@@ -1254,6 +1254,43 @@ std::uint8_t g_captured_verify[kVerifyStructBytes]{};
 // The capture lives in this DLL's memory, so a hot reload would lose it. Persist
 // it next to the game executable so a single dumpling is enough forever.
 std::atomic_bool g_capture_saved{};
+// Which dumpling element to inject. The user's hypothesis (2026-12-31 13:39) is
+// that 601500100 and 601500103 cover different target classes (normal chipo vs
+// boss), so they must be testable one at a time. The switch is a text file next
+// to the game executable, so a test needs no rebuild:
+//     <game dir>\KeepOneHp-dumpling-mode.txt
+//       "100" -> only 601500100 ; "103" -> only 601500103 ; else -> both
+std::int32_t DumplingMode(std::int32_t* ids, std::int32_t capacity) {
+    if (ids == nullptr || capacity <= 0) return 0;
+    std::int32_t mode = 0;
+    try {
+        char exe[MAX_PATH]{};
+        if (GetModuleFileNameA(nullptr, exe, MAX_PATH) != 0) {
+            char* slash = std::strrchr(exe, '\\');
+            if (slash != nullptr) {
+                *slash = '\0';
+                char path[MAX_PATH]{};
+                std::snprintf(path, sizeof(path), "%s\\KeepOneHp-dumpling-mode.txt", exe);
+                if (std::FILE* file = std::fopen(path, "rb")) {
+                    char buffer[32]{};
+                    const auto got = std::fread(buffer, 1, sizeof(buffer) - 1, file);
+                    std::fclose(file);
+                    if (got > 0) mode = std::atoi(buffer);
+                }
+            }
+        }
+    } catch (...) {}
+    std::int32_t count = 0;
+    if (mode == 100) {
+        ids[count++] = 601500100;
+    } else if (mode == 103) {
+        ids[count++] = 601500103;
+    } else {
+        ids[count++] = 601500100;
+        if (count < capacity) ids[count++] = 601500103;
+    }
+    return count;
+}
 bool CapturePath(char (&out)[MAX_PATH]) {
     try {
         char exe[MAX_PATH]{};
@@ -2771,12 +2808,14 @@ std::string InjectDumplingBuff(Runtime& r) {
         // 601500100 + 601500103, alive ~25 s). 300000 was our own shell -- it
         // ran ExecuteInjectElements but created no children (10:43), so it never
         // produced the 600087 lock.
-        static constexpr std::int32_t kDumplingIds[] = {601500100, 601500103};
+        std::int32_t kDumplingIds[2]{};
+        const auto dumpling_count = DumplingMode(kDumplingIds, 2);
         std::int32_t zero = 0;
         std::int32_t target = playerId;
         std::uint64_t g = 0;
         std::string injected_ids;
-        for (const auto configId : kDumplingIds) {
+        for (std::int32_t index = 0; index < dumpling_count; ++index) {
+            const auto configId = kDumplingIds[index];
             void* args[12] = {const_cast<std::int32_t*>(&configId), &zero, &target, &target,
                               elem.data(), verify.data(), nullptr, &zero, nullptr, &zero,
                               &g, &zero};
