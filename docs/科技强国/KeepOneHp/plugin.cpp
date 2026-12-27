@@ -337,9 +337,27 @@ Category CategoryOf(const State& state, std::int32_t kind, std::int32_t special,
     return special == state.rarity.normal ? Category::Normal : Category::Special;
 }
 
+// ---- per-category protection policy (module boundary) ----------------------
+// One place that answers "does this category get protected, and at what floor".
+// Everything else (target selection, injection gating, element lock) reads the
+// policy instead of hard-coding category checks.
+struct CategoryPolicy {
+    bool enabled;
+    std::int32_t floor;   // ten-thousandths
+};
+CategoryPolicy PolicyFor(Category category, const Settings& settings) {
+    switch (category) {
+        case Category::Boss:
+            return {settings.boss != 0, kBossFloor};
+        case Category::Special:
+            return {settings.rare != 0, kFloor};
+        case Category::Normal:
+        default:
+            return {settings.normal != 0, kFloor};
+    }
+}
 bool Wanted(Category category, const Settings& settings) {
-    if (category == Category::Boss) return settings.boss != 0;
-    return category == Category::Normal ? settings.normal != 0 : settings.rare != 0;
+    return PolicyFor(category, settings).enabled;
 }
 
 std::int32_t FloorOf(Category category) {
@@ -2773,6 +2791,41 @@ std::string InjectDumplingBuff(Runtime& r) {
         // Round 1 result: 601500103 alone -> no buff icon, nothing locked, so 103
         // is not self-sufficient. Now the other half.
         static constexpr std::int32_t kDumplingIds[] = {601500100};
+        // ---- per-category gate + buff release ------------------------------
+        // The injected buff is GLOBAL: while it is on the player every attacked
+        // target gets locked, so the category switches can only be honoured by
+        // keeping the buff alive exactly while an ENABLED category is engaged
+        // (the guard set is already filtered through PolicyFor/Wanted).
+        // When nothing enabled is around for 3 s the buff is freed through the
+        // game's own AliveElementSystem.FreeElementByConfigID, so a disabled
+        // category (e.g. 普通奇波 with its switch off) stops being protected
+        // instead of waiting for the ~25 s natural expiry.
+        {
+            static std::atomic<std::int64_t> last_enabled_ms{0};
+            std::int32_t enabled_targets = 0;
+            {
+                std::scoped_lock guard(g_guard_mutex);
+                enabled_targets = static_cast<std::int32_t>(g_guard_networks.size());
+            }
+            const auto now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                Clock::now().time_since_epoch()).count();
+            if (enabled_targets > 0) last_enabled_ms.store(now_ms);
+            if (enabled_targets == 0) {
+                const auto idle_ms = now_ms - last_enabled_ms.load();
+                if (real_dumplings > 0 && idle_ms > 3000) {
+                    try {
+                        auto* release = r.Method(elementSystem, "FreeElementByConfigID",
+                            "System.Void", {"System.Int32", "System.Int32"}, true);
+                        std::int32_t config = kDumplingIds[0];
+                        std::int32_t who = playerId;
+                        r.Invoke(release, nullptr, {&config, &who});
+                        LogOnce((static_cast<std::uint64_t>(playerId) << 8) | 18,
+                            "buff released: no enabled target");
+                    } catch (...) {}
+                }
+                return "skip: no enabled target";
+            }
+        }
         std::int32_t zero = 0;
         std::int32_t target = playerId;
         std::uint64_t g = 0;
