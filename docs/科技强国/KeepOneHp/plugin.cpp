@@ -2757,7 +2757,10 @@ std::string InjectDumplingBuff(Runtime& r) {
         // 601500100 + 601500103, alive ~25 s). 300000 was our own shell -- it
         // ran ExecuteInjectElements but created no children (10:43), so it never
         // produced the 600087 lock.
-        static constexpr std::int32_t kDumplingIds[] = {601500100, 601500103};
+        // TEST 2026-12-31 14:10 (user request, round 2): inject ONLY 601500100.
+        // Round 1 result: 601500103 alone -> no buff icon, nothing locked, so 103
+        // is not self-sufficient. Now the other half.
+        static constexpr std::int32_t kDumplingIds[] = {601500100};
         std::int32_t zero = 0;
         std::int32_t target = playerId;
         std::uint64_t g = 0;
