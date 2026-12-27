@@ -1886,7 +1886,11 @@ bool ShouldBlockRemoval(std::int32_t id) {
         auto it = g_suppress.find(id);
         if (it != g_suppress.end()) {
             const auto age = Clock::now() - it->second.first;
-            if (age > std::chrono::seconds(120) || it->second.second >= 3) {
+            // 20 s / 1 block instead of 120 s / 3: keeping a suppressed boss for
+            // two minutes left a static ghost on screen next to the freshly
+            // spawned boss ("2 entities", reported 12:49). Release quickly so
+            // the game cleans it up.
+            if (age > std::chrono::seconds(20) || it->second.second >= 1) {
                 // Expired, or we already kept it three times: hand the entity
                 // back so a ghost can never pile up forever.
                 g_suppress.erase(it);
@@ -2984,15 +2988,8 @@ std::map<std::int32_t, Held> live;
                         const auto floor_value = max_now * floor_percent / 10000.0f;
                         // Record what this fight actually did, for the report
                         // printed when the boss leaves the world.
-                        // held.entity is the entity ID, while slot.entity holds the
-                        // AliveEntity pointer -- a pointer compare never matches
-                        // (measured 12:38:44: "setHpSeen ... floor=0", i.e. bar_floor
-                        // was never written, so the SetHp clamp could never fire).
-                        auto* slot = FindGuardedById(held.entity);
-                        if (slot == nullptr)
-                            slot = FindGuardedByProperty(
-                                reinterpret_cast<std::uintptr_t>(property));
-                        if (slot != nullptr) {
+                        if (auto* slot = FindGuarded(
+                                static_cast<std::uintptr_t>(held.entity))) {
                             const auto previous_min =
                                 slot->min_hp.load(std::memory_order_relaxed);
                             if (previous_min < 0.0f || hp_now < previous_min)
@@ -3178,7 +3175,8 @@ std::map<std::int32_t, Held> live;
             if (held.category == static_cast<std::int32_t>(Category::Boss)) {
                 // One line per fight: enough to tell a new boss pass from fail
                 // without digging through bosshp samples.
-                if (auto* slot = FindGuardedById(held.entity)) {
+                if (auto* slot = FindGuarded(
+                        static_cast<std::uintptr_t>(held.entity))) {
                     if (g_core && g_core->log) {
                         const auto report = "boss report: entity=" +
                             std::to_string(held.entity) +
