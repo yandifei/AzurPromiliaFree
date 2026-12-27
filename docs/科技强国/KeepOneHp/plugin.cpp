@@ -94,6 +94,15 @@ constexpr std::int32_t kFloor = 1;
 // uses 900 too, so both locks now agree instead of fighting each other.
 constexpr std::int32_t kBossFloor = 900;
 constexpr std::int32_t kCeiling = 10000;
+// ---- 1:1 dumpling chain switches (2026-12-31 13:10) ------------------------
+// The real dumpling only registers a percent lock (AddLockHpData); it does not
+// write HP back and does not block any death/removal callback. Keeping those
+// self-made patches is what produced the bar bouncing up and down, the duplicate
+// bosses and the one-shot kills. Everything below is now off so the behaviour
+// can be compared against a real dumpling.
+constexpr bool kA2WriteBack = false;
+constexpr bool kBlockDeath = false;
+constexpr bool kBlockRemoval = false;
 // The element channel is retried at this pace after a failure so a game-side
 // refusal cannot spawn one element per pass.
 constexpr auto kElementRetryDelay = std::chrono::seconds(5);
@@ -1682,7 +1691,7 @@ void __fastcall TriggerDeadDetour(std::int32_t id, void* method) noexcept {
     // 94406 and 94597 got it in the SAME millisecond while 94597 sat on its
     // 9 % floor (30719) -- a server batch, not damage. Suppress it for a
     // guarded boss; the removal gate then keeps the entity in the world.
-    if (IsGuardedBossId(id)) {
+    if (kBlockDeath && IsGuardedBossId(id)) {
         // Also arm the removal gate: ShouldBlockRemoval only keeps a boss whose
         // death was suppressed, and blocking TriggerDead means AliveStateNetwork
         // .Dead never runs, so without this the entity is deleted anyway
@@ -1883,6 +1892,7 @@ bool ShouldBlockRemoval(std::int32_t id) {
     // freshly spawned 92082 (alive 1.5 s, never death-touched) left another
     // ghost, so "any guarded boss" is too wide. A boss whose Dead callback we
     // dropped is the only one worth keeping in the world.
+    if (!kBlockRemoval) return false;   // 1:1 dumpling chain: no removal gate
     if (!IsGuardedBossId(id)) return false;
     bool block = false;
     {
@@ -2681,7 +2691,9 @@ std::string InjectDumplingBuff(Runtime& r) {
         // purely by the timer in LockPass; the total-element guard below is the
         // only safety net.
         (void)dumpling_buffs;
-        if (real_dumplings > 0) {
+        // Now that 601500100/601500103 are OUR injection, the "real dumpling
+        // present" guard would skip every pass after the first one.
+        if (false && real_dumplings > 0) {
             LogOnce(static_cast<std::uint64_t>(playerId) << 8 | 12,
                 "real dumpling active (" + std::to_string(real_dumplings) +
                     " elements), injection skipped");
@@ -2740,24 +2752,34 @@ std::string InjectDumplingBuff(Runtime& r) {
              "System.Collections.Generic.List<Protocal.Cs.AttributeEntry>", "System.Int32",
              "System.Collections.Generic.List<Protocal.Cs.BattleLinkNode>", "System.Int32",
              "System.UInt64", "System.Int32"}, true);
-        std::int32_t configId = 300000;
+        // 1:1 replication of the dumpling: inject the elements the game itself
+        // puts on the player when a real 友爱团子 is eaten (measured 12:45:27:
+        // 601500100 + 601500103, alive ~25 s). 300000 was our own shell -- it
+        // ran ExecuteInjectElements but created no children (10:43), so it never
+        // produced the 600087 lock.
+        static constexpr std::int32_t kDumplingIds[] = {601500100, 601500103};
         std::int32_t zero = 0;
         std::int32_t target = playerId;
         std::uint64_t g = 0;
-        void* args[12] = {&configId, &zero, &target, &target, elem.data(), verify.data(),
-                          nullptr, &zero, nullptr, &zero, &g, &zero};
-        const std::span<void* const> argsSpan(args, 12);
-        // Marks the synchronous create+ExecuteInjectElements that happens inside
-        // this call, so InjectExecDetour can recognise it as ours even though the
-        // uid cannot be read back until the call returns.
-        g_inject_in_flight.store(true, std::memory_order_relaxed);
-        try {
-            r.Invoke(method, nullptr, argsSpan);
-        } catch (...) {
+        std::string injected_ids;
+        for (const auto configId : kDumplingIds) {
+            void* args[12] = {const_cast<std::int32_t*>(&configId), &zero, &target, &target,
+                              elem.data(), verify.data(), nullptr, &zero, nullptr, &zero,
+                              &g, &zero};
+            const std::span<void* const> argsSpan(args, 12);
+            // Marks the synchronous create+ExecuteInjectElements that happens
+            // inside this call, so InjectExecDetour can recognise it as ours
+            // even though the uid cannot be read back until the call returns.
+            g_inject_in_flight.store(true, std::memory_order_relaxed);
+            try {
+                r.Invoke(method, nullptr, argsSpan);
+            } catch (...) {
+                g_inject_in_flight.store(false, std::memory_order_relaxed);
+                throw;
+            }
             g_inject_in_flight.store(false, std::memory_order_relaxed);
-            throw;
+            injected_ids += std::to_string(configId) + ",";
         }
-        g_inject_in_flight.store(false, std::memory_order_relaxed);
         // Verify the buff really landed on the player: count the elements the
         // player carries and how many of them are BuffElement.
         std::int32_t element_total = -1;
@@ -2992,7 +3014,11 @@ std::map<std::int32_t, Held> live;
                     const auto max_now = Get<float>(r, property, "maxHp", "System.Single");
                     // Also recover from 0: with the death call blocked the entity can sit
                     // at 0 HP, and writing the floor back restores the 1% display.
-                    if (max_now > 0.f) {
+                    // 1:1 dumpling chain: no HP write-back. The dumpling never
+                    // restores HP; the bar simply stops because damage is
+                    // clamped at settlement. Writing it back is what made the
+                    // bar visibly bounce and masked the real damage.
+                    if (kA2WriteBack && max_now > 0.f) {
                         const auto floor_value = max_now * floor_percent / 10000.0f;
                         // Record what this fight actually did, for the report
                         // printed when the boss leaves the world.
