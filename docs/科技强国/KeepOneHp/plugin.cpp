@@ -103,6 +103,12 @@ constexpr std::int32_t kCeiling = 10000;
 constexpr bool kA2WriteBack = false;
 constexpr bool kBlockDeath = false;
 constexpr bool kBlockRemoval = false;
+// Warm-up: do not inject during the first seconds after the plugin loads.
+// Measured twice (13:51 with mode 100, 14:1x with 601500100 only): the game
+// crashed when the injection fired right as the world was loading, then ran
+// fine after the next login. Injecting only after the element system has
+// settled avoids that.
+constexpr auto kInjectWarmup = std::chrono::seconds(20);
 // The element channel is retried at this pace after a failure so a game-side
 // refusal cannot spawn one element per pass.
 constexpr auto kElementRetryDelay = std::chrono::seconds(5);
@@ -2615,6 +2621,12 @@ CabbirdStatusV1 CABBIRD_CALL InstallDeathHook(void*, const CabbirdIl2CppApiV2*) 
 // hand-assembled.
 std::string InjectDumplingBuff(Runtime& r) {
     try {
+        // Warm-up guard: see kInjectWarmup. The plugin records its start time on
+        // first use so a reload also restarts the window.
+        {
+            static const auto start = Clock::now();
+            if (Clock::now() - start < kInjectWarmup) return "skip: warmup";
+        }
         auto* elementSystem = r.Class("Lens.Gameplay.Modules.BigWorld.AliveElementSystem");
         auto* elementClass = r.Class("Lens.Gameplay.Modules.BigWorld.AddElementStruct");
         auto* verifyClass = r.Class("CustomBattleVerifyInfo");
