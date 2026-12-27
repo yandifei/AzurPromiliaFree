@@ -2699,6 +2699,20 @@ std::string InjectDumplingBuff(Runtime& r) {
                     " elements), injection skipped");
             return "skip: real dumpling active (" + std::to_string(real_dumplings) + ")";
         }
+        // Respect the category switches. The injected buff is GLOBAL: once it is
+        // on the player, the game applies its lock to whatever is attacked,
+        // including 普通奇波. Measured 2026-12-31 13:20: with "保证普通奇波只剩
+        // 一滴血" OFF, normal Chipos were still protected after the buff landed.
+        // So only inject when at least one GUARDED target exists -- the guard set
+        // is already filtered by Settings::boss / rare / normal.
+        {
+            std::int32_t enabled_targets = 0;
+            {
+                std::scoped_lock guard(g_guard_mutex);
+                enabled_targets = static_cast<std::int32_t>(g_guard_networks.size());
+            }
+            if (enabled_targets == 0) return "skip: no enabled target";
+        }
         if (shared > 48) return "skip: too many elements (" + std::to_string(shared) + ")";
 
         std::uint32_t align{};
