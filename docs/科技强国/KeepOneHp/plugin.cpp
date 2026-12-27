@@ -1262,7 +1262,7 @@ std::atomic_bool g_capture_saved{};
 //       "100" -> only 601500100 ; "103" -> only 601500103 ; else -> both
 std::int32_t DumplingMode(std::int32_t* ids, std::int32_t capacity) {
     if (ids == nullptr || capacity <= 0) return 0;
-    std::int32_t mode = 0;
+    std::int32_t mode = -1;   // -1 = file missing -> inject both
     try {
         char exe[MAX_PATH]{};
         if (GetModuleFileNameA(nullptr, exe, MAX_PATH) != 0) {
@@ -1281,7 +1281,9 @@ std::int32_t DumplingMode(std::int32_t* ids, std::int32_t capacity) {
         }
     } catch (...) {}
     std::int32_t count = 0;
-    if (mode == 100) {
+    if (mode == 0) {
+        return 0;             // "0" in the file = injection disabled (kill switch)
+    } else if (mode == 100) {
         ids[count++] = 601500100;
     } else if (mode == 103) {
         ids[count++] = 601500103;
@@ -2730,7 +2732,12 @@ std::string InjectDumplingBuff(Runtime& r) {
         (void)dumpling_buffs;
         // Now that 601500100/601500103 are OUR injection, the "real dumpling
         // present" guard would skip every pass after the first one.
-        if (false && real_dumplings > 0) {
+        // NEVER re-inject while the element is already present. Measured
+        // 13:51:22 (game crashed): the player had accumulated 52 elements
+        // because a fresh copy was injected every 5 s, each one adding elements
+        // that never expired. Presence is checked per id below, so only a truly
+        // expired buff is renewed.
+        if (real_dumplings > 0) {
             LogOnce(static_cast<std::uint64_t>(playerId) << 8 | 12,
                 "real dumpling active (" + std::to_string(real_dumplings) +
                     " elements), injection skipped");
@@ -2810,6 +2817,7 @@ std::string InjectDumplingBuff(Runtime& r) {
         // produced the 600087 lock.
         std::int32_t kDumplingIds[2]{};
         const auto dumpling_count = DumplingMode(kDumplingIds, 2);
+        if (dumpling_count <= 0) return "skip: injection disabled by mode file";
         std::int32_t zero = 0;
         std::int32_t target = playerId;
         std::uint64_t g = 0;
