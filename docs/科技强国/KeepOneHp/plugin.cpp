@@ -176,9 +176,13 @@ std::set<std::uint64_t> g_logged_locks;
 // is left alone. Value: (when suppressed, how many removals already blocked).
 std::mutex g_suppress_mutex;
 std::map<std::int32_t, std::pair<Clock::time_point, std::uint32_t>> g_suppress;
+std::set<std::int32_t> g_released;
 void NoteDeathSuppressed(std::int32_t id) {
     if (id <= 0) return;
     std::scoped_lock guard(g_suppress_mutex);
+    // A boss that was already released must stay released, otherwise the ghost
+    // is re-suppressed on the next lock pass and never goes away.
+    if (g_released.count(id) != 0) return;
     if (g_suppress.size() > 32) g_suppress.clear();
     g_suppress[id] = {Clock::now(), 0};
 }
@@ -1894,6 +1898,10 @@ bool ShouldBlockRemoval(std::int32_t id) {
                 // Expired, or we already kept it three times: hand the entity
                 // back so a ghost can never pile up forever.
                 g_suppress.erase(it);
+                // Remember it: the lock pass re-registers every guarded boss
+                // (measured 12:52:39, ghosts 96145/96535 came back), which would
+                // suppress them again and the ghost would live forever.
+                if (g_released.size() < 256) g_released.insert(id);
             } else {
                 ++it->second.second;
                 block = true;
