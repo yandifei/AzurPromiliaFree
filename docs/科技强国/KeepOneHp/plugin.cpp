@@ -109,6 +109,15 @@ constexpr bool kBlockRemoval = false;
 // fine after the next login. Injecting only after the element system has
 // settled avoids that.
 constexpr auto kInjectWarmup = std::chrono::seconds(20);
+// Namespace scope on purpose: function-local statics (even trivial ones such as
+// std::atomic) pull in MSVC's thread-safe-init guard, which needs TLS, and the
+// loader rejects the whole plugin with "unsupported-static-tls"
+// (measured 14:43:38, plugin could not even be enabled).
+std::atomic<std::int64_t> g_last_enabled_ms{0};
+int g_last_boss_setting = -1;
+int g_last_rare_setting = -1;
+int g_last_normal_setting = -1;
+Clock::time_point g_warmup_start{};
 // The element channel is retried at this pace after a failure so a game-side
 // refusal cannot spawn one element per pass.
 constexpr auto kElementRetryDelay = std::chrono::seconds(5);
@@ -2641,10 +2650,8 @@ std::string InjectDumplingBuff(Runtime& r) {
     try {
         // Warm-up guard: see kInjectWarmup. The plugin records its start time on
         // first use so a reload also restarts the window.
-        {
-            static const auto start = Clock::now();
-            if (Clock::now() - start < kInjectWarmup) return "skip: warmup";
-        }
+        if (g_warmup_start == Clock::time_point{}) g_warmup_start = Clock::now();
+        if (Clock::now() - g_warmup_start < kInjectWarmup) return "skip: warmup";
         auto* elementSystem = r.Class("Lens.Gameplay.Modules.BigWorld.AliveElementSystem");
         auto* elementClass = r.Class("Lens.Gameplay.Modules.BigWorld.AddElementStruct");
         auto* verifyClass = r.Class("CustomBattleVerifyInfo");
@@ -2801,7 +2808,6 @@ std::string InjectDumplingBuff(Runtime& r) {
         // category (e.g. 普通奇波 with its switch off) stops being protected
         // instead of waiting for the ~25 s natural expiry.
         {
-            static std::atomic<std::int64_t> last_enabled_ms{0};
             std::int32_t enabled_targets = 0;
             {
                 std::scoped_lock guard(g_guard_mutex);
@@ -2809,9 +2815,9 @@ std::string InjectDumplingBuff(Runtime& r) {
             }
             const auto now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                 Clock::now().time_since_epoch()).count();
-            if (enabled_targets > 0) last_enabled_ms.store(now_ms);
+            if (enabled_targets > 0) g_last_enabled_ms.store(now_ms);
             if (enabled_targets == 0) {
-                const auto idle_ms = now_ms - last_enabled_ms.load();
+                const auto idle_ms = now_ms - g_last_enabled_ms.load();
                 if (real_dumplings > 0 && idle_ms > 3000) {
                     try {
                         auto* release = r.Method(elementSystem, "FreeElementByConfigID",
@@ -3755,12 +3761,12 @@ void CABBIRD_CALL Update(void*, double) {
         // the "has an enabled target" test kept passing and the buff was never
         // released.
         {
-            static int last_boss = -1, last_rare = -1, last_normal = -1;
-            if (effective.boss != last_boss || effective.rare != last_rare ||
-                effective.normal != last_normal) {
-                last_boss = effective.boss;
-                last_rare = effective.rare;
-                last_normal = effective.normal;
+            if (effective.boss != g_last_boss_setting ||
+                effective.rare != g_last_rare_setting ||
+                effective.normal != g_last_normal_setting) {
+                g_last_boss_setting = effective.boss;
+                g_last_rare_setting = effective.rare;
+                g_last_normal_setting = effective.normal;
                 std::scoped_lock guard(g_guard_mutex);
                 g_guard_networks.clear();
                 g_guard_entities.clear();
