@@ -3335,11 +3335,13 @@ CabbirdStatusV1 CABBIRD_CALL DropDumplingBuff(void* raw, const CabbirdIl2CppApiV
         if (playerId <= 0) return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
         auto* release = r.Method(elementSystem, "FreeElementByConfigID", "System.Void",
             {"System.Int32", "System.Int32"}, true);
-        for (const auto config : {601500100, 601500103}) {
-            std::int32_t cfg = config;
-            std::int32_t who = playerId;
-            r.Invoke(release, nullptr, {&cfg, &who});
-        }
+        // Only 601500100 is injected by this plugin (601500103 is not part of
+        // the working configuration), so only that one is released.
+        // Verified by the user: FreeElementByConfigID(601500100, playerId) does
+        // remove the buff; the argument order is (configId, entityId).
+        std::int32_t cfg = 601500100;
+        std::int32_t who = playerId;
+        r.Invoke(release, nullptr, {&cfg, &who});
         if (g_core && g_core->log)
             g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                 StringView("dumpling buff dropped on disable"));
