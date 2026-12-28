@@ -3316,6 +3316,38 @@ std::map<std::int32_t, Held> live;
     }
 }
 
+// Drops the injected dumpling element from the main player. Called when the
+// plugin is switched OFF, or when no enabled-category target is around, so a
+// disabled category (e.g. 普通奇波 with its switch off) stops being protected
+// instead of waiting for the buff's natural expiry.
+CabbirdStatusV1 CABBIRD_CALL DropDumplingBuff(void* raw, const CabbirdIl2CppApiV2* api) noexcept {
+    auto& state = *static_cast<State*>(raw);
+    try {
+        if (!api || api->struct_size < sizeof(*api) || api->api_version != 2)
+            return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
+        Runtime r(*api, &state.cache);
+        auto* elementSystem = r.Class("Lens.Gameplay.Modules.BigWorld.AliveElementSystem");
+        if (elementSystem == nullptr) return Status(CABBIRD_STATUS_V1_NOT_FOUND);
+        auto* playerHandle = r.Invoke(r.Method(kManager, "get_MainPlayer", kHandle, {}, true));
+        auto* playerData = DataOf(r, playerHandle);
+        if (playerData == nullptr) return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
+        const auto playerId = Get<std::int32_t>(r, playerData, "entityId", kInt);
+        if (playerId <= 0) return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
+        auto* release = r.Method(elementSystem, "FreeElementByConfigID", "System.Void",
+            {"System.Int32", "System.Int32"}, true);
+        for (const auto config : {601500100, 601500103}) {
+            std::int32_t cfg = config;
+            std::int32_t who = playerId;
+            r.Invoke(release, nullptr, {&cfg, &who});
+        }
+        if (g_core && g_core->log)
+            g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                StringView("dumpling buff dropped on disable"));
+        return Status(CABBIRD_STATUS_V1_OK);
+    } catch (...) {
+        return Status(CABBIRD_STATUS_V1_FAILED);
+    }
+}
 CabbirdStatusV1 CABBIRD_CALL ReleaseAll(void* raw, const CabbirdIl2CppApiV2* api) noexcept {
     auto& state = *static_cast<State*>(raw);
     try {
@@ -3716,6 +3748,23 @@ void CABBIRD_CALL Update(void*, double) {
             std::scoped_lock guard(g_lock);
             effective = g_effective;
         }
+        // Category switches changed -> drop the stale guard entries. Measured
+        // 14:31: guards=12 stayed registered after 普通奇波 was switched off, so
+        // the "has an enabled target" test kept passing and the buff was never
+        // released.
+        {
+            static int last_boss = -1, last_rare = -1, last_normal = -1;
+            if (effective.boss != last_boss || effective.rare != last_rare ||
+                effective.normal != last_normal) {
+                last_boss = effective.boss;
+                last_rare = effective.rare;
+                last_normal = effective.normal;
+                std::scoped_lock guard(g_guard_mutex);
+                g_guard_networks.clear();
+                g_guard_entities.clear();
+                g_guard_count.store(0, std::memory_order_relaxed);
+            }
+        }
         // Report every switch change once, whichever input produced it.
         if (effective.enabled != (g_reported_enabled ? 1 : 0)) {
             g_reported_enabled = effective.enabled != 0;
@@ -3726,6 +3775,12 @@ void CABBIRD_CALL Update(void*, double) {
                 g_applied = false;
                 g_next_pass = {};
                 static_cast<void>(g_il2cpp->with_runtime_v2(g_il2cpp->user, ReleaseAll, &g_state));
+                // Also drop the injected buff: ReleaseAll only clears the locks
+                // this plugin created, not the element sitting on the player
+                // (measured 14:32: switching the plugin off left the buff icon
+                // up indefinitely).
+                static_cast<void>(g_il2cpp->with_runtime_v2(
+                    g_il2cpp->user, DropDumplingBuff, &g_state));
             }
             return;
         }
