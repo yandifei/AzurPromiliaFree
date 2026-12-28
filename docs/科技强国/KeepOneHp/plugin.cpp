@@ -107,7 +107,14 @@ constexpr bool kBlockRemoval = false;
 // game itself attaches through the injected 601500100 buff (600087, 9 %), and
 // stop creating/forcing our own LockHpElement. Per-category switches are then
 // implemented purely by removing the native lock from disabled targets.
-constexpr bool kUseNativeBuffLock = true;
+// 2026-12-31 16:40: back to PER-TARGET lock elements. The "global buff + remove
+// per entity" design was rejected by the user for a fatal reason: while the buff
+// is up, every hit on a disabled category gets locked at settlement and removing
+// the lock afterwards cannot restore that hit. So the plugin creates the lock
+// element only on the targets whose category is enabled, and never injects the
+// player buff.
+constexpr bool kUseNativeBuffLock = false;
+constexpr bool kInjectGlobalBuff = false;
 // Warm-up: do not inject during the first seconds after the plugin loads.
 // Measured twice (13:51 with mode 100, 14:1x with 601500100 only): the game
 // crashed when the injection fired right as the world was loading, then ran
@@ -365,9 +372,23 @@ void ResolveEnums(Runtime& r, State& state) {
 //   Normal  - ordinary wild Kibo; one unit floor, raw channel is enough and the
 //             element channel is added when it is available.
 Category CategoryOf(const State& state, std::int32_t kind, std::int32_t special,
-    std::int32_t monster_type) {
+                    std::int32_t monster_type) {
     if (kind == state.boss || monster_type == state.monster_boss) return Category::Boss;
     return special == state.rarity.normal ? Category::Normal : Category::Special;
+}
+// Extra variant signals, same ones the GlobalExtermination plugin uses to protect
+// 特殊奇波 (see its README: SpecialTypeParam / IsFlash / ColorfulId).
+// Any hit here upgrades the target to Category::Special.
+bool VariantLooksSpecial(Runtime& r, Object* data) {
+    try {
+        const auto flash = Get<bool>(r, data, "IsFlash", "System.Boolean");
+        if (flash) return true;
+    } catch (...) {}
+    try {
+        const auto colorful = Get<std::int32_t>(r, data, "ColorfulId", kInt);
+        if (colorful > 0) return true;
+    } catch (...) {}
+    return false;
 }
 
 // ---- per-category protection policy (module boundary) ----------------------
@@ -2699,6 +2720,11 @@ CabbirdStatusV1 CABBIRD_CALL InstallDeathHook(void*, const CabbirdIl2CppApiV2*) 
 // hand-assembled.
 std::string InjectDumplingBuff(Runtime& r) {
     try {
+        // Global buff injection is OFF (kInjectGlobalBuff=false): protection is
+        // now applied per target through the element lock, so the player never
+        // carries 601500100 and a disabled category can never be re-locked by an
+        // already-settled hit.
+        if (!kInjectGlobalBuff) return "skip: global buff disabled";
         // Warm-up guard: see kInjectWarmup. The plugin records its start time on
         // first use so a reload also restarts the window.
         if (g_warmup_start == Clock::time_point{}) g_warmup_start = Clock::now();
@@ -3154,7 +3180,9 @@ std::map<std::int32_t, Held> live;
                     // it rather than locking something the user did not select.
                     continue;
                 }
-                const auto category = CategoryOf(state, kind, special, monster_type);
+                auto category = CategoryOf(state, kind, special, monster_type);
+                if (category == Category::Normal && VariantLooksSpecial(r, data))
+                    category = Category::Special;
                 if (category == Category::Boss) boss_seen = true;
                 if (!Wanted(category, settings)) {
                     // Category switched OFF: pull the native lock off this target
