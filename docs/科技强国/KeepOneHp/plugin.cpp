@@ -122,6 +122,12 @@ constexpr auto kInjectWarmup = std::chrono::seconds(0);
 // loader rejects the whole plugin with "unsupported-static-tls"
 // (measured 14:43:38, plugin could not even be enabled).
 std::atomic<std::int64_t> g_last_enabled_ms{0};
+// Which category the player last DEALT DAMAGE to. The board state ("a boss is
+// somewhere in AOI") is the wrong trigger: with the buff up every hit on a
+// disabled category gets locked at settlement, and removing the lock afterwards
+// cannot undo that hit (user 16:2x). So the buff follows the last hit instead.
+std::atomic<std::int64_t> g_last_hit_enabled_ms{0};
+std::atomic<std::int64_t> g_last_hit_disabled_ms{0};
 // Release requests for targets whose category is not enabled. Filled from the
 // damage hook (no Runtime available there) and drained by the lock pass.
 constexpr std::uint32_t kReleaseQueueSize = 64;
@@ -853,6 +859,16 @@ void GuardRecord(void* record) {
                 g_pass_tick.load(std::memory_order_relaxed) -
                     slot->tick.load(std::memory_order_relaxed) > 40)
                 slot = nullptr; // stale: target no longer refreshed by a lock pass
+            // Record which category the player is actually hitting. The buff is
+            // driven by this, not by "a boss exists in AOI".
+            {
+                const auto now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                    Clock::now().time_since_epoch()).count();
+                if (slot != nullptr)
+                    g_last_hit_enabled_ms.store(now_ms, std::memory_order_relaxed);
+                else if (entity != 0)
+                    g_last_hit_disabled_ms.store(now_ms, std::memory_order_relaxed);
+            }
             // Per-category protection: the injected buff is global, so any hit on
             // a target whose category is NOT enabled must have its lock element
             // (600087) removed. The id is queued here and released by the next
@@ -2776,17 +2792,21 @@ std::string InjectDumplingBuff(Runtime& r) {
         // return, otherwise the buff is never dropped (measured 15:5x: after
         // leaving the boss the buff and every target's 600087 stayed forever).
         {
-            std::int32_t enabled_targets = 0;
-            {
-                std::scoped_lock guard(g_guard_mutex);
-                enabled_targets = static_cast<std::int32_t>(g_guard_networks.size());
-            }
             const auto now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                 Clock::now().time_since_epoch()).count();
-            if (enabled_targets > 0) g_last_enabled_ms.store(now_ms);
-            if (enabled_targets == 0) {
-                const auto idle_ms = now_ms - g_last_enabled_ms.load();
-                if (real_dumplings > 0 && idle_ms > 3000) {
+            const auto last_enabled_hit = g_last_hit_enabled_ms.load(std::memory_order_relaxed);
+            const auto last_disabled_hit = g_last_hit_disabled_ms.load(std::memory_order_relaxed);
+            // Buff is allowed only while the player is actually hitting an
+            // enabled category. A boss merely standing in AOI no longer keeps it
+            // alive, so switching to a disabled category drops protection
+            // instead of re-locking every hit (user's point, 16:2x).
+            const bool engaging_enabled =
+                last_enabled_hit > last_disabled_hit &&
+                (now_ms - last_enabled_hit) <= 5000;
+            if (!engaging_enabled) {
+                if (real_dumplings > 0 &&
+                    (now_ms - (last_enabled_hit > last_disabled_hit ? last_enabled_hit
+                                                                    : last_disabled_hit)) > 1000) {
                     try {
                         auto* release = r.Method(elementSystem, "FreeElementByConfigID",
                             "System.Void", {"System.Int32", "System.Int32"}, true);
@@ -2794,10 +2814,10 @@ std::string InjectDumplingBuff(Runtime& r) {
                         std::int32_t who = playerId;
                         r.Invoke(release, nullptr, {&config, &who});
                         LogOnce((static_cast<std::uint64_t>(playerId) << 8) | 18,
-                            "buff released: no enabled target");
+                            "buff released: not engaging an enabled target");
                     } catch (...) {}
                 }
-                return "skip: no enabled target";
+                return "skip: not engaging an enabled target";
             }
         }
         if (real_dumplings > 0) {
