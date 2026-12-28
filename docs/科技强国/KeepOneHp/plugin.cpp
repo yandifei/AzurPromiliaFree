@@ -3130,12 +3130,14 @@ std::map<std::int32_t, Held> live;
                     // Category switched OFF: pull the native lock off this target
                     // so it can be killed. Rate limited (every ~10th pass) because
                     // this loop runs every 20 ms and the API call is not free.
-                    if ((g_pass_tick.load(std::memory_order_relaxed) % 10) == 0) {
-                        try {
-                            const auto skipped_id = Get<std::int32_t>(r, data, "entityId", kInt);
-                            if (skipped_id > 0) QueueLockRelease(skipped_id);
-                        } catch (...) {}
-                    }
+                    // One release request per pass. The pass cadence is the UI
+                    // "刷新间隔" (default 300 ms), so this is ~3 calls/s per
+                    // disabled target -- cheap, and the target stays unlocked
+                    // instead of flickering back on.
+                    try {
+                        const auto skipped_id = Get<std::int32_t>(r, data, "entityId", kInt);
+                        if (skipped_id > 0) QueueLockRelease(skipped_id);
+                    } catch (...) {}
                     continue;
                 }
                 const auto entity = Get<std::int32_t>(r, data, "entityId", kInt);
@@ -3924,8 +3926,11 @@ void CABBIRD_CALL Update(void*, double) {
         // bar is visibly below the floor. It does NOT stop the server-side death
         // (measured 12:01: death at 59 % client HP, batch triggerDead), so this
         // is a visual fix only -- see the doc section 46.
-        g_next_pass = now + std::chrono::milliseconds(
-            (std::min)(ClampInterval(effective.interval), 20u));
+        // The pass cadence is exactly what the UI says ("刷新间隔", 10-5000 ms).
+        // The old min(..., 20 ms) clamp was only there for the A2 write-back,
+        // which is now disabled (kA2WriteBack=false); keeping it made the UI
+        // interval meaningless and hid the real cost.
+        g_next_pass = now + std::chrono::milliseconds(ClampInterval(effective.interval));
         PassRequest request{&g_state, effective};
         static_cast<void>(g_il2cpp->with_runtime_v2(g_il2cpp->user, LockPass, &request));
     } catch (...) {}
