@@ -398,6 +398,55 @@ bool VariantLooksSpecial(Runtime& r, Object* data) {
     } catch (...) {}
     return false;
 }
+// PROBE (2026-12-31 16:5x): dump EVERY element on a target instead of assuming
+// which config id the buff attaches. "What element does 601500100 put on a boss"
+// must be answered by this dump, not by an old log line.
+std::mutex g_target_dump_mutex;
+std::map<std::int32_t, Clock::time_point> g_target_dump_last;
+void DumpTargetElements(Runtime& r, Object* data, std::int32_t entity) {
+    try {
+        if (data == nullptr) return;
+        {
+            std::scoped_lock guard(g_target_dump_mutex);
+            auto& last = g_target_dump_last[entity];
+            if (last != Clock::time_point{} &&
+                Clock::now() - last < std::chrono::seconds(2))
+                return;
+            last = Clock::now();
+            if (g_target_dump_last.size() > 64) g_target_dump_last.clear();
+        }
+        auto* elements = ElementPropertyOf(r, data);
+        if (elements == nullptr) return;
+        for (const char* getter : {"get_existElements", "get_injectedElements"}) {
+            auto* list = r.Invoke(r.Method(ClassOf(r, elements), getter, "@ref"), elements);
+            std::string line;
+            std::int32_t count = 0;
+            for (auto* el : r.Items(list, 64)) {
+                try {
+                    const auto name = r.View().TypeName(
+                        r.Api().v1.il2cpp_class_get_type(ClassOf(r, el)));
+                    const auto cfg = *reinterpret_cast<const std::int32_t*>(
+                        static_cast<const std::uint8_t*>(
+                            static_cast<const void*>(el)) + 0xD8);
+                    const auto uid = *reinterpret_cast<const std::uint64_t*>(
+                        static_cast<const std::uint8_t*>(
+                            static_cast<const void*>(el)) + 0xB0);
+                    if (line.size() < 700)
+                        line += std::to_string(cfg) + "@" + std::to_string(uid) +
+                            "(" + name + ") ";
+                    ++count;
+                } catch (...) {}
+            }
+            if (g_core && g_core->log) {
+                const auto msg = std::string("targetElems: entity=") +
+                    std::to_string(entity) + " list=" + getter +
+                    " n=" + std::to_string(count) + " " + line;
+                g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    StringView(msg));
+            }
+        }
+    } catch (...) {}
+}
 
 // ---- per-category protection policy (module boundary) ----------------------
 // One place that answers "does this category get protected, and at what floor".
@@ -3203,12 +3252,16 @@ std::map<std::int32_t, Held> live;
                     // instead of flickering back on.
                     try {
                         const auto skipped_id = Get<std::int32_t>(r, data, "entityId", kInt);
-                        if (skipped_id > 0) QueueLockRelease(skipped_id);
+                        if (skipped_id > 0) {
+                            QueueLockRelease(skipped_id);
+                            if (kProbeDumplingChain) DumpTargetElements(r, data, skipped_id);
+                        }
                     } catch (...) {}
                     continue;
                 }
                 const auto entity = Get<std::int32_t>(r, data, "entityId", kInt);
                 if (entity <= 0 || EntityDead(r, entity)) continue;
+                if (kProbeDumplingChain) DumpTargetElements(r, data, entity);
                 const auto version = Get<std::int32_t>(r, data, "version", kInt);
                 const auto now = Clock::now();
                 auto found = state.held.find(entity);
