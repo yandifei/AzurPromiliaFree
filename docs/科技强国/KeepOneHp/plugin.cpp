@@ -103,6 +103,11 @@ constexpr std::int32_t kCeiling = 10000;
 constexpr bool kA2WriteBack = false;
 constexpr bool kBlockDeath = false;
 constexpr bool kBlockRemoval = false;
+// Native-lock mode (2026-12-31 15:30, user's architecture): rely on the lock the
+// game itself attaches through the injected 601500100 buff (600087, 9 %), and
+// stop creating/forcing our own LockHpElement. Per-category switches are then
+// implemented purely by removing the native lock from disabled targets.
+constexpr bool kUseNativeBuffLock = true;
 // Warm-up: do not inject during the first seconds after the plugin loads.
 // Measured twice (13:51 with mode 100, 14:1x with 601500100 only): the game
 // crashed when the injection fired right as the world was loading, then ran
@@ -3127,7 +3132,16 @@ std::map<std::int32_t, Held> live;
                 held.index = index;
                 // Always re-assert: the dumpling does not skip passes. The interval
                 // still bounds the work because LockPass itself runs on that cadence.
-                EnsureLock(r, data, held, FloorOf(category), total, force, category);
+                // Native-lock mode: the injected 601500100 buff already makes the
+                // game put its own LockHpElement (600087) on every attacked
+                // target, so the plugin no longer creates a lock of its own.
+                // Keeping our element would override the native percentage (we
+                // used 100 = 1 %, the game uses 900 = 9 %) and is what produced
+                // the bouncing bar. Per-category control is done by REMOVING the
+                // native lock from targets whose switch is off (see the release
+                // queue drained at the top of this function).
+                if (!kUseNativeBuffLock)
+                    EnsureLock(r, data, held, FloorOf(category), total, force, category);
                 // A2 experiment: the lock only clamps ChangeHP, while phase HP is
                 // written by SetHp from the server. Read the current bar and write the
                 // floor back when it has gone below, so the death threshold is never
