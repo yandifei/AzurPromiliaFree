@@ -115,6 +115,14 @@ constexpr bool kBlockRemoval = false;
 // player buff.
 constexpr bool kUseNativeBuffLock = false;
 constexpr bool kInjectGlobalBuff = false;
+// PROBE MODE (2026-12-31 16:50, user request): temporarily inject the dumpling
+// buff AND keep the per-target locks, so the element chain that gives a BOSS its
+// lock element can be traced with the existing hooks:
+//   setChild:  parentCfg=<buff> childCfg=<lock> childExec=<target>
+//   parseChild: parentCfg=<buff> childCfg=<lock>
+//   lockExec:  cfg=600087 attacker/execute/source=<target> low=<floor>
+// Set back to false once the chain is understood.
+constexpr bool kProbeDumplingChain = true;
 // Warm-up: do not inject during the first seconds after the plugin loads.
 // Measured twice (13:51 with mode 100, 14:1x with 601500100 only): the game
 // crashed when the injection fired right as the world was loading, then ran
@@ -2724,7 +2732,8 @@ std::string InjectDumplingBuff(Runtime& r) {
         // now applied per target through the element lock, so the player never
         // carries 601500100 and a disabled category can never be re-locked by an
         // already-settled hit.
-        if (!kInjectGlobalBuff) return "skip: global buff disabled";
+        if (!kInjectGlobalBuff && !kProbeDumplingChain)
+            return "skip: global buff disabled";
         // Warm-up guard: see kInjectWarmup. The plugin records its start time on
         // first use so a reload also restarts the window.
         if (g_warmup_start == Clock::time_point{}) g_warmup_start = Clock::now();
