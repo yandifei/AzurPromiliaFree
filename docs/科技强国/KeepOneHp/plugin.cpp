@@ -114,6 +114,16 @@ constexpr auto kInjectWarmup = std::chrono::seconds(20);
 // loader rejects the whole plugin with "unsupported-static-tls"
 // (measured 14:43:38, plugin could not even be enabled).
 std::atomic<std::int64_t> g_last_enabled_ms{0};
+// Release requests for targets whose category is not enabled. Filled from the
+// damage hook (no Runtime available there) and drained by the lock pass.
+constexpr std::uint32_t kReleaseQueueSize = 64;
+std::atomic<std::int32_t> g_release_queue[kReleaseQueueSize]{};
+std::atomic<std::uint32_t> g_release_queue_pos{0};
+void QueueLockRelease(std::int32_t id) {
+    if (id <= 0) return;
+    g_release_queue[g_release_queue_pos.fetch_add(1, std::memory_order_relaxed) %
+        kReleaseQueueSize].store(id, std::memory_order_relaxed);
+}
 int g_last_boss_setting = -1;
 int g_last_rare_setting = -1;
 int g_last_normal_setting = -1;
@@ -835,6 +845,23 @@ void GuardRecord(void* record) {
                 g_pass_tick.load(std::memory_order_relaxed) -
                     slot->tick.load(std::memory_order_relaxed) > 40)
                 slot = nullptr; // stale: target no longer refreshed by a lock pass
+            // Per-category protection: the injected buff is global, so any hit on
+            // a target whose category is NOT enabled must have its lock element
+            // (600087) removed. The id is queued here and released by the next
+            // lock pass, which is the only place with a Runtime handle.
+            if (slot == nullptr && entity != 0) {
+                std::int32_t target_id = 0;
+                try {
+                    const auto data = *reinterpret_cast<const std::uintptr_t*>(
+                        reinterpret_cast<const std::uint8_t*>(entity) + 0x18);
+                    if (data > 0x10000) {
+                        target_id = *reinterpret_cast<const std::int32_t*>(
+                            reinterpret_cast<const std::uint8_t*>(data) + 0x130);
+                    }
+                } catch (...) {}
+                if (target_id > 0 && target_id < 100000000)
+                    QueueLockRelease(target_id);
+            }
             if (slot != nullptr) {
                 g_dmg_guarded.fetch_add(1, std::memory_order_relaxed);
                 g_dmg_lock.store(raw[0x68], std::memory_order_relaxed);
@@ -2918,6 +2945,29 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
             return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
         Runtime r(*api, &state.cache);
         ResolveEnums(r, state);
+        // Drain per-category release requests queued by the damage hook: the
+        // buff is global, so a target whose category is switched OFF has to have
+        // its lock element pulled off (600087 from the buff, 705283762 ours).
+        {
+            auto* elementSystem = r.Class("Lens.Gameplay.Modules.BigWorld.AliveElementSystem");
+            if (elementSystem != nullptr) {
+                auto* release = r.Method(elementSystem, "FreeElementByConfigID", "System.Void",
+                    {"System.Int32", "System.Int32"}, true);
+                for (std::uint32_t i = 0; i < kReleaseQueueSize; ++i) {
+                    const auto id = g_release_queue[i].exchange(0, std::memory_order_relaxed);
+                    if (id <= 0) continue;
+                    try {
+                        for (const auto config : {600087, 705283762}) {
+                            std::int32_t cfg = config;
+                            std::int32_t who = id;
+                            r.Invoke(release, nullptr, {&cfg, &who});
+                        }
+                        LogOnce((static_cast<std::uint64_t>(id) << 8) | 19,
+                            "lock released (category disabled): entity=" + std::to_string(id));
+                    } catch (...) {}
+                }
+            }
+        }
 
 std::map<std::int32_t, Held> live;
         g_pass_tick.fetch_add(1, std::memory_order_relaxed);
