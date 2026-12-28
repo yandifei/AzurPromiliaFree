@@ -2836,6 +2836,16 @@ std::string InjectDumplingBuff(Runtime& r) {
             if (elem.size() >= 24) {
                 std::memset(elem.data() + 8, 0, 16);
             }
+            // Duration: the captured copy keeps whatever the real dumpling had
+            // (~25 s), which means the buff expires and has to be re-injected.
+            // Set it to a very long value instead so ONE injection lasts until we
+            // remove it explicitly (user request 16:17: "改为该类型最长时间").
+            // AddElementStruct.duration is a Single at by-value offset 0x60
+            // (dump 0x70 minus the 0x10 value-type header).
+            if (elem.size() >= 0x64) {
+                const float long_duration = 1.0e9f;   // ~31 years, far below FLT_MAX
+                std::memcpy(elem.data() + 0x60, &long_duration, sizeof(long_duration));
+            }
             // Layer is the first field of the by-value struct; report it so the
             // log shows how many layers the dumpling actually applies.
             if (elem.size() >= 4) {
