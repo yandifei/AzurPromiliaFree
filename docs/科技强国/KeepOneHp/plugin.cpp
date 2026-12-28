@@ -2762,7 +2762,10 @@ std::string InjectDumplingBuff(Runtime& r) {
         (void)dumpling_buffs;
         // Now that 601500100/601500103 are OUR injection, the "real dumpling
         // present" guard would skip every pass after the first one.
-        if (false && real_dumplings > 0) {
+        // Never re-inject while the buff is already on the player. Without this
+        // the plugin re-added it every 5 s (measured 15:49, fresh uid each time),
+        // which kept re-locking targets whose category switch was OFF.
+        if (real_dumplings > 0) {
             LogOnce(static_cast<std::uint64_t>(playerId) << 8 | 12,
                 "real dumpling active (" + std::to_string(real_dumplings) +
                     " elements), injection skipped");
@@ -2972,6 +2975,16 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                     } catch (...) {}
                 }
             }
+        }
+        // Rebuild the guard set from scratch every pass. It used to only ever
+        // grow, so after switching 普通奇波 off the stale entries kept making
+        // "there is an enabled target" true and the buff was maintained forever
+        // (measured 14:31 guards=12, 15:49 endless re-injection).
+        {
+            std::scoped_lock guard(g_guard_mutex);
+            g_guard_networks.clear();
+            g_guard_entities.clear();
+            g_guard_count.store(0, std::memory_order_relaxed);
         }
 
 std::map<std::int32_t, Held> live;
