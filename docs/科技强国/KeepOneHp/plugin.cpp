@@ -113,7 +113,10 @@ constexpr bool kUseNativeBuffLock = true;
 // crashed when the injection fired right as the world was loading, then ran
 // fine after the next login. Injecting only after the element system has
 // settled avoids that.
-constexpr auto kInjectWarmup = std::chrono::seconds(20);
+// Warm-up disabled (15:55 user request): the earlier "crash on login" was stale
+// code running after a DLL swap without a full game restart, not injection
+// timing. Keeping this at 0 makes protection available immediately.
+constexpr auto kInjectWarmup = std::chrono::seconds(0);
 // Namespace scope on purpose: function-local statics (even trivial ones such as
 // std::atomic) pull in MSVC's thread-safe-init guard, which needs TLS, and the
 // loader rejects the whole plugin with "unsupported-static-tls"
@@ -2765,6 +2768,38 @@ std::string InjectDumplingBuff(Runtime& r) {
         // Never re-inject while the buff is already on the player. Without this
         // the plugin re-added it every 5 s (measured 15:49, fresh uid each time),
         // which kept re-locking targets whose category switch was OFF.
+        // NOTE: the enabled-target check and the release path run FIRST (below),
+        // otherwise this early return would skip the release forever -- measured
+        // 15:5x: buff stayed after leaving the boss and locked targets kept their
+        // 600087 because this early return never reached the release block.
+        // Release / skip decision MUST happen before any "already present" early
+        // return, otherwise the buff is never dropped (measured 15:5x: after
+        // leaving the boss the buff and every target's 600087 stayed forever).
+        {
+            std::int32_t enabled_targets = 0;
+            {
+                std::scoped_lock guard(g_guard_mutex);
+                enabled_targets = static_cast<std::int32_t>(g_guard_networks.size());
+            }
+            const auto now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                Clock::now().time_since_epoch()).count();
+            if (enabled_targets > 0) g_last_enabled_ms.store(now_ms);
+            if (enabled_targets == 0) {
+                const auto idle_ms = now_ms - g_last_enabled_ms.load();
+                if (real_dumplings > 0 && idle_ms > 3000) {
+                    try {
+                        auto* release = r.Method(elementSystem, "FreeElementByConfigID",
+                            "System.Void", {"System.Int32", "System.Int32"}, true);
+                        std::int32_t config = 601500100;   // the only buff we inject
+                        std::int32_t who = playerId;
+                        r.Invoke(release, nullptr, {&config, &who});
+                        LogOnce((static_cast<std::uint64_t>(playerId) << 8) | 18,
+                            "buff released: no enabled target");
+                    } catch (...) {}
+                }
+                return "skip: no enabled target";
+            }
+        }
         if (real_dumplings > 0) {
             LogOnce(static_cast<std::uint64_t>(playerId) << 8 | 12,
                 "real dumpling active (" + std::to_string(real_dumplings) +
@@ -3091,7 +3126,18 @@ std::map<std::int32_t, Held> live;
                 }
                 const auto category = CategoryOf(state, kind, special, monster_type);
                 if (category == Category::Boss) boss_seen = true;
-                if (!Wanted(category, settings)) continue;
+                if (!Wanted(category, settings)) {
+                    // Category switched OFF: pull the native lock off this target
+                    // so it can be killed. Rate limited (every ~10th pass) because
+                    // this loop runs every 20 ms and the API call is not free.
+                    if ((g_pass_tick.load(std::memory_order_relaxed) % 10) == 0) {
+                        try {
+                            const auto skipped_id = Get<std::int32_t>(r, data, "entityId", kInt);
+                            if (skipped_id > 0) QueueLockRelease(skipped_id);
+                        } catch (...) {}
+                    }
+                    continue;
+                }
                 const auto entity = Get<std::int32_t>(r, data, "entityId", kInt);
                 if (entity <= 0 || EntityDead(r, entity)) continue;
                 const auto version = Get<std::int32_t>(r, data, "version", kInt);
