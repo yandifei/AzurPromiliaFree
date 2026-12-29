@@ -2899,9 +2899,15 @@ std::string InjectDumplingBuff(Runtime& r) {
                     try {
                         auto* release = r.Method(elementSystem, "FreeElementByConfigID",
                             "System.Void", {"System.Int32", "System.Int32"}, true);
-                        std::int32_t config = 601500100;   // the only buff we inject
-                        std::int32_t who = playerId;
-                        r.Invoke(release, nullptr, {&config, &who});
+                        // Cleanup for a CLEAN BASELINE: strip every dumpling
+                        // element, including the 601500103 remnant, so the
+                        // player carries nothing while testing (user 3:0x:
+                        // leftovers on the player pollute the BOSS baseline).
+                        for (const auto config : {601500100, 601500103}) {
+                            std::int32_t cfg_value = config;
+                            std::int32_t who = playerId;
+                            r.Invoke(release, nullptr, {&cfg_value, &who});
+                        }
                         LogOnce((static_cast<std::uint64_t>(playerId) << 8) | 18,
                             "buff released: all category switches OFF");
                     } catch (...) {}
