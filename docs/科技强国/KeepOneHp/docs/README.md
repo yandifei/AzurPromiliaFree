@@ -1,0 +1,51 @@
+# 保留一滴血 · 文档
+
+插件 id `laoyb114514.keep-one-hp`，当前版本 `0.0.1`，作者 `laoyb114514 / yandifei`。
+
+## 文档索引
+
+| 文档 | 内容 |
+| --- | --- |
+| [原理与修复](原理与修复.md) | 旧实现为什么只能锁普通怪、BOSS 为什么几秒后失效、修复后的三条链 |
+| [友爱团子锁血链路](友爱团子锁血链路.md) | 团子的运行时落点、两条元素路径、各类奇波的调度差异 |
+| [探针与验证](探针与验证.md) | 临时探针、采样字段、反汇编工具、实机验证清单 |
+| [tools](tools/) | `rva_disasm.py`、`find_callers.py`，均以本机 dump 为输入 |
+
+## 结论速记
+
+- 旧实现：`AliveProperty.AddLockHpData` 只写本地字典，本机扣血时生效。
+- BOSS：多段血由服务器 `ObjBattlePhaseInfo` 驱动，
+  `ApplyServerPhaseHp → SetHp` 不查锁字典，本地锁被覆盖。
+- 修复：BOSS 走 `LockHpElement`（友爱团子的机制），锁由真实元素持有并参与同步；
+  普通/特殊奇波保留原生锁并补元素锁。
+
+## 三条锁血链
+
+| 类别 | 判定 | 下限 | 主通道 |
+| --- | --- | --- | --- |
+| BOSS | `EEntityType.KiBoBoss` | 5% | `LockHpElement`（total） |
+| 特殊奇波 | `SpecialTypeParam != Normal` | 1（万分之 1） | `LockHpElement` + 原生兜底 |
+| 普通奇波 | 其余敌对奇波 | 1 | 原生 `AddLockHpData` |
+
+## 版本记录
+
+| 版本 | 日期 | 变更 |
+| --- | --- | --- |
+| 0.0.1 | 2026-12-29 | 重写锁血链：BOSS 改用游戏自带锁血元素，新增类别分派、阶段重放、元素释放；作者补充 yandifei |
+
+## 构建与部署
+
+本机没有安装 CabbirdSDK 的 CMake 包，开发期直接用 MSVC 编译单文件插件：
+
+```powershell
+call "A:\Microsoft Visual Studio\Microsoft Visual Studio\VC\Auxiliary\Build\vcvars64.bat"
+cl /nologo /std:c++20 /EHsc /O2 /LD `
+   /I "B:\Cabbird\include" `
+   /I "B:\AzurPromiliaFree\docs\科技强国\.temp\deps" `
+   "B:\AzurPromiliaFree\docs\科技强国\KeepOneHp\plugin.cpp" `
+   /Fe:plugin.dll
+```
+
+`/I ...\.temp\deps` 只为 `nlohmann/json.hpp`（`plugin_support` 间接头依赖）。
+产物与 `manifest.json`、`locales/` 一起放到
+`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\KeepOneHp\`，宿主会按文件监听热重载。

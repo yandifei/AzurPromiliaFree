@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 2,
+  "id": "yandifei.keep-one-hp-probe",
+  "name": "Keep One HP Probe",
+  "author": "yandifei",
+  "license": "AGPL-3.0-only",
+  "version": "0.0.1",
+  "description": "Read-only diagnostic probe for monster HP lock state (boss multi-phase investigation).",
+  "entry": "plugin.dll",
+  "api": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "games": [
+    "ap"
+  ],
+  "builds": [
+    "ap-*"
+  ],
+  "loadPhase": "game-ready",
+  "services": [
+    {
+      "id": "cabbird.core",
+      "minVersion": 1,
+      "optional": true
+    },
+    {
+      "id": "cabbird.ui",
+      "minVersion": 1
+    },
+    {
+      "id": "cabbird.unity.il2cpp",
+      "minVersion": 2
+    }
+  ],
+  "capabilities": [
+    "ui",
+    "unity-il2cpp"
+  ]
+}
