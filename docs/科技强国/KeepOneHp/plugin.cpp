@@ -113,7 +113,9 @@ constexpr bool kBlockRemoval = false;
 // the lock afterwards cannot restore that hit. So the plugin creates the lock
 // element only on the targets whose category is enabled, and never injects the
 // player buff.
-constexpr bool kUseNativeBuffLock = false;
+// TEST MODE (16:5x protocol): do not create our own 705283762 on targets, so the
+// only element that can appear on the BOSS during the test comes from the game.
+constexpr bool kUseNativeBuffLock = true;
 constexpr bool kInjectGlobalBuff = false;
 // PROBE MODE (2026-12-31 16:50, user request): temporarily inject the dumpling
 // buff AND keep the per-target locks, so the element chain that gives a BOSS its
@@ -123,6 +125,10 @@ constexpr bool kInjectGlobalBuff = false;
 //   lockExec:  cfg=600087 attacker/execute/source=<target> low=<floor>
 // Set back to false once the chain is understood.
 constexpr bool kProbeDumplingChain = true;
+// Test mode (user 16:5x): the buff is injected only while at least one category
+// switch is ON, so "all switches off" guarantees the player carries no buff and
+// the BOSS baseline dump is clean. Set from Settings every lock pass.
+std::atomic_bool g_any_category_enabled{false};
 // Warm-up: do not inject during the first seconds after the plugin loads.
 // Measured twice (13:51 with mode 100, 14:1x with 601500100 only): the game
 // crashed when the injection fired right as the world was loading, then ran
@@ -2878,19 +2884,13 @@ std::string InjectDumplingBuff(Runtime& r) {
         {
             const auto now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                 Clock::now().time_since_epoch()).count();
-            const auto last_enabled_hit = g_last_hit_enabled_ms.load(std::memory_order_relaxed);
-            const auto last_disabled_hit = g_last_hit_disabled_ms.load(std::memory_order_relaxed);
-            // Buff is allowed only while the player is actually hitting an
-            // enabled category. A boss merely standing in AOI no longer keeps it
-            // alive, so switching to a disabled category drops protection
-            // instead of re-locking every hit (user's point, 16:2x).
+            // TEST GATE (user 16:5x protocol): the buff exists ONLY while at
+            // least one category switch is ON. With every switch OFF the player
+            // carries nothing, which is what makes the BOSS baseline dump clean.
             const bool engaging_enabled =
-                last_enabled_hit > last_disabled_hit &&
-                (now_ms - last_enabled_hit) <= 5000;
+                g_any_category_enabled.load(std::memory_order_relaxed);
             if (!engaging_enabled) {
-                if (real_dumplings > 0 &&
-                    (now_ms - (last_enabled_hit > last_disabled_hit ? last_enabled_hit
-                                                                    : last_disabled_hit)) > 1000) {
+                if (real_dumplings > 0) {
                     try {
                         auto* release = r.Method(elementSystem, "FreeElementByConfigID",
                             "System.Void", {"System.Int32", "System.Int32"}, true);
@@ -2898,10 +2898,10 @@ std::string InjectDumplingBuff(Runtime& r) {
                         std::int32_t who = playerId;
                         r.Invoke(release, nullptr, {&config, &who});
                         LogOnce((static_cast<std::uint64_t>(playerId) << 8) | 18,
-                            "buff released: not engaging an enabled target");
+                            "buff released: all category switches OFF");
                     } catch (...) {}
                 }
-                return "skip: not engaging an enabled target";
+                return "skip: all category switches OFF";
             }
         }
         if (real_dumplings > 0) {
@@ -3102,6 +3102,9 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
             return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
         Runtime r(*api, &state.cache);
         ResolveEnums(r, state);
+        g_any_category_enabled.store(
+            settings.boss != 0 || settings.rare != 0 || settings.normal != 0,
+            std::memory_order_relaxed);
         // Drain per-category release requests queued by the damage hook: the
         // buff is global, so a target whose category is switched OFF has to have
         // its lock element pulled off (600087 from the buff, 705283762 ours).
