@@ -230,6 +230,9 @@ private:
 
 struct ProfileIds {
     std::uint32_t element{}, formula{};
+    // Species rarity from TDPet.petrare at or above this value is protected.
+    // 0 disables the check (the packaged profile sets it).
+    std::uint32_t rarePetRarity{};
     std::vector<std::uint32_t> protectedPets;
 };
 
@@ -277,6 +280,7 @@ std::optional<ProfileIds> LoadProfileIds(const CabbirdHostApiV1* host) {
         return true;
     };
     if (!number("elementId", &ids.element) || !number("formulaId", &ids.formula)) return {};
+    number("rarePetRarity", &ids.rarePetRarity, true);
     for (int index = 1; index <= 8; ++index) {
         char key[24]{};
         std::snprintf(key, sizeof(key), "protectedPet%d", index);
@@ -293,6 +297,12 @@ std::optional<ProfileIds> LoadProfileIds(const CabbirdHostApiV1* host) {
 struct BossTable {
     std::set<std::int32_t> boss, elite, weekly, protectedPets, knownPets;
     std::set<std::string> bossNames;
+    // Protection by species rarity (TDPet.petrare). 0 disables it. The pet-id
+    // list above can only name species somebody already knew about; the rarity
+    // number also covers a species a data update adds.
+    std::uint32_t rarePetRarity{};
+    // petId -> petrare, filled lazily and kept for the whole session.
+    mutable std::map<std::int32_t, std::int32_t> speciesRarity;
 
     Category Of(std::int32_t petId) const {
         if (petId <= 0 || protectedPets.count(petId) != 0) return Category::Protected;
@@ -307,8 +317,10 @@ struct BossTable {
     }
 };
 
-BossTable LoadBossTable(const std::filesystem::path& file, const std::vector<std::uint32_t>& protectedPets) {
+BossTable LoadBossTable(const std::filesystem::path& file, const std::vector<std::uint32_t>& protectedPets,
+                        std::uint32_t rarePetRarity) {
     BossTable table;
+    table.rarePetRarity = rarePetRarity;
     for (const auto pet : protectedPets) table.protectedPets.insert(static_cast<std::int32_t>(pet));
     // These two never enter a damage pipeline even when the profile misses them.
     table.protectedPets.insert(500220);
@@ -575,6 +587,8 @@ struct EntityInfo {
     std::int32_t aliveState{};
     double x{}, y{}, z{};
     bool variant{};
+    // Species rarity (TDPet.petrare) reached the protected threshold.
+    bool rareSpecies{};
     // False when the rarity getters/fields could not be read on this entity.
     // Such an entity is never a damage target: a protection check that cannot
     // read the rarity must not silently pass.
@@ -625,7 +639,7 @@ public:
     // species is missing from that list.
     std::int32_t SpeciesRarity(std::int32_t petId) {
         if (petId <= 0) return -1;
-        if (const auto found = rarityByPet_.find(petId); found != rarityByPet_.end())
+        if (const auto found = table_.speciesRarity.find(petId); found != table_.speciesRarity.end())
             return found->second;
         std::int32_t rarity = -1;
         try {
@@ -637,7 +651,11 @@ public:
                     auto id = petId;
                     auto* row = r_.Invoke(get, nullptr, {&id, &errors});
                     if (row != nullptr) {
-                        if (auto* field = r_.TryField(ClassOf(row), "petrare", "System.Int32"))
+                        // The table exposes rarity as a property, not a field
+                        // (the field named "petrare" does not exist).
+                        if (auto* getter = r_.TryMethod(ClassOf(row), "get_petrare", "System.Int32"))
+                            rarity = r_.Value<std::int32_t>(r_.Invoke(getter, row));
+                        else if (auto* field = r_.TryField(ClassOf(row), "petrare", "System.Int32"))
                             rarity = r_.Read<std::int32_t>(row, field);
                     }
                 }
@@ -645,12 +663,14 @@ public:
         } catch (...) {
             rarity = -1;
         }
-        rarityByPet_[petId] = rarity;
+        // Kept for the session: the table cannot change while the game runs.
+        table_.speciesRarity[petId] = rarity;
         return rarity;
     }
     bool HostileCamp(std::int32_t camp) const {
         return std::find(camps_.begin(), camps_.end(), camp) != camps_.end();
     }
+    std::uint32_t RarePetRarity() const { return table_.rarePetRarity; }
     std::int32_t EliteMonster() const { return eliteMonster_; }
     std::int32_t BossMonster() const { return bossMonster_; }
 
@@ -724,6 +744,12 @@ private:
                 out.category = Category::Boss;
             }
         }
+        // Species-level rarity protection: 星云伊欧 / 绒心布里尼 and any other
+        // species the pet table marks as rare. They carry no shiny/variant flag,
+        // so this is the only mark they have.
+        if (table_.rarePetRarity > 0 && out.petId > 0)
+            out.rareSpecies = SpeciesRarity(out.petId) >=
+                static_cast<std::int32_t>(table_.rarePetRarity);
         const auto point = Position(data);
         out.x = point[0];
         out.y = point[1];
@@ -850,7 +876,6 @@ private:
     std::array<std::int32_t, 3> kinds_{};
     std::array<std::int32_t, 2> camps_{};
     std::array<std::int32_t, 5> rare_{};
-    std::map<std::int32_t, std::int32_t> rarityByPet_;
     std::int32_t alive_{};
     std::int32_t eliteMonster_{};
     std::int32_t bossMonster_{};
@@ -1062,6 +1087,7 @@ struct Context {
     Clock::time_point rarityAuditAt{};
     bool rarityAuditDone{};
     int rarityAuditSamples{};
+    bool petTableProbed{};
     bool tableProbed{};
     bool mapNodeProbed{};
     bool countMappingProbed{};
@@ -2622,6 +2648,9 @@ bool Wanted(const Context& c, Access& access, const EntityInfo& info, const Sett
     if (!info.rarityReadable &&
         (info.category == Category::Ordinary || info.category == Category::Elite))
         return false;
+    // A rare species is a special Kibo even when it carries no variant flag.
+    // Boss/elite routes are explicit user choices and are not gated here.
+    if (info.rareSpecies && info.category == Category::Ordinary) return false;
     // The quick route only passes butterfly/bat spawns, so nothing but ordinary
     // Kibo can be there; it always kills them and exposes no boss switches.
     if (s.routeMode == 1) return info.category == Category::Ordinary;
@@ -8137,9 +8166,11 @@ bool AuditProtection(Context& c, Runtime& r) {
     int marked = 0;
     int rareSpecies = 0;
     int unprotectedRare = 0;
+    std::uint32_t rarityThreshold = 0;
     std::string detail;
     try {
         Access access(r, c.bossTable);
+        rarityThreshold = access.RarePetRarity();
         const auto infos = access.Monsters();
         monsters = static_cast<int>(infos.size());
         for (const auto& info : infos) {
@@ -8152,10 +8183,9 @@ bool AuditProtection(Context& c, Runtime& r) {
             const auto rarity = access.SpeciesRarity(info.petId);
             if (rarity >= 8) {
                 ++rareSpecies;
-                // A rare species that the static table still treats as an
-                // ordinary target is exactly "没有进保护名单": it will be killed
-                // even though the game marks the species as rare.
-                if (info.category == Category::Ordinary) ++unprotectedRare;
+                // "没有进保护名单": the game marks the species rare but neither the
+                // pet-id list nor the rarity threshold keeps it out of damage.
+                if (!info.rareSpecies) ++unprotectedRare;
             }
             if (hasMark && detail.size() < 1200) {
                 detail += " [pet=" + std::to_string(info.petId) +
@@ -8179,12 +8209,117 @@ bool AuditProtection(Context& c, Runtime& r) {
             " protected=" + std::to_string(protectedPets) +
             " unreadable=" + std::to_string(unreadable) +
             " marked=" + std::to_string(marked) +
+            " rarePetRarity=" + std::to_string(rarityThreshold) +
             " rareSpecies=" + std::to_string(rareSpecies) +
             " unprotectedRare=" + std::to_string(unprotectedRare) +
             " enum" + enumText);
     if (!detail.empty())
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "protection audit marks" + detail);
     return monsters > 0;
+}
+
+// One-shot shape probe for the pet table. Species-rarity protection needs
+// TDPetTable.GetData -> TDPet.petrare; when that read fails the protection is
+// silently weaker, so the shape has to be visible in the log instead of guessed.
+void ProbePetTable(Context& c, Runtime& r) {
+    const auto& api = r.Api();
+    const auto& v = api.v1;
+    // Which types in this build carry a "TDPet" name.
+    std::string types;
+    int listed = 0;
+    std::size_t scanned = 0;
+    try {
+        auto* domain = v.il2cpp_domain_get();
+        std::size_t count{};
+        const auto** assemblies = domain ? v.il2cpp_domain_get_assemblies(domain, &count) : nullptr;
+        for (std::size_t i{}; assemblies && i < count && listed < 24 && scanned < 400000; ++i) {
+            const auto* image = v.il2cpp_assembly_get_image(assemblies[i]);
+            if (image == nullptr || api.il2cpp_image_get_class_count == nullptr ||
+                api.il2cpp_image_get_class == nullptr) continue;
+            const auto classes = api.il2cpp_image_get_class_count(image);
+            for (std::size_t j{}; j < classes && listed < 24 && scanned < 400000; ++j, ++scanned) {
+                auto* cls = api.il2cpp_image_get_class(image, j);
+                if (cls == nullptr) continue;
+                const char* name = api.il2cpp_class_get_name(cls);
+                if (name == nullptr) continue;
+                const std::string className(name);
+                if (className.find("TDPet") == std::string::npos) continue;
+                types += " ";
+                types += className;
+                ++listed;
+            }
+        }
+    } catch (...) {
+        types += " <scan failed>";
+    }
+    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+        "petprobe types" + types + " scanned=" + std::to_string(scanned));
+    // The two names the rarity read depends on.
+    const auto describe = [&](const char* full) {
+        std::string text = std::string("petprobe class ") + full + "=";
+        try {
+            auto* cls = r.Class(full);
+            text += "ok";
+            if (auto* field = v.il2cpp_class_get_field_from_name(cls, "petrare"))
+                text += " petrare_field=found";
+            else
+                text += " petrare_field=missing";
+            // Method shapes: name/params -> return type.
+            void* iterator{};
+            int count{};
+            text += " methods";
+            while (const auto* method = v.il2cpp_class_get_methods(cls, &iterator)) {
+                if (method == nullptr || count >= 40) break;
+                const char* name = v.il2cpp_method_get_name(method);
+                if (name == nullptr) continue;
+                ++count;
+                text += " ";
+                text += name;
+                text += "/";
+                text += std::to_string(v.il2cpp_method_get_param_count(method));
+                if (const auto* ret = v.il2cpp_method_get_return_type(method))
+                    text += "->" + r.TypeName(ret);
+            }
+        } catch (const std::exception& error) {
+            text += std::string("fail(") + error.what() + ")";
+        } catch (...) {
+            text += "fail";
+        }
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, text);
+    };
+    describe("Azur.Gameplay.Table.TDPetTable");
+    describe("Azur.Gameplay.Table.TDPet");
+    // The two members the rarity read actually needs, reported by name so a
+    // missing or renamed member is visible instead of silently yielding -1.
+    try {
+        auto* table = r.Class("Azur.Gameplay.Table.TDPetTable");
+        if (const auto* get = r.TryMethod(table, "GetData", "Azur.Gameplay.Table.TDPet",
+                {"System.Int32", "System.Boolean"}, true))
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "petprobe GetData=ok static");
+        else
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "petprobe GetData=missing");
+        auto* pet = r.Class("Azur.Gameplay.Table.TDPet");
+        if (const auto* rarity = r.TryMethod(pet, "get_petrare", "System.Int32"))
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "petprobe get_petrare=ok");
+        else
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "petprobe get_petrare=missing");
+    } catch (const std::exception& error) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            std::string("petprobe member check failed: ") + error.what());
+    }
+    // Do the two protected species still exist in this build's pet table? A
+    // data update can retire or renumber a species; -1 would mean the hardcoded
+    // pet id no longer resolves to a row.
+    try {
+        Access access(r, c.bossTable);
+        std::string ids;
+        for (const std::int32_t pet : {500220, 500313, 500368})
+            ids += " " + std::to_string(pet) + "=" + std::to_string(access.SpeciesRarity(pet));
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "petprobe petrare" + ids);
+    } catch (const std::exception& error) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            std::string("petprobe petrare failed: ") + error.what());
+    }
 }
 
 CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noexcept {
@@ -8233,6 +8368,10 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                 c.rarityAuditAt = auditNow + std::chrono::seconds(30);
                 try {
                     Runtime auditRuntime(*api, &c.cache);
+                    if (!c.petTableProbed) {
+                        c.petTableProbed = true;
+                        ProbePetTable(c, auditRuntime);
+                    }
                     if (AuditProtection(c, auditRuntime)) ++c.rarityAuditSamples;
                     if (c.rarityAuditSamples >= 12 || c.rarityAuditAttempts >= 40)
                         c.rarityAuditDone = true;
@@ -8803,7 +8942,10 @@ CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** out) noex
         if (directory.empty()) return directoryStatus;
         context->directory = directory;
         context->probeDirectory = "C:\\\\";
-        context->bossTable = LoadBossTable(directory / kBossAsset, protectedPets);
+        // The profile decides the rarity threshold; without a profile the pet-id
+        // list is still the protection, so 0 (disabled) is the safe default.
+        const auto rarePetRarity = ids ? ids->rarePetRarity : 0u;
+        context->bossTable = LoadBossTable(directory / kBossAsset, protectedPets, rarePetRarity);
         context->points = LoadSpawnPoints(directory / kPointsAsset, context->bossTable);
         if (context->points.empty())
             Log(*context, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
@@ -8873,6 +9015,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("雁低飞"), StringView("0.41.7"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("雁低飞"), StringView("0.42.1"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
