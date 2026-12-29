@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "game": "ap",
+  "module": "GameAssembly.dll",
+  "section": "il2cpp",
+  "contract": "cabbird.combat.ring.v1",
+  "layout": {
+    "elementId": 705283724,
+    "formulaId": 104
+  },
+  "symbols": []
+}
