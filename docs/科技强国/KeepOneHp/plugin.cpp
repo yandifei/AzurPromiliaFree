@@ -147,6 +147,8 @@ Settings g_effective;  // applied this frame (a held hotkey may override it)
 std::atomic_bool g_running{};
 std::atomic<std::uint32_t> g_locked{};
 std::atomic_bool g_failed{};
+std::atomic_bool g_element_logged{};
+std::atomic_bool g_element_fallback_logged{};
 bool g_applied{};
 bool g_reported_enabled{};
 CabbirdGenerationHandleV1 g_cleanup{};
@@ -313,7 +315,13 @@ bool ApplyElement(Runtime& r, Object* data, Held& held, std::int32_t lower, bool
         try { held.element_lock = r.Read<std::int32_t>(element, "m_lockHpId", kInt); } catch (...) {}
     }
     auto* property = AlivePropertyOf(r, data);
-    return property && LockPercent(r, property, total) >= lower;
+    const bool applied = property && LockPercent(r, property, total) >= lower;
+    if (applied && !g_element_logged.exchange(true) && g_core && g_core->log) {
+        const auto message = "element lock applied: entity=" + std::to_string(held.entity) +
+            " unique=" + std::to_string(unique) + " lock=" + std::to_string(held.element_lock);
+        g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(message));
+    }
+    return applied;
 }
 
 // Re-executes an existing element: LockHpElement.Execute removes its previous
@@ -361,6 +369,9 @@ void EnsureLock(Runtime& r, Object* data, Held& held, std::int32_t lower, bool t
             try { element_ok = ApplyElement(r, data, held, lower, total); } catch (...) {
                 held.element = 0;
                 held.element_lock = 0;
+                if (!g_element_fallback_logged.exchange(true))
+                    Publish("status.element-fallback",
+                        "Element lock unavailable, the native lock is used instead.");
             }
         }
         if (element_ok) return;

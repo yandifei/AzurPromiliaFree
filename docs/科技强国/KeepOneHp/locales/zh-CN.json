@@ -32,6 +32,7 @@
     "hotkeys.unbound": "未绑定",
     "hotkeys.mouse": "鼠标 {0}",
     "hotkeys.key-code": "按键 {0}",
-    "settings.boss-note": "BOSS 使用游戏自带的锁血元素，与友爱团子同一条链路"
+    "settings.boss-note": "BOSS 使用游戏自带的锁血元素，与友爱团子同一条链路",
+    "status.element-fallback": "元素锁不可用，已退回原生锁"
   }
 }

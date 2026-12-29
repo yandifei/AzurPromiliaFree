@@ -32,6 +32,7 @@
     "hotkeys.unbound": "未綁定",
     "hotkeys.mouse": "滑鼠 {0}",
     "hotkeys.key-code": "按鍵 {0}",
-    "settings.boss-note": "BOSS 使用遊戲自帶的鎖血元素，與友愛糰子同一條鏈路"
+    "settings.boss-note": "BOSS 使用遊戲自帶的鎖血元素，與友愛糰子同一條鏈路",
+    "status.element-fallback": "元素鎖不可用，已退回原生鎖"
   }
 }
