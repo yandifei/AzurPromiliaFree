@@ -437,9 +437,14 @@ void DumpTargetElements(Runtime& r, Object* data, std::int32_t entity) {
                     const auto uid = *reinterpret_cast<const std::uint64_t*>(
                         static_cast<const std::uint8_t*>(
                             static_cast<const void*>(el)) + 0xB0);
-                    if (line.size() < 700)
-                        line += std::to_string(cfg) + "@" + std::to_string(uid) +
-                            "(" + name + ") ";
+                    // Compact form (cfg:Type, no uid) so a boss with ~40 elements
+                    // fits in one log line; the uid is not needed for the diff.
+                    (void)uid;
+                    auto short_name = name;
+                    const auto dot = short_name.find_last_of('.');
+                    if (dot != std::string::npos) short_name = short_name.substr(dot + 1);
+                    if (line.size() < 2000)
+                        line += std::to_string(cfg) + ":" + short_name + " ";
                     ++count;
                 } catch (...) {}
             }
