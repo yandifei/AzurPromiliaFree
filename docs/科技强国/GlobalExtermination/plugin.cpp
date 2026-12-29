@@ -90,6 +90,10 @@ constexpr int kBossBits = (1 << static_cast<int>(Category::Elite)) |
     (1 << static_cast<int>(Category::Boss)) | (1 << static_cast<int>(Category::Weekly));
 constexpr int kEncounterBits = (1 << static_cast<int>(Category::Boss)) |
     (1 << static_cast<int>(Category::Weekly));
+// How long a freshly instantiated entity is observed before it may be hit. The
+// special roll for a spawn group comes from the server, so hitting immediately
+// would kill a special before its flags arrive.
+constexpr long long kRaritySettleMs = 3000;
 
 struct Settings {
     int ordinary{1};
@@ -1007,6 +1011,17 @@ struct Context {
     std::atomic<int> filterProtected{0};
     std::atomic<int> filterUnreadable{0};
     std::atomic<int> filterSwitch{0};
+    // Rarity settle. The special roll for a spawn group arrives from the server
+    // after the entity exists, so an entity is not a damage target during its
+    // first seconds: otherwise a special can be killed before its flags land.
+    std::map<std::int32_t, Clock::time_point> firstSeen;
+    std::map<std::int32_t, bool> seenVariant;
+    std::set<std::int32_t> variantSkippedIds;
+    int lateFlipLogs{};
+    int settleSkipped{};
+    // Whole-sweep variety: distinct entities observed and how many were variants.
+    std::set<std::int32_t> sweepSeen;
+    std::set<std::int32_t> sweepVariants;
     bool aoiScaleApplied{};
     bool aoiMoved{};
     bool aoiPending{};
@@ -3342,10 +3357,12 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
             unreadable > 0 || switched > 0) {
             Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                 "spot pets" + pets + (overflow > 0 ? " overflow=" + std::to_string(overflow) : "") +
-                    " filtered variant=" + std::to_string(variant) +
+                    " filtered variant=" + std::to_string(c.variantSkippedIds.size()) +
+                    " rounds=" + std::to_string(variant) +
                     " protected=" + std::to_string(protectedPets) +
                     " unreadable=" + std::to_string(unreadable) +
-                    " switch=" + std::to_string(switched));
+                    " switch=" + std::to_string(switched) +
+                    " settle=" + std::to_string(c.settleSkipped));
         }
         for (auto& slot : c.petKills) {
             slot.pet.store(0, std::memory_order_relaxed);
@@ -3356,6 +3373,10 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
         c.filterProtected.store(0, std::memory_order_relaxed);
         c.filterUnreadable.store(0, std::memory_order_relaxed);
         c.filterSwitch.store(0, std::memory_order_relaxed);
+        c.variantSkippedIds.clear();
+        c.settleSkipped = 0;
+        c.firstSeen.clear();
+        c.seenVariant.clear();
     }
     c.struck.clear();
     c.killedIds.clear();
@@ -3464,7 +3485,13 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "legacy ordinary sweep done scene=" + std::to_string(c.routeScene) +
                 " points=" + std::to_string(c.route.size()) +
-                " kills=" + std::to_string(c.kills.load(std::memory_order_relaxed)));
+                " kills=" + std::to_string(c.kills.load(std::memory_order_relaxed)) +
+                " variety seen=" + std::to_string(c.sweepSeen.size()) +
+                " variants=" + std::to_string(c.sweepVariants.size()) +
+                " lateFlips=" + std::to_string(c.lateFlipLogs));
+        c.sweepSeen.clear();
+        c.sweepVariants.clear();
+        c.lateFlipLogs = 0;
     }
     if (StartCurrent(c, s, player, now)) return;
     RouteExhausted(c, runtime, s, player, now);
@@ -5317,6 +5344,14 @@ void StartStage(Context& c, Runtime& runtime, const Settings& s,
     c.mapStage = stage;
     c.stageOrdinary = stage == 0;
     if (stage == 0) {
+        // A fresh ordinary sweep starts with a fresh variety census.
+        c.sweepSeen.clear();
+        c.sweepVariants.clear();
+        c.lateFlipLogs = 0;
+        c.firstSeen.clear();
+        c.seenVariant.clear();
+        c.variantSkippedIds.clear();
+        c.settleSkipped = 0;
         c.ordinarySnapshotValid = PlayerValid(player);
         if (c.ordinarySnapshotValid) {
             c.ordinarySnapshotPos[0] = player.position[0];
@@ -7230,10 +7265,41 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
     std::vector<Target> targets;
     targets.reserve(infos.size());
     for (const auto& info : infos) {
+        // Observe every entity first, wanted or not: the settle clock and the
+        // late-flag detector are what distinguish "no special spawned" from
+        // "a special was hit before its roll arrived".
+        {
+            auto& seenAt = c.firstSeen[info.id];
+            if (seenAt == Clock::time_point{}) seenAt = now;
+            const auto known = c.seenVariant.find(info.id);
+            if (known == c.seenVariant.end()) {
+                c.seenVariant[info.id] = info.variant;
+            } else if (!known->second && info.variant) {
+                known->second = true;
+                if (c.lateFlipLogs < 8) {
+                    ++c.lateFlipLogs;
+                    const auto ageMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                        now - seenAt).count();
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
+                        "rarity late-flip pet=" + std::to_string(info.petId) +
+                            " id=" + std::to_string(info.id) +
+                            " ageMs=" + std::to_string(ageMs) +
+                            " s=" + std::to_string(info.special) +
+                            " sp=" + std::to_string(info.specialParam) +
+                            " c=" + std::to_string(info.colorful) +
+                            " f=" + std::to_string(info.flash ? 1 : 0));
+                }
+            }
+            c.sweepSeen.insert(info.id);
+            if (info.variant) c.sweepVariants.insert(info.id);
+        }
         if (!TargetWanted(c, access, info, s)) {
             // Record why the entity was not a damage target; this is what tells
             // a protection skip apart from a species/switch skip.
-            if (info.variant) c.filterVariant.fetch_add(1, std::memory_order_relaxed);
+            if (info.variant) {
+                c.filterVariant.fetch_add(1, std::memory_order_relaxed);
+                c.variantSkippedIds.insert(info.id);
+            }
             else if (info.category == Category::Protected)
                 c.filterProtected.fetch_add(1, std::memory_order_relaxed);
             else if (!info.rarityReadable)
@@ -7245,6 +7311,14 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
         // strike or count the same identity twice.
         if (c.killedIds.count(info.id) != 0) continue;
         if (info.uuid != 0 && c.killedUuids.count(info.uuid) != 0) continue;
+        {
+            const auto ageMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                now - c.firstSeen[info.id]).count();
+            if (ageMs < kRaritySettleMs) {
+                ++c.settleSkipped;
+                continue;
+            }
+        }
         const double dx = player.position[0] - info.x;
         const double dy = player.position[1] - info.y;
         const double dz = player.position[2] - info.z;
@@ -7262,6 +7336,20 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
         const auto struck = c.struck.find(info.id);
         const int hits = struck != c.struck.end() ? struck->second.hits : 0;
         targets.push_back(Target{squared, info.id, info.uuid, info.aliveState, info.petId, hits});
+    }
+    // Drop settle bookkeeping for entities that are no longer loaded, so a long
+    // sweep does not accumulate ids.
+    if (c.firstSeen.size() > infos.size()) {
+        std::set<std::int32_t> live;
+        for (const auto& info : infos) live.insert(info.id);
+        for (auto it = c.firstSeen.begin(); it != c.firstSeen.end();) {
+            if (live.count(it->first) == 0) {
+                c.seenVariant.erase(it->first);
+                it = c.firstSeen.erase(it);
+            } else {
+                ++it;
+            }
+        }
     }
     c.lastEntities = static_cast<int>(infos.size());
     c.lastTargets = static_cast<int>(targets.size());
@@ -9015,6 +9103,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("雁低飞"), StringView("0.42.1"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("雁低飞"), StringView("0.42.2"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
