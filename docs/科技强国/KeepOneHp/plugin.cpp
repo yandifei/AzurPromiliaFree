@@ -332,12 +332,22 @@ bool RefreshElement(Runtime& r, Object* data, Held& held, std::int32_t lower, bo
 // Element first, raw lock as the local fallback. `force` re-asserts even when
 // the local percentage still looks correct: bosses need that after a phase
 // change because the server may have replaced HP without clearing the element.
-void EnsureLock(Runtime& r, Object* data, Held& held, std::int32_t lower, bool total, bool force) {
+void EnsureLock(Runtime& r, Object* data, Held& held, std::int32_t lower, bool total, bool force,
+    Category category) {
     if (!data) return;
     auto* property = AlivePropertyOf(r, data);
     if (!property) return;
     const auto now = Clock::now();
     if (!force && LockPercent(r, property, total) >= lower) return;
+    // Ordinary Kibo settle damage on this client; the raw channel is the proven
+    // path and does not need an element instance per target.
+    if (category == Category::Normal) {
+        auto high = kCeiling;
+        held.lock = r.Value<std::int32_t>(r.Invoke(
+            r.Method(ClassOf(r, property), "AddLockHpData", kInt, {kInt, kInt, "System.Boolean"}),
+            property, {&lower, &high, &total}));
+        return;
+    }
     if (now >= held.element_retry) {
         bool element_ok = false;
         if (held.element) {
@@ -422,7 +432,8 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                 Held held{};
                 if (found != state.held.end()) {
                     held = found->second;
-                    if (held.version != version) {
+                    if (held.version != version ||
+                        held.category != static_cast<std::int32_t>(category)) {
                         ReleaseLock(r, data, held);
                         held = {};
                     }
@@ -451,7 +462,7 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                     live.emplace(entity, held);
                     continue;
                 }
-                EnsureLock(r, data, held, FloorOf(category), total, force);
+                EnsureLock(r, data, held, FloorOf(category), total, force, category);
                 held.asserted = now;
                 live[entity] = held;
             } catch (...) {
@@ -488,7 +499,7 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                 Held carried = held;
                 try {
                     EnsureLock(r, data, carried, FloorOf(static_cast<Category>(category)),
-                        carried.total, false);
+                        carried.total, false, static_cast<Category>(category));
                 } catch (...) {}
                 live.emplace(entity, carried);
                 continue;

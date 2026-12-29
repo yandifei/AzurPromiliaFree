@@ -25,7 +25,7 @@
 | --- | --- | --- | --- |
 | BOSS | `EEntityType.KiBoBoss` | 5% | `LockHpElement`（total） |
 | 特殊奇波 | `SpecialTypeParam != Normal` | 1（万分之 1） | `LockHpElement` + 原生兜底 |
-| 普通奇波 | 其余敌对奇波 | 1 | 原生 `AddLockHpData` |
+| 普通奇波 | 其余敌对奇波 | 1 | 原生 `AddLockHpData`（本机结算足够） |
 
 ## 版本记录
 
