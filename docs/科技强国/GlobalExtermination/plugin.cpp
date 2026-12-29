@@ -618,6 +618,36 @@ public:
     bool MonsterKind(std::int32_t kind) const {
         return std::find(kinds_.begin(), kinds_.end(), kind) != kinds_.end();
     }
+    // Species rarity from the game's own pet table (TDPet.petrare). -1 means it
+    // could not be read. The ecosystem convention (RouteCapture, WorkKibo,
+    // native_aura) is "petrare >= 8 is a rare species"; this plugin's own
+    // protection is a static pet-id list, so the number is what shows whether a
+    // species is missing from that list.
+    std::int32_t SpeciesRarity(std::int32_t petId) {
+        if (petId <= 0) return -1;
+        if (const auto found = rarityByPet_.find(petId); found != rarityByPet_.end())
+            return found->second;
+        std::int32_t rarity = -1;
+        try {
+            auto* table = r_.Class("Azur.Gameplay.Table.TDPetTable");
+            if (table != nullptr) {
+                if (const auto* get = r_.TryMethod(table, "GetData",
+                        "Azur.Gameplay.Table.TDPet", {"System.Int32", "System.Boolean"}, true)) {
+                    bool errors{};
+                    auto id = petId;
+                    auto* row = r_.Invoke(get, nullptr, {&id, &errors});
+                    if (row != nullptr) {
+                        if (auto* field = r_.TryField(ClassOf(row), "petrare", "System.Int32"))
+                            rarity = r_.Read<std::int32_t>(row, field);
+                    }
+                }
+            }
+        } catch (...) {
+            rarity = -1;
+        }
+        rarityByPet_[petId] = rarity;
+        return rarity;
+    }
     bool HostileCamp(std::int32_t camp) const {
         return std::find(camps_.begin(), camps_.end(), camp) != camps_.end();
     }
@@ -820,6 +850,7 @@ private:
     std::array<std::int32_t, 3> kinds_{};
     std::array<std::int32_t, 2> camps_{};
     std::array<std::int32_t, 5> rare_{};
+    std::map<std::int32_t, std::int32_t> rarityByPet_;
     std::int32_t alive_{};
     std::int32_t eliteMonster_{};
     std::int32_t bossMonster_{};
@@ -939,6 +970,18 @@ struct Context {
     Clock::time_point presenceLogAt{};
     bool hookAttempted{};
     std::set<std::int32_t> deathCounted;
+    // Per-spot evidence: which species were killed, and why the other entities
+    // were not damage targets. Both are logged once when the spot ends.
+    struct PetKillSlot {
+        std::atomic<std::int32_t> pet{0};
+        std::atomic<std::int32_t> count{0};
+    };
+    std::array<PetKillSlot, 32> petKills{};
+    std::atomic<int> petKillOverflow{0};
+    std::atomic<int> filterVariant{0};
+    std::atomic<int> filterProtected{0};
+    std::atomic<int> filterUnreadable{0};
+    std::atomic<int> filterSwitch{0};
     bool aoiScaleApplied{};
     bool aoiMoved{};
     bool aoiPending{};
@@ -1135,6 +1178,26 @@ void __fastcall DeathDetour(std::int32_t id, bool server, const Method* method) 
                 ? c->struck.find(id) : c->struck.end();
             if (found != c->struck.end() && c->deathCounted.insert(id).second) {
                 c->kills.fetch_add(1, std::memory_order_relaxed);
+                // Which species died at this spot: the species names the
+                // protection table, so the log must name the species too.
+                const std::int32_t killedPet = found->second.petId;
+                if (killedPet > 0) {
+                    bool recorded = false;
+                    for (auto& slot : c->petKills) {
+                        if (slot.pet.load(std::memory_order_relaxed) == killedPet) {
+                            slot.count.fetch_add(1, std::memory_order_relaxed);
+                            recorded = true;
+                            break;
+                        }
+                        if (slot.pet.load(std::memory_order_relaxed) == 0) {
+                            slot.pet.store(killedPet, std::memory_order_relaxed);
+                            slot.count.store(1, std::memory_order_relaxed);
+                            recorded = true;
+                            break;
+                        }
+                    }
+                    if (!recorded) c->petKillOverflow.fetch_add(1, std::memory_order_relaxed);
+                }
                 if (std::find(kButterflyPets.begin(), kButterflyPets.end(), found->second.petId) !=
                     kButterflyPets.end()) {
                     c->butterflyKills.fetch_add(1, std::memory_order_relaxed);
@@ -3230,6 +3293,40 @@ void NextVisit(Context& c, Runtime& runtime, const Settings& s,
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
             "spot end still-alive=" + std::to_string(stillAlive) + " gone=" +
                 std::to_string(gone));
+    }
+    {
+        // Species killed at this spot plus the filter reasons, so a protection
+        // skip can be read without a debugger.
+        std::string pets;
+        for (const auto& slot : c.petKills) {
+            const auto pet = slot.pet.load(std::memory_order_relaxed);
+            const auto count = slot.count.load(std::memory_order_relaxed);
+            if (pet <= 0 || count <= 0) continue;
+            pets += " " + std::to_string(pet) + "x" + std::to_string(count);
+        }
+        const auto overflow = c.petKillOverflow.load(std::memory_order_relaxed);
+        const auto variant = c.filterVariant.load(std::memory_order_relaxed);
+        const auto protectedPets = c.filterProtected.load(std::memory_order_relaxed);
+        const auto unreadable = c.filterUnreadable.load(std::memory_order_relaxed);
+        const auto switched = c.filterSwitch.load(std::memory_order_relaxed);
+        if (!pets.empty() || overflow > 0 || variant > 0 || protectedPets > 0 ||
+            unreadable > 0 || switched > 0) {
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "spot pets" + pets + (overflow > 0 ? " overflow=" + std::to_string(overflow) : "") +
+                    " filtered variant=" + std::to_string(variant) +
+                    " protected=" + std::to_string(protectedPets) +
+                    " unreadable=" + std::to_string(unreadable) +
+                    " switch=" + std::to_string(switched));
+        }
+        for (auto& slot : c.petKills) {
+            slot.pet.store(0, std::memory_order_relaxed);
+            slot.count.store(0, std::memory_order_relaxed);
+        }
+        c.petKillOverflow.store(0, std::memory_order_relaxed);
+        c.filterVariant.store(0, std::memory_order_relaxed);
+        c.filterProtected.store(0, std::memory_order_relaxed);
+        c.filterUnreadable.store(0, std::memory_order_relaxed);
+        c.filterSwitch.store(0, std::memory_order_relaxed);
     }
     c.struck.clear();
     c.killedIds.clear();
@@ -7104,7 +7201,17 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
     std::vector<Target> targets;
     targets.reserve(infos.size());
     for (const auto& info : infos) {
-        if (!TargetWanted(c, access, info, s)) continue;
+        if (!TargetWanted(c, access, info, s)) {
+            // Record why the entity was not a damage target; this is what tells
+            // a protection skip apart from a species/switch skip.
+            if (info.variant) c.filterVariant.fetch_add(1, std::memory_order_relaxed);
+            else if (info.category == Category::Protected)
+                c.filterProtected.fetch_add(1, std::memory_order_relaxed);
+            else if (!info.rarityReadable)
+                c.filterUnreadable.fetch_add(1, std::memory_order_relaxed);
+            else c.filterSwitch.fetch_add(1, std::memory_order_relaxed);
+            continue;
+        }
         // A dead entity can stay in the monster list for a few frames; never
         // strike or count the same identity twice.
         if (c.killedIds.count(info.id) != 0) continue;
@@ -8028,6 +8135,8 @@ bool AuditProtection(Context& c, Runtime& r) {
     int protectedPets = 0;
     int unreadable = 0;
     int marked = 0;
+    int rareSpecies = 0;
+    int unprotectedRare = 0;
     std::string detail;
     try {
         Access access(r, c.bossTable);
@@ -8040,8 +8149,17 @@ bool AuditProtection(Context& c, Runtime& r) {
             if (info.variant) ++variants;
             if (!info.rarityReadable) ++unreadable;
             if (hasMark) ++marked;
+            const auto rarity = access.SpeciesRarity(info.petId);
+            if (rarity >= 8) {
+                ++rareSpecies;
+                // A rare species that the static table still treats as an
+                // ordinary target is exactly "没有进保护名单": it will be killed
+                // even though the game marks the species as rare.
+                if (info.category == Category::Ordinary) ++unprotectedRare;
+            }
             if (hasMark && detail.size() < 1200) {
                 detail += " [pet=" + std::to_string(info.petId) +
+                    " r=" + std::to_string(rarity) +
                     " s=" + std::to_string(info.special) +
                     " sp=" + std::to_string(info.specialParam) +
                     " c=" + std::to_string(info.colorful) +
@@ -8061,6 +8179,8 @@ bool AuditProtection(Context& c, Runtime& r) {
             " protected=" + std::to_string(protectedPets) +
             " unreadable=" + std::to_string(unreadable) +
             " marked=" + std::to_string(marked) +
+            " rareSpecies=" + std::to_string(rareSpecies) +
+            " unprotectedRare=" + std::to_string(unprotectedRare) +
             " enum" + enumText);
     if (!detail.empty())
         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "protection audit marks" + detail);
@@ -8753,6 +8873,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("雁低飞"), StringView("0.41.6"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("雁低飞"), StringView("0.41.7"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
