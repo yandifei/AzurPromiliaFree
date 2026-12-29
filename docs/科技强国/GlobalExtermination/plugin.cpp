@@ -569,11 +569,16 @@ struct EntityInfo {
     std::int32_t petId{};
     std::int32_t entityType{}, camp{};
     std::int32_t special{};
+    std::int32_t specialParam{};
     bool flash{};
     std::int32_t colorful{};
     std::int32_t aliveState{};
     double x{}, y{}, z{};
     bool variant{};
+    // False when the rarity getters/fields could not be read on this entity.
+    // Such an entity is never a damage target: a protection check that cannot
+    // read the rarity must not silently pass.
+    bool rarityReadable{true};
     std::int32_t monsterType{};
     Category category{Category::Ordinary};
 };
@@ -640,12 +645,28 @@ private:
         out.camp = Value<std::int32_t>(data, "campType", kCampType);
         out.aliveState = Value<std::int32_t>(data, "aliveState", kAliveState);
         out.petId = PetId(data);
-        out.special = OptionalInt(data, "SpecialTypeParam");
-        out.flash = OptionalBool(data, "IsFlash");
-        out.colorful = OptionalInt(data, "ColorfulId");
-        out.variant = out.flash || out.colorful > 0 ||
-            std::any_of(rare_.begin(), rare_.end(),
-                [&](std::int32_t value) { return value == out.special; });
+        // Rarity is read as a set: a value that could not be read is reported
+        // instead of being treated as "normal" (see EntityInfo::rarityReadable).
+        out.special = 0;
+        out.flash = false;
+        out.colorful = 0;
+        out.specialParam = 0;
+        out.rarityReadable = ReadIntChecked(data, "SpecialTypeParam", out.special);
+        out.rarityReadable = ReadBoolChecked(data, "IsFlash", out.flash) && out.rarityReadable;
+        out.rarityReadable = ReadIntChecked(data, "ColorfulId", out.colorful) && out.rarityReadable;
+        // SpecialParam (the special colour) has no getter on every build; it is
+        // optional, but a non-zero value is a variant the same way ColorfulId is.
+        std::int32_t specialParam = 0;
+        if (ReadIntChecked(data, "SpecialParam", specialParam)) out.specialParam = specialParam;
+        // EMonsterSpecialType is 0 Normal plus five variant values (1..5 per the
+        // game's own ordering: Color, Flash, FlashAndColor, Star/Colorful,
+        // StarAndFlash/FlashAndColorful). Match the value range so a renamed or
+        // newly added member cannot slip through, and keep the name match as a
+        // second check in case the range ever moves.
+        const bool byRange = out.special >= 1 && out.special <= 5;
+        const bool byName = std::any_of(rare_.begin(), rare_.end(),
+            [&](std::int32_t value) { return value == out.special; });
+        out.variant = out.flash || out.colorful > 0 || out.specialParam > 0 || byRange || byName;
         out.monsterType = OptionalInt(data, "monsterType");
         if (out.monsterType == 0) {
             if (const Method* getType = r_.TryMethod(ClassOf(data), "get_monsterType",
@@ -760,6 +781,38 @@ private:
         const auto* method = OptionalGetter(object, name, type);
         if (method == nullptr || type != "System.Boolean") return false;
         return r_.Value<bool>(r_.Invoke(method, object));
+    }
+    // Same reads as OptionalInt/OptionalBool, but the caller learns whether the
+    // value could be read at all. The ungated variants above return 0/false on a
+    // missing shape, which is indistinguishable from "this entity is normal";
+    // after a game data update that silently disables protection.
+    bool ReadIntChecked(Object* object, const char* name, std::int32_t& out) {
+        std::string type;
+        if (const auto* method = OptionalGetter(object, name, type)) {
+            if (type != "System.Int32" && type != kSpecialType) return false;
+            out = r_.Value<std::int32_t>(r_.Invoke(method, object), type);
+            return true;
+        }
+        for (const char* fieldType : {"System.Int32", kSpecialType}) {
+            if (auto* field = r_.TryField(ClassOf(object), name, fieldType)) {
+                out = r_.Read<std::int32_t>(object, field);
+                return true;
+            }
+        }
+        return false;
+    }
+    bool ReadBoolChecked(Object* object, const char* name, bool& out) {
+        std::string type;
+        if (const auto* method = OptionalGetter(object, name, type)) {
+            if (type != "System.Boolean") return false;
+            out = r_.Value<bool>(r_.Invoke(method, object));
+            return true;
+        }
+        if (auto* field = r_.TryField(ClassOf(object), name, "System.Boolean")) {
+            out = r_.Read<bool>(object, field);
+            return true;
+        }
+        return false;
     }
 
     Runtime& r_;
@@ -962,6 +1015,10 @@ struct Context {
     Clock::time_point planAEntityAt{};
     Clock::time_point hookRetryAt{};
     bool forcedProbeDone{};
+    int rarityAuditAttempts{};
+    Clock::time_point rarityAuditAt{};
+    bool rarityAuditDone{};
+    int rarityAuditSamples{};
     bool tableProbed{};
     bool mapNodeProbed{};
     bool countMappingProbed{};
@@ -2495,6 +2552,13 @@ bool Wanted(const Context& c, Access& access, const EntityInfo& info, const Sett
     if (info.category == Category::Protected) return false;
     if (info.petId <= 0 && info.category == Category::Ordinary) return false;
     if (info.variant) return false;
+    // A wild Kibo whose rarity could not be read must not be hit: the
+    // protection check failed, it did not pass. Boss entities carry a different
+    // data shape, so they are not gated here; their variant check still applies
+    // whenever the fields are readable.
+    if (!info.rarityReadable &&
+        (info.category == Category::Ordinary || info.category == Category::Elite))
+        return false;
     // The quick route only passes butterfly/bat spawns, so nothing but ordinary
     // Kibo can be there; it always kills them and exposes no boss switches.
     if (s.routeMode == 1) return info.category == Category::Ordinary;
@@ -2525,6 +2589,9 @@ bool BossPetMatch(const Context& c, const EntityInfo& info) {
     // boss, elite or weekly targets. The ordinary route filters them in Wanted;
     // this shared boss path must apply the same rule.
     if (info.variant) return false;
+    if (!info.rarityReadable &&
+        (info.category == Category::Ordinary || info.category == Category::Elite))
+        return false;
     const Visit& visit = c.route[c.cursor];
     if (visit.anyBoss) return info.category == Category::Boss;
     const int routePet = visit.petId;
@@ -7936,6 +8003,70 @@ void TickPlanAEntity(Context& c, Runtime& r, const Settings& s, Clock::time_poin
     }
 }
 
+// Read-only protection audit. It answers three questions that a game data
+// update can change without touching the plugin binary:
+//   1. do the rarity getters the protection depends on still resolve?
+//   2. which EMonsterSpecialType values does this build define?
+//   3. which loaded entities carry a rarity marker, and did they all end up
+//      flagged as variants (so they can never be a damage target)?
+// It never strikes, teleports or writes game state. Returns true once it saw
+// entities, so the caller can stop retrying.
+bool AuditProtection(Context& c, Runtime& r) {
+    std::string enumText;
+    for (const char* name : {"Color", "Flash", "FlashAndColor", "Colorful", "FlashAndColorful"}) {
+        enumText += ' ';
+        enumText += name;
+        enumText += '=';
+        try {
+            enumText += std::to_string(r.Enum(kSpecialType, name));
+        } catch (...) {
+            enumText += "missing";
+        }
+    }
+    int monsters = 0;
+    int variants = 0;
+    int protectedPets = 0;
+    int unreadable = 0;
+    int marked = 0;
+    std::string detail;
+    try {
+        Access access(r, c.bossTable);
+        const auto infos = access.Monsters();
+        monsters = static_cast<int>(infos.size());
+        for (const auto& info : infos) {
+            const bool hasMark = info.variant || info.special != 0 || info.specialParam != 0 ||
+                info.colorful != 0 || info.flash;
+            if (info.category == Category::Protected) ++protectedPets;
+            if (info.variant) ++variants;
+            if (!info.rarityReadable) ++unreadable;
+            if (hasMark) ++marked;
+            if (hasMark && detail.size() < 1200) {
+                detail += " [pet=" + std::to_string(info.petId) +
+                    " s=" + std::to_string(info.special) +
+                    " sp=" + std::to_string(info.specialParam) +
+                    " c=" + std::to_string(info.colorful) +
+                    " f=" + std::to_string(info.flash ? 1 : 0) +
+                    " v=" + std::to_string(info.variant ? 1 : 0) +
+                    " cat=" + std::to_string(static_cast<int>(info.category)) + "]";
+            }
+        }
+    } catch (const std::exception& error) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
+            std::string("protection audit failed: ") + error.what());
+        return true;
+    }
+    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+        "protection audit monsters=" + std::to_string(monsters) +
+            " variants=" + std::to_string(variants) +
+            " protected=" + std::to_string(protectedPets) +
+            " unreadable=" + std::to_string(unreadable) +
+            " marked=" + std::to_string(marked) +
+            " enum" + enumText);
+    if (!detail.empty())
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO, "protection audit marks" + detail);
+    return monsters > 0;
+}
+
 CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noexcept {
     auto& c = *static_cast<Context*>(raw);
     try {
@@ -7968,6 +8099,28 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV2* api) noex
                 }
             } catch (...) {
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING, "PROBE failed");
+            }
+        }
+
+        // Retry the protection audit a few times after load: the first ticks
+        // can run before any entity is streamed in, and an empty map proves
+        // nothing about readability. Samples continue while a sweep loads more
+        // entities, then stop, so the log stays bounded.
+        if (!c.rarityAuditDone) {
+            const auto auditNow = Clock::now();
+            if (c.rarityAuditAt == Clock::time_point{} || auditNow >= c.rarityAuditAt) {
+                ++c.rarityAuditAttempts;
+                c.rarityAuditAt = auditNow + std::chrono::seconds(30);
+                try {
+                    Runtime auditRuntime(*api, &c.cache);
+                    if (AuditProtection(c, auditRuntime)) ++c.rarityAuditSamples;
+                    if (c.rarityAuditSamples >= 12 || c.rarityAuditAttempts >= 40)
+                        c.rarityAuditDone = true;
+                } catch (const std::exception& error) {
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
+                        std::string("protection audit threw: ") + error.what());
+                    c.rarityAuditDone = true;
+                }
             }
         }
 
@@ -8600,6 +8753,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("雁低飞"), StringView("0.41.5"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("雁低飞"), StringView("0.41.6"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
