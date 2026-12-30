@@ -8823,12 +8823,6 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 StringView(c.text.Text("settings.aoi_scan", "AOI scan without teleport")),
                 &settings.aoiScan);
             ui->slider_float(ui->user,
-                StringView(c.text.Text("settings.rarity_settle",
-                    "Wait for Kibo load (s): an entity is not hit until it has been \
-visible this long. Default 1.0; if a special still dies, the client loads it \
-faster than the server stamp arrives, so raise it above 1.")),
-                &settings.raritySettle, 0.f, kMaxRaritySettle);
-            ui->slider_float(ui->user,
                 StringView(c.text.Text("settings.kill_interval", "Kill pass interval (s)")),
                 &settings.killInterval, 0.2f, 2.f);
             std::uint32_t maxHits = static_cast<std::uint32_t>(settings.maxHits);
@@ -8841,6 +8835,15 @@ faster than the server stamp arrives, so raise it above 1.")),
             ui->slider_float(ui->user,
                 StringView(c.text.Text("settings.rescan_interval", "Rescan interval (s)")),
                 &settings.rescanInterval, 5.f, 120.f);
+            // Last row: the explanation sits to the left of the slider, so the
+            // control stays next to the other timings without a long trailing
+            // label.
+            ui->text(ui->user, StringView(c.text.Text("settings.rarity_settle_label",
+                "等待奇波加载 秒（默认 1.0；若仍误杀，说明客户端加载比服务端下发标记快，调到 1 以上）")));
+            ui->same_line(ui->user, 0.f, -1.f);
+            ui->set_next_item_width(ui->user, 170.f);
+            ui->slider_float(ui->user, StringView("##rarity-settle"),
+                &settings.raritySettle, 0.f, kMaxRaritySettle);
             ui->end_table(ui->user);
         }
         ui->separator(ui->user);
@@ -9125,6 +9128,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("雁低飞"), StringView("0.42.3"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("雁低飞"), StringView("0.42.4"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }

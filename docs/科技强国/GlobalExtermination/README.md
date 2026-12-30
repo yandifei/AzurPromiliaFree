@@ -26,7 +26,7 @@
 
 - 插件 id：`yandifei.global-extermination`
 - 作者：雁低飞
-- 当前版本：0.42.3
+- 当前版本：0.42.4
 - 运行目录：`A:\AzurPromilia\Cabbird-runtime\Cabbird\plugins\GlobalExtermination`
 - 目标游戏：`ap`（Azur Promilia），`builds: ["ap-*"]`
 
@@ -214,6 +214,7 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 | 0.41.5 | 在右上参数区左下方加入注意事项提示；更新插件 About 文案为新的前言、功能简介、原理机制、注意事项 |
 | 0.41.6–0.42.2 | 特殊奇波保护加固：`SpecialParam` 参与异色判定、枚举改为值域 1..5、读不到稀有度即拒绝击杀、接入 `TDPet.petrare>=8` 稀有物种保护；新增保护审计、表结构探针、按物种统计击杀与过滤原因；加入逐实体稀有度等待与晚到标记检测 |
 | 0.42.3 | 等待奇波加载改为可调（0–5 秒，默认 1.0）；AOI 中心扫描不传送默认开启；`raritySettle` 为可选 schema 字段，旧配置不重置 |
+| 0.42.4 | 「等待奇波加载」滚动条移到重扫间隔下方，说明文本放在滑条左侧 |
 
 首领模块结案：2026-12-15，用户宣布正式完结。最终版本 0.23.8。
 
@@ -263,7 +264,6 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 - [灭杀首领模块开发](docs/灭杀首领模块开发.md)
 - [探针与数据结构](docs/探针与数据结构.md)
 - [开发记录](docs/开发记录.md)
-
 
 
 
