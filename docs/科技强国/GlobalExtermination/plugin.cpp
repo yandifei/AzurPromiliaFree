@@ -92,9 +92,8 @@ constexpr int kEncounterBits = (1 << static_cast<int>(Category::Boss)) |
     (1 << static_cast<int>(Category::Weekly));
 // How long a freshly instantiated entity is observed before it may be hit. The
 // special roll for a spawn group comes from the server, so hitting immediately
-// would kill a special before its flags arrive. The default is three kill ticks
-// (killInterval 0.35 s); a reporter's log showed kills landing within 0.35 s of
-// an entity appearing, which is what the settings slider is for.
+// would kill a special before its flags arrive. Default 1.0 s is about three
+// kill passes (killInterval 0.35 s); the settings slider covers slower servers.
 constexpr float kDefaultRaritySettle = 1.0f;
 constexpr float kMaxRaritySettle = 5.0f;
 
@@ -113,17 +112,16 @@ struct Settings {
     float respawnWait{610.f};
     float rescanInterval{10.f};
     float aoiScale{6.f};
-    // AOI centres do not teleport the player; this is the ordinary-stage path,
-    // so it defaults on rather than off.
+    // AOI centre scan without moving the player is the ordinary-stage path.
     int aoiScan{1};
-    // Seconds a freshly instantiated entity is watched before it may be hit.
-    float raritySettle{kDefaultRaritySettle};
     int createEntities{0};
     int aoiBenchmark{0};
     int planACreate{0};
     int planATestOnly{0};
     int instantKill{0};
     int humanize{1};
+    // Seconds a freshly instantiated entity is watched before it may be hit.
+    float raritySettle{kDefaultRaritySettle};
     bool operator==(const Settings&) const = default;
 };
 
@@ -3243,6 +3241,10 @@ bool StartCurrent(Context& c, const Settings& s, const CabbirdUnityPlayerSnapsho
         // still teleport because their server presence and challenge trigger
         // need the controlled character at the boss point.
         if (s.aoiScan != 0 && !c.route[c.cursor].boss) {
+            // An AOI scan never starts or carries a player teleport. Drop a
+            // stale hold/travel state left by the previous point or mode.
+            c.travel.active = false;
+            ReleaseHold(c);
             c.aoiPending = true;
             c.phase = Phase::Travel;
             return true;
@@ -5939,8 +5941,31 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
         c.phase = Phase::Travel;
         return;
     }
+    // Make the AOI-scan checkbox apply to an in-flight visit too: turning it on
+    // stops a player teleport that has not started AOI work yet, and turning it
+    // off turns the pending AOI visit into a normal teleport.
+    if (!c.aoiPending && c.travel.active && s.aoiScan != 0 &&
+        c.cursor < c.route.size() && !c.route[c.cursor].boss) {
+        c.travel.active = false;
+        ReleaseHold(c);
+        c.aoiPending = true;
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+            "AOI mode enabled mid-travel; switching to AOI scan at the current spot");
+    }
+    if (c.aoiPending && s.aoiScan == 0 && c.cursor < c.route.size() &&
+        !c.route[c.cursor].boss) {
+        c.aoiPending = false;
+        StartTravel(c, c.route[c.cursor], player, now);
+        if (c.travel.active) {
+            c.phase = Phase::Travel;
+            return;
+        }
+    }
     if (c.aoiPending) {
         c.aoiPending = false;
+        // Single source of truth: AOI mode does not teleport the player.
+        c.travel.active = false;
+        ReleaseHold(c);
         if (c.cursor < c.route.size()) {
             const auto& visit = c.route[c.cursor];
             constexpr bool kPresenceEnabled = false;
@@ -6045,6 +6070,7 @@ void TickTravel(Context& c, Runtime& runtime, const Settings& s,
         }
         c.phase = Phase::Settle;
         c.settleAt = now + std::chrono::milliseconds(300);
+        c.aoiVisitStart = now;
         if (c.visitBoss) {
             // A boss needs its encounter to start: stand in the trigger, let the
             // game play its CG, then strike the entity once it is in battle.
@@ -7279,8 +7305,12 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
     };
     std::vector<Target> targets;
     targets.reserve(infos.size());
-    // Entities already wanted but still inside their rarity watch window.
+    // Wanted entities that are still inside their rarity watch window. They
+    // keep the current spot alive; otherwise an all-young spot would be left
+    // after two empty passes and the wait would never finish.
     int settleHeld = 0;
+    Clock::time_point heldReady{};
+    const auto settleMs = static_cast<long long>(std::llround(s.raritySettle * 1000.0f));
     for (const auto& info : infos) {
         // Observe every entity first, wanted or not: the settle clock and the
         // late-flag detector are what distinguish "no special spawned" from
@@ -7331,10 +7361,11 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
         {
             const auto ageMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                 now - c.firstSeen[info.id]).count();
-            const auto settleMs = static_cast<long long>(s.raritySettle * 1000.0f);
             if (ageMs < settleMs) {
                 ++c.settleSkipped;
                 ++settleHeld;
+                const auto ready = c.firstSeen[info.id] + std::chrono::milliseconds(settleMs);
+                if (ready > heldReady) heldReady = ready;
                 continue;
             }
         }
@@ -7414,10 +7445,11 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
                 NextVisit(c, runtime, s, player, now);
             return;
         }
-        // Entities that are only waiting out the rarity settle are not "nothing
-        // wanted": leaving now would abandon the spot before the watch window
-        // ends, and the wait would never be satisfied.
-        if (settleHeld > 0 && now < c.settleDeadline) return;
+        // Stay while wanted entities wait out their rarity window. The cap
+        // keeps a continuously streaming spot from holding forever.
+        if (settleHeld > 0 && now < heldReady &&
+            now < c.aoiVisitStart + std::chrono::seconds(20))
+            return;
         if (++c.emptyRounds >= 2) {
             if (c.kills.load(std::memory_order_relaxed) == c.visitKillsStart && c.lastEntities > 0) {
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
@@ -8818,15 +8850,6 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             if (!c.current.empty()) ui->text(ui->user, StringView(c.current));
             ui->text_wrapped(ui->user, StringView(c.text.Text("notice.text",
                 "注意事项：本游戏优化较差且存在内存泄漏，停止循环后需大退游戏才能重新看到特殊奇波（长时间击杀会导致客户端奇波对象生成异常）。实测每天可获得特殊奇波 15 只（凌晨4:00后杀图）。")));
-            // Load-wait slider lives under the notice, in the status column.
-            ui->text(ui->user, StringView(c.text.Text("settings.rarity_settle_label",
-                "等待奇波加载 秒")));
-            ui->same_line(ui->user, 0.f, -1.f);
-            ui->set_next_item_width(ui->user, 190.f);
-            ui->slider_float(ui->user, StringView("##rarity-settle"),
-                &settings.raritySettle, 0.f, kMaxRaritySettle);
-            ui->text_wrapped(ui->user, StringView(c.text.Text("settings.rarity_settle_hint",
-                "每个奇波实体首次出现后，等这么久才开始攻击。默认 1.0 秒；若发现特殊奇波被误杀，可调高到 1.5 - 3 秒")));
 
             ui->table_next_column(ui->user);
             std::uint32_t aoiScale = static_cast<std::uint32_t>(
@@ -8851,6 +8874,15 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             ui->slider_float(ui->user,
                 StringView(c.text.Text("settings.rescan_interval", "Rescan interval (s)")),
                 &settings.rescanInterval, 5.f, 120.f);
+            // Under the rescan interval, label on the left of the slider.
+            ui->text(ui->user, StringView(c.text.Text("settings.rarity_settle_label",
+                "等待奇波加载 秒")));
+            ui->same_line(ui->user, 0.f, -1.f);
+            ui->set_next_item_width(ui->user, 190.f);
+            ui->slider_float(ui->user, StringView("##rarity-settle"),
+                &settings.raritySettle, 0.f, kMaxRaritySettle);
+            ui->text_wrapped(ui->user, StringView(c.text.Text("settings.rarity_settle_hint",
+                "每个奇波实体首次出现后，等这么久才开始攻击。默认 1.0 秒；若发现特殊奇波被误杀，可调高到 1.5 - 3 秒")));
             ui->end_table(ui->user);
         }
         ui->separator(ui->user);
@@ -8916,6 +8948,13 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             }
         }
         if (before == settings) return;
+        if (before.aoiScan != settings.aoiScan)
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                std::string("setting aoiScan=") + (settings.aoiScan ? "1" : "0") +
+                    (settings.aoiScan ? " (AOI centre scan, player stays)" : " (player teleport)"));
+        if (before.raritySettle != settings.raritySettle)
+            Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                "setting raritySettle=" + std::to_string(settings.raritySettle));
         {
             std::scoped_lock guard(c.lock);
             c.settings = settings;
@@ -9135,6 +9174,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("雁低飞"), StringView("0.42.8"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("雁低飞"), StringView("0.42.9"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
