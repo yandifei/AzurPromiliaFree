@@ -273,3 +273,4 @@ B:\AzurPromiliaFree\docs\科技强国\Cabbird研究\Cabbird\.build\windows-vs202
 
 
 
+- [2026-12-30 0.42.9 回退 0.42.2 基线重做](docs/测试日志/2026-12-30_0.42.9_回退0.42.2基线重做.md)
