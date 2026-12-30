@@ -8835,15 +8835,17 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             ui->slider_float(ui->user,
                 StringView(c.text.Text("settings.rescan_interval", "Rescan interval (s)")),
                 &settings.rescanInterval, 5.f, 120.f);
-            // Last row: the explanation sits to the left of the slider, so the
-            // control stays next to the other timings without a long trailing
-            // label.
+            // Last row: a short label on the left, slider on the right, hint
+            // underneath. A long label here used to push the slider past the
+            // panel edge.
             ui->text(ui->user, StringView(c.text.Text("settings.rarity_settle_label",
-                "等待奇波加载 秒（默认 1.0；若仍误杀，说明客户端加载比服务端下发标记快，调到 1 以上）")));
+                "等待奇波加载 秒")));
             ui->same_line(ui->user, 0.f, -1.f);
-            ui->set_next_item_width(ui->user, 170.f);
+            ui->set_next_item_width(ui->user, 190.f);
             ui->slider_float(ui->user, StringView("##rarity-settle"),
                 &settings.raritySettle, 0.f, kMaxRaritySettle);
+            ui->text_wrapped(ui->user, StringView(c.text.Text("settings.rarity_settle_hint",
+                "默认 1.0 秒；若仍误杀，说明客户端加载比服务端下发标记快，调到 1 以上")));
             ui->end_table(ui->user);
         }
         ui->separator(ui->user);
@@ -9128,6 +9130,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("雁低飞"), StringView("0.42.4"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("雁低飞"), StringView("0.42.5"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
