@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 2,
+  "id": "yandifei.dumpling-chain",
+  "name": "Dumpling Chain",
+  "author": "yandifei",
+  "license": "AGPL-3.0-only",
+  "version": "0.0.1",
+  "description": "Module 1 probe: inject the friend-dumpling LockHp element via the proven AliveElementSystem path and sample a lock/HP timeline on a wild boss.",
+  "entry": "plugin.dll",
+  "api": { "major": 1, "minMinor": 0, "maxMinor": 0 },
+  "games": ["ap"],
+  "builds": ["ap-*"],
+  "loadPhase": "game-ready",
+  "services": [
+    { "id": "cabbird.core", "minVersion": 1, "optional": true },
+    { "id": "cabbird.ui", "minVersion": 1 },
+    { "id": "cabbird.unity.il2cpp", "minVersion": 2 }
+  ],
+  "capabilities": ["ui", "unity-il2cpp"]
+}
