@@ -1,7 +1,7 @@
-import re, struct, sys
+import os, re, struct, sys
 
 DLL = r"A:\AzurPromilia\AzurPromilia_Game\GameAssembly.dll"
-DUMP = r"B:\AzurPromiliaFree\docs\科技强国\HudTrack\docs\IL2CPP导出\probe_.txt"
+DUMP = r"B:\AzurPromiliaFree\docs\科技强国\.temp\dump-bigworld.txt"
 IMAGE_BASE = 0x180000000
 
 
@@ -41,12 +41,13 @@ def main():
     print("calls to RVA 0x%X: %d" % (target_rva, len(hits)))
     # method map from dump
     methods = []
-    rx = re.compile(r"// RVA: 0x([0-9A-Fa-f]+) ")
-    with open(DUMP, "r", encoding="utf-8", errors="replace") as f:
-        for line in f:
-            m = rx.search(line)
-            if m:
-                methods.append(int(m.group(1), 16))
+    if os.path.exists(DUMP):
+        rx = re.compile(r"// RVA: 0x([0-9A-Fa-f]+) ")
+        with open(DUMP, "r", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                m = rx.search(line)
+                if m:
+                    methods.append(int(m.group(1), 16))
     methods = sorted(set(methods))
     import bisect
     for rva in sorted(hits):

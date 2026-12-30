@@ -71,6 +71,7 @@ constexpr const char* kEntityType = "Lens.Gameplay.Modules.BigWorld.EEntityType"
 constexpr const char* kCampType = "Lens.Gameplay.Modules.BigWorld.ECampType";
 constexpr const char* kAliveState = "Lens.Gameplay.Modules.BigWorld.EEntityAliveState";
 constexpr const char* kSpecialType = "Lens.Gameplay.Modules.BigWorld.EMonsterSpecialType";
+constexpr const char* kMonsterType = "Lens.Gameplay.Modules.BigWorld.EMonsterType";
 constexpr const char* kMonsters =
     "System.Collections.Generic.List<Lens.Gameplay.Modules.BigWorld.EntityHandle>";
 constexpr const char* kInt = "System.Int32";
@@ -121,6 +122,7 @@ struct State {
     bool enums_ready{};
     std::int32_t alive{};
     std::int32_t boss{};
+    std::int32_t monster_boss{};
     std::set<std::int32_t> kinds;
     std::set<std::int32_t> camps;
     Rarity rarity;
@@ -248,6 +250,9 @@ void ResolveEnums(Runtime& r, State& state) {
     if (state.enums_ready) return;
     state.alive = r.Enum(kAliveState, "Alive");
     state.boss = r.Enum(kEntityType, "KiBoBoss");
+    // Wild bosses such as the "iron mane overlord" are EEntityType.Monster with
+    // EMonsterType.BOSS; the KiBoBoss entity type only covers the Kibo-duel boss.
+    state.monster_boss = r.Enum(kMonsterType, "BOSS");
     for (const char* name : {"Monster", "KiBoMonster", "KiBoBoss"})
         state.kinds.insert(r.Enum(kEntityType, name));
     for (const char* name : {"Monster", "Monster2"})
@@ -267,8 +272,9 @@ void ResolveEnums(Runtime& r, State& state) {
 //             keeps the lock registered while the capture flow runs.
 //   Normal  - ordinary wild Kibo; one unit floor, raw channel is enough and the
 //             element channel is added when it is available.
-Category CategoryOf(const State& state, std::int32_t kind, std::int32_t special) {
-    if (kind == state.boss) return Category::Boss;
+Category CategoryOf(const State& state, std::int32_t kind, std::int32_t special,
+    std::int32_t monster_type) {
+    if (kind == state.boss || monster_type == state.monster_boss) return Category::Boss;
     return special == state.rarity.normal ? Category::Normal : Category::Special;
 }
 
@@ -422,7 +428,12 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                 auto* data = DataOf(r, handle);
                 if (!data) continue;
                 const auto kind = Get<std::int32_t>(r, data, "entityType", kEntityType);
-                if (state.kinds.count(kind) == 0) continue;
+                // EMonsterType.BOSS targets are EEntityType.Monster in the wild, so the
+                // entity-type filter must not reject them before the boss check.
+                std::int32_t monster_type{};
+                try { monster_type = Get<std::int32_t>(r, data, "monsterType", kMonsterType); } catch (...) {}
+                const bool is_boss = monster_type == state.monster_boss;
+                if (!is_boss && state.kinds.count(kind) == 0) continue;
                 if (state.camps.count(Get<std::int32_t>(r, data, "campType", kCampType)) == 0) continue;
                 if (Get<std::int32_t>(r, data, "aliveState", kAliveState) != state.alive) continue;
                 std::int32_t special{};
@@ -433,7 +444,7 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                     // it rather than locking something the user did not select.
                     continue;
                 }
-                const auto category = CategoryOf(state, kind, special);
+                const auto category = CategoryOf(state, kind, special, monster_type);
                 if (!Wanted(category, settings)) continue;
                 const auto entity = Get<std::int32_t>(r, data, "entityId", kInt);
                 if (entity <= 0 || EntityDead(r, entity)) continue;
@@ -499,7 +510,9 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                     const auto kind = Get<std::int32_t>(r, data, "entityType", kEntityType);
                     std::int32_t special = state.rarity.normal;
                     try { special = Get<std::int32_t>(r, data, "SpecialTypeParam", kSpecialType); } catch (...) {}
-                    category = static_cast<std::int32_t>(CategoryOf(state, kind, special));
+                    std::int32_t monster_type{};
+                    try { monster_type = Get<std::int32_t>(r, data, "monsterType", kMonsterType); } catch (...) {}
+                    category = static_cast<std::int32_t>(CategoryOf(state, kind, special, monster_type));
                     keep = state.kinds.count(kind) != 0 &&
                         Wanted(static_cast<Category>(category), settings);
                 }

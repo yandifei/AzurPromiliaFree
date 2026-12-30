@@ -7,6 +7,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [原理与修复](原理与修复.md) | 旧实现为什么只能锁普通怪、BOSS 为什么几秒后失效、修复后的三条链 |
+| [BOSS 误判修复](BOSS误判修复.md) | 野外 BOSS 用 `EMonsterType.BOSS` 而非 `EEntityType.KiBoBoss`，以及定位过程 |
 | [友爱团子锁血链路](友爱团子锁血链路.md) | 团子的运行时落点、两条元素路径、各类奇波的调度差异 |
 | [探针与验证](探针与验证.md) | 临时探针、采样字段、反汇编工具、实机验证清单 |
 | [tools](tools/) | `rva_disasm.py`、`find_callers.py`，均以本机 dump 为输入 |
@@ -23,7 +24,7 @@
 
 | 类别 | 判定 | 下限 | 主通道 |
 | --- | --- | --- | --- |
-| BOSS | `EEntityType.KiBoBoss` | 5% | `LockHpElement`（total） |
+| BOSS | `EEntityType.KiBoBoss` 或 `EMonsterType.BOSS` | 5% | `LockHpElement`（total） |
 | 特殊奇波 | `SpecialTypeParam != Normal` | 1（万分之 1） | `LockHpElement` + 原生兜底 |
 | 普通奇波 | 其余敌对奇波 | 1 | 原生 `AddLockHpData`（本机结算足够） |
 
