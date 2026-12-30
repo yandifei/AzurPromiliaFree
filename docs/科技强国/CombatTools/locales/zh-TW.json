@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "locale": "zh-TW",
+  "messages": {
+    "tab.features": "功能",
+    "hotkeys.unavailable": "此快捷鍵無法使用，請改用其他組合",
+    "window.title": "戰鬥工具",
+    "plugin.description": "能量、隱身、星結冷卻、怪物行為、無限衝刺與奇波擂台",
+    "settings.energy": "無限能量",
+    "settings.stealth": "隱身",
+    "settings.capture_cd": "星結無冷卻",
+    "settings.passive": "怪物不主動攻擊",
+    "settings.sprint": "無限衝刺",
+    "settings.ring_kill": "奇波擂台（對戰 NPC）：擊倒對方上場的奇波",
+    "settings.ring_guard": "奇波擂台（對戰 NPC）：我方上場的奇波不掉血",
+    "settings.ring_interval": "擂台間隔（秒）",
+    "settings.ring_hits": "擂台每隻最多攻擊段數",
+    "action.leave": "強制脫戰",
+    "log.operation": "戰鬥工具：{0}：{1}",
+    "log.save": "戰鬥工具設定儲存失敗",
+    "hotkeys.title": "快捷鍵",
+    "hotkeys.listening": "請按下快捷鍵…",
+    "hotkeys.clear": "清除",
+    "hotkeys.control": "Ctrl",
+    "hotkeys.shift": "Shift",
+    "hotkeys.alt": "Alt",
+    "hotkeys.super": "Win",
+    "hotkeys.hold": "按住",
+    "hotkeys.unbound": "未綁定",
+    "hotkeys.key-code": "按鍵 {0}",
+    "hotkeys.mouse": "滑鼠 {0}"
+  }
+}

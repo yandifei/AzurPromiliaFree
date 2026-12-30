@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 2,
+  "id": "cabbird.combat-tools",
+  "name": "Combat Tools",
+  "author": "Cabbird / Sakuya",
+  "license": "AGPL-3.0-only",
+  "version": "1.2.0",
+  "description": "Energy, stealth, capture cooldown, monster behavior, infinite sprint and Kibo ring (NPC)",
+  "entry": "plugin.dll",
+  "api": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "games": [
+    "ap"
+  ],
+  "builds": [
+    "ap-*"
+  ],
+  "loadPhase": "game-ready",
+  "services": [
+    {
+      "id": "cabbird.core",
+      "minVersion": 1
+    },
+    {
+      "id": "cabbird.ui",
+      "minVersion": 1
+    },
+    {
+      "id": "cabbird.window",
+      "minVersion": 1
+    },
+    {
+      "id": "cabbird.localization",
+      "minVersion": 1
+    },
+    {
+      "id": "cabbird.config",
+      "minVersion": 1
+    },
+    {
+      "id": "cabbird.scheduler",
+      "minVersion": 1
+    },
+    {
+      "id": "cabbird.unity.il2cpp",
+      "minVersion": 2
+    },
+    {
+      "id": "cabbird.unity.metadata",
+      "minVersion": 1
+    },
+    {
+      "id": "cabbird.unity.method-hook",
+      "minVersion": 1
+    },
+    {
+      "id": "cabbird.game-lifecycle",
+      "minVersion": 1
+    },
+    {
+      "id": "cabbird.unity.player",
+      "minVersion": 1
+    },
+    {
+      "id": "cabbird.input",
+      "minVersion": 1
+    },
+    {
+      "id": "cabbird.profile",
+      "minVersion": 1,
+      "optional": true
+    },
+    {
+      "id": "cabbird.json",
+      "minVersion": 1,
+      "optional": true
+    }
+  ],
+  "capabilities": [
+    "ui",
+    "ui-window",
+    "configuration",
+    "scheduler",
+    "unity-il2cpp",
+    "unity-metadata",
+    "interop-hook",
+    "memory-read",
+    "unity-player-snapshot",
+    "input",
+    "json"
+  ]
+}

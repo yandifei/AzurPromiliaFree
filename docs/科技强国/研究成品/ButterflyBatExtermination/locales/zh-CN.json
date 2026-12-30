@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "locale": "zh-CN",
+  "messages": {
+    "window.title": "蝴蝶/蝙蝠灭杀计划",
+    "plugin.description": "全图传送循环刷取小浮蝶 浮蝶 幻蝶 小夜蝠 夜蝠 影蝠的固定刷新点，只杀普通奇波，特殊奇波一律不杀",
+    "button.start": "开始循环",
+    "button.stop": "停止循环",
+    "phase.idle": "空闲",
+    "phase.scan": "扫描点位",
+    "phase.travel": "传送中",
+    "phase.settle": "等待刷新",
+    "phase.kill": "正在清场",
+    "phase.sleep": "等待重新扫描",
+    "status.phase": "阶段 {0}",
+    "status.route": "点位 {0}/{1} 已清空 {2}",
+    "status.kills": "击杀 {0}",
+    "status.scan": "上次扫描 {0} 个实体 蝴蝶/蝙蝠 {1} 目标 {2}",
+    "status.next": "{0} 秒后重新扫描 冷却中 {1} 个点位",
+    "settings.all_kibo": "范围内所有普通奇波",
+    "settings.scan_interval": "重新扫描间隔 秒",
+    "settings.respawn_wait": "刷新等待 秒",
+    "settings.kill_interval": "攻击轮间隔 秒",
+    "settings.max_hits": "单目标段数",
+    "log.error": "蝴蝶/蝙蝠灭杀计划出错：{0}",
+    "log.started": "循环已开始",
+    "log.stopped": "循环已停止",
+    "log.teleport_failed": "传送被拒绝：{0}",
+    "log.strike_diag": "伤害自检 目标 {0} 命中 {1} 击杀 {2} 血量 {3} 到 {4} 上限 {5} 估算 {6}",
+    "log.travel_failed": "传送到点超时或失败",
+    "log.point_done": "点位已清空 累计击杀 {0}",
+    "log.no_points": "蝴蝶点位数据不可用",
+    "log.save": "蝴蝶/蝙蝠灭杀计划设置保存失败"
+  }
+}
+
+
+
+
+
+
+

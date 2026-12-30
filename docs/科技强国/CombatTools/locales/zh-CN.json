@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "locale": "zh-CN",
+  "messages": {
+    "tab.features": "功能",
+    "hotkeys.unavailable": "请选择其他快捷键",
+    "window.title": "战斗工具",
+    "plugin.description": "能量、隐身、捕捉冷却、怪物行为、无限冲刺与奇波擂台",
+    "settings.energy": "无限能量",
+    "settings.stealth": "隐身",
+    "settings.capture_cd": "捕捉无冷却",
+    "settings.passive": "怪物不主动攻击",
+    "settings.sprint": "无限冲刺",
+    "settings.ring_kill": "奇波擂台（对战 NPC）：击倒对方上场的奇波",
+    "settings.ring_guard": "奇波擂台（对战 NPC）：我方上场的奇波不掉血",
+    "settings.ring_interval": "擂台间隔（秒）",
+    "settings.ring_hits": "擂台每只最多攻击段数",
+    "action.leave": "强制脱战",
+    "log.operation": "战斗工具：{0}：{1}",
+    "log.save": "战斗工具设置保存失败",
+    "hotkeys.title": "快捷键",
+    "hotkeys.listening": "按下按键",
+    "hotkeys.clear": "清除",
+    "hotkeys.control": "Ctrl",
+    "hotkeys.shift": "Shift",
+    "hotkeys.alt": "Alt",
+    "hotkeys.super": "Win",
+    "hotkeys.hold": "按住",
+    "hotkeys.unbound": "未绑定",
+    "hotkeys.key-code": "按键 {0}",
+    "hotkeys.mouse": "鼠标 {0}"
+  }
+}

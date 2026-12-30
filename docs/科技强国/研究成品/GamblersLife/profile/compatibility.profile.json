@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "game": "ap",
+  "module": "GameAssembly.dll",
+  "section": "il2cpp",
+  "contract": "research.gamblers-life.aura.v1",
+  "layout": {
+    "elementId": 705283724,
+    "formulaId": 104,
+    "blockedPetId": 0,
+    "blockedConfigId": 0,
+    "rarePetRarity": 8,
+    "protectedPet1": 500220,
+    "protectedPet2": 500313
+  },
+  "symbols": []
+}
