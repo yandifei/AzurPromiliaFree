@@ -56,7 +56,7 @@
     "hint.no_targets": "所选地图没有可清扫的目标",
     "settings.aoi_scan": "AOI 中心扫描 不传送",
     "settings.rarity_settle_label": "等待奇波加载 秒",
-    "settings.rarity_settle_hint": "默认 1.0 秒；若仍误杀，说明客户端加载比服务端下发标记快，调到 1 以上",
+    "settings.rarity_settle_hint": "每个奇波实体首次出现后，等这么久才开始攻击。默认 1.0 秒；若发现特殊奇波被误杀，可调高到 1.5 - 3 秒",
     "settings.create_entities": "按地图快照创建实体 采样",
     "settings.aoi_scale": "AOI 加载倍率 整数",
     "settings.plan_a": "方案A 快照直接创建奇波",

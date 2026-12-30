@@ -8819,7 +8819,7 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             ui->slider_float(ui->user, StringView("##rarity-settle"),
                 &settings.raritySettle, 0.f, kMaxRaritySettle);
             ui->text_wrapped(ui->user, StringView(c.text.Text("settings.rarity_settle_hint",
-                "默认 1.0 秒；若仍误杀，说明客户端加载比服务端下发标记快，调到 1 以上")));
+                "每个奇波实体首次出现后，等这么久才开始攻击。默认 1.0 秒；若发现特殊奇波被误杀，可调高到 1.5 - 3 秒")));
 
             ui->table_next_column(ui->user);
             std::uint32_t aoiScale = static_cast<std::uint32_t>(
@@ -9128,6 +9128,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("雁低飞"), StringView("0.42.6"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("雁低飞"), StringView("0.42.7"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
