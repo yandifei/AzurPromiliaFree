@@ -8811,6 +8811,15 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             if (!c.current.empty()) ui->text(ui->user, StringView(c.current));
             ui->text_wrapped(ui->user, StringView(c.text.Text("notice.text",
                 "注意事项：本游戏优化较差且存在内存泄漏，停止循环后需大退游戏才能重新看到特殊奇波（长时间击杀会导致客户端奇波对象生成异常）。实测每天可获得特殊奇波 15 只（凌晨4:00后杀图）。")));
+            // Load-wait slider lives under the notice, in the status column.
+            ui->text(ui->user, StringView(c.text.Text("settings.rarity_settle_label",
+                "等待奇波加载 秒")));
+            ui->same_line(ui->user, 0.f, -1.f);
+            ui->set_next_item_width(ui->user, 190.f);
+            ui->slider_float(ui->user, StringView("##rarity-settle"),
+                &settings.raritySettle, 0.f, kMaxRaritySettle);
+            ui->text_wrapped(ui->user, StringView(c.text.Text("settings.rarity_settle_hint",
+                "默认 1.0 秒；若仍误杀，说明客户端加载比服务端下发标记快，调到 1 以上")));
 
             ui->table_next_column(ui->user);
             std::uint32_t aoiScale = static_cast<std::uint32_t>(
@@ -8835,17 +8844,6 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             ui->slider_float(ui->user,
                 StringView(c.text.Text("settings.rescan_interval", "Rescan interval (s)")),
                 &settings.rescanInterval, 5.f, 120.f);
-            // Last row: a short label on the left, slider on the right, hint
-            // underneath. A long label here used to push the slider past the
-            // panel edge.
-            ui->text(ui->user, StringView(c.text.Text("settings.rarity_settle_label",
-                "等待奇波加载 秒")));
-            ui->same_line(ui->user, 0.f, -1.f);
-            ui->set_next_item_width(ui->user, 190.f);
-            ui->slider_float(ui->user, StringView("##rarity-settle"),
-                &settings.raritySettle, 0.f, kMaxRaritySettle);
-            ui->text_wrapped(ui->user, StringView(c.text.Text("settings.rarity_settle_hint",
-                "默认 1.0 秒；若仍误杀，说明客户端加载比服务端下发标记快，调到 1 以上")));
             ui->end_table(ui->user);
         }
         ui->separator(ui->user);
@@ -9130,6 +9128,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("雁低飞"), StringView("0.42.5"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("雁低飞"), StringView("0.42.6"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
