@@ -462,10 +462,13 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                 }
                 auto* property = AlivePropertyOf(r, data);
                 if (!property) continue;
-                // A multi-bar enemy is locked on its total HP; a bar lock would hold
-                // the first bar forever. The element keeps the same convention.
+                // Keep-alive must clamp the CURRENT bar: ChangeHP reads lockHpPercent
+                // (per-bar). A total-only lock leaves lockHpPercent=0, so per-bar damage
+                // is not clamped and the boss still dies (observed 2026-12-30). The food
+                // locks per-bar. Bosses therefore use per-bar; single-bar targets too.
                 const auto hp_bars = Get<std::int32_t>(r, property, "hpCount", kInt);
-                const bool total = hp_bars > 1;
+                const bool total = false;
+                (void)hp_bars;
                 if (held.total != total) {
                     ReleaseLock(r, data, held);
                     held = {};

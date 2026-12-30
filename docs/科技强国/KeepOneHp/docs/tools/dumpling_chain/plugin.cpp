@@ -204,7 +204,7 @@ CabbirdStatusV1 CABBIRD_CALL Act(void* raw, const CabbirdIl2CppApiV2* api) noexc
                 auto* el = r.Invoke(r.Method(ClassOf(r, ep), "GetExistByUniqueId", kBaseElement,
                     {"System.UInt64"}), ep, {&unique});
                 if (el) {
-                    std::int32_t low = 500, high = 10000; bool total = true;
+                    std::int32_t low = 500, high = 10000; bool total = false;
                     r.Invoke(r.Method(ClassOf(r, el), "SetLockPercent", "System.Void",
                         {kInt, kInt, "System.Boolean"}), el, {&low, &high, &total});
                     r.Invoke(r.Method(ClassOf(r, el), "Execute", "System.Void"), el);
@@ -212,7 +212,7 @@ CabbirdStatusV1 CABBIRD_CALL Act(void* raw, const CabbirdIl2CppApiV2* api) noexc
                 } else log += " element not found";
             }
         } else if (a == 2) {
-            std::int32_t low = 500, high = 10000; bool total = true;
+            std::int32_t low = 500, high = 10000; bool total = false;
             auto* b = r.Invoke(r.Method(kLockHpElement, "LockHp", "System.UInt64",
                 {kInt, kInt, kInt, "System.Boolean"}, true), nullptr, {&id, &low, &high, &total});
             s.unique = r.Value<std::uint64_t>(b);

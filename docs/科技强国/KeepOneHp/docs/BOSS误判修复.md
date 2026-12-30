@@ -130,7 +130,7 @@ state.monster_boss = r.Enum(kMonsterType, "BOSS");
 
 | 类别 | 判定条件 | 下限 | 主通道 |
 | --- | --- | --- | --- |
-| BOSS | `EEntityType.KiBoBoss` **或** `EMonsterType.BOSS` | 5% | `LockHpElement`（total） |
+| BOSS | `EEntityType.KiBoBoss` **或** `EMonsterType.BOSS` | 5% | `LockHpElement`（per-bar） |
 | 特殊奇波 | `SpecialTypeParam != Normal` | 1 | `LockHpElement` + 原生兜底 |
 | 普通奇波 | 其余敌对奇波 | 1 | 原生 `AddLockHpData` |
 
