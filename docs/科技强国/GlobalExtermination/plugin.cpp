@@ -7279,6 +7279,8 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
     };
     std::vector<Target> targets;
     targets.reserve(infos.size());
+    // Entities already wanted but still inside their rarity watch window.
+    int settleHeld = 0;
     for (const auto& info : infos) {
         // Observe every entity first, wanted or not: the settle clock and the
         // late-flag detector are what distinguish "no special spawned" from
@@ -7332,6 +7334,7 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
             const auto settleMs = static_cast<long long>(s.raritySettle * 1000.0f);
             if (ageMs < settleMs) {
                 ++c.settleSkipped;
+                ++settleHeld;
                 continue;
             }
         }
@@ -7411,6 +7414,10 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
                 NextVisit(c, runtime, s, player, now);
             return;
         }
+        // Entities that are only waiting out the rarity settle are not "nothing
+        // wanted": leaving now would abandon the spot before the watch window
+        // ends, and the wait would never be satisfied.
+        if (settleHeld > 0 && now < c.settleDeadline) return;
         if (++c.emptyRounds >= 2) {
             if (c.kills.load(std::memory_order_relaxed) == c.visitKillsStart && c.lastEntities > 0) {
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
@@ -9128,6 +9135,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("雁低飞"), StringView("0.42.7"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("雁低飞"), StringView("0.42.8"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }
