@@ -92,8 +92,11 @@ constexpr int kEncounterBits = (1 << static_cast<int>(Category::Boss)) |
     (1 << static_cast<int>(Category::Weekly));
 // How long a freshly instantiated entity is observed before it may be hit. The
 // special roll for a spawn group comes from the server, so hitting immediately
-// would kill a special before its flags arrive.
-constexpr long long kRaritySettleMs = 3000;
+// would kill a special before its flags arrive. The default is three kill ticks
+// (killInterval 0.35 s); a reporter's log showed kills landing within 0.35 s of
+// an entity appearing, which is what the settings slider is for.
+constexpr float kDefaultRaritySettle = 1.0f;
+constexpr float kMaxRaritySettle = 5.0f;
 
 struct Settings {
     int ordinary{1};
@@ -110,7 +113,11 @@ struct Settings {
     float respawnWait{610.f};
     float rescanInterval{10.f};
     float aoiScale{6.f};
-    int aoiScan{0};
+    // AOI centres do not teleport the player; this is the ordinary-stage path,
+    // so it defaults on rather than off.
+    int aoiScan{1};
+    // Seconds a freshly instantiated entity is watched before it may be hit.
+    float raritySettle{kDefaultRaritySettle};
     int createEntities{0};
     int aoiBenchmark{0};
     int planACreate{0};
@@ -135,7 +142,7 @@ float OrdinaryAoiScale(const Settings& s) {
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings, ordinary, elite, boss, weekly, verify,
     map100, map101, routeMode, clusterRadius, killInterval, maxHits, respawnWait, rescanInterval,
-    aoiScale, aoiScan, createEntities, aoiBenchmark, planACreate, planATestOnly,
+    aoiScale, aoiScan, raritySettle, createEntities, aoiBenchmark, planACreate, planATestOnly,
     instantKill, humanize)
 
 Json Toggle() { return {{"type", "integer"}, {"minimum", 0}, {"maximum", 1}}; }
@@ -162,6 +169,7 @@ Json Schema() {
         {"rescanInterval", Number(5, 120)},
         {"aoiScale", Number(1, 18)},
         {"aoiScan", Toggle()},
+        {"raritySettle", Number(0, kMaxRaritySettle)},
         {"createEntities", Toggle()},
         {"aoiBenchmark", Toggle()},
         {"planACreate", Toggle()},
@@ -169,7 +177,12 @@ Json Schema() {
         {"instantKill", Toggle()},
         {"humanize", Toggle()}};
     Json required = Json::array();
-    for (const auto& item : properties.items()) required.push_back(item.key());
+    for (const auto& item : properties.items()) {
+        // Settings added after schema v6 are optional so an existing stored
+        // configuration still validates and keeps the user's other values.
+        if (item.key() == "raritySettle") continue;
+        required.push_back(item.key());
+    }
     return {{"type", "object"},
             {"properties", std::move(properties)},
             {"required", std::move(required)},
@@ -185,6 +198,8 @@ bool Valid(const Settings& s) {
         s.respawnWait >= 60.f && s.respawnWait <= 900.f && std::isfinite(s.rescanInterval) &&
         s.rescanInterval >= 5.f && s.rescanInterval <= 120.f && std::isfinite(s.aoiScale) &&
         s.aoiScale >= 1.f && s.aoiScale <= 18.f && toggle(s.aoiScan) && toggle(s.createEntities) &&
+        std::isfinite(s.raritySettle) && s.raritySettle >= 0.f &&
+        s.raritySettle <= kMaxRaritySettle &&
         toggle(s.aoiBenchmark) && toggle(s.planACreate) && toggle(s.planATestOnly) &&
         toggle(s.instantKill) && toggle(s.humanize);
 }
@@ -7314,7 +7329,8 @@ void TickKill(Context& c, Runtime& runtime, const CabbirdIl2CppApiV2& api, const
         {
             const auto ageMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                 now - c.firstSeen[info.id]).count();
-            if (ageMs < kRaritySettleMs) {
+            const auto settleMs = static_cast<long long>(s.raritySettle * 1000.0f);
+            if (ageMs < settleMs) {
                 ++c.settleSkipped;
                 continue;
             }
@@ -8807,6 +8823,12 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
                 StringView(c.text.Text("settings.aoi_scan", "AOI scan without teleport")),
                 &settings.aoiScan);
             ui->slider_float(ui->user,
+                StringView(c.text.Text("settings.rarity_settle",
+                    "Wait for Kibo load (s): an entity is not hit until it has been \
+visible this long. Default 1.0; if a special still dies, the client loads it \
+faster than the server stamp arrives, so raise it above 1.")),
+                &settings.raritySettle, 0.f, kMaxRaritySettle);
+            ui->slider_float(ui->user,
                 StringView(c.text.Text("settings.kill_interval", "Kill pass interval (s)")),
                 &settings.killInterval, 0.2f, 2.f);
             std::uint32_t maxHits = static_cast<std::uint32_t>(settings.maxHits);
@@ -9103,6 +9125,6 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         return {CABBIRD_STATUS_V1_INVALID_ARGUMENT, 0, {}};
     *descriptor = {sizeof(*descriptor), CABBIRD_PLUGIN_API_V1_MAJOR, CABBIRD_PLUGIN_API_V1_MINOR,
         StringView("yandifei.global-extermination"), StringView("Global Extermination"),
-        StringView("雁低飞"), StringView("0.42.2"), Load, Start, Stop, Unload, Update, Draw};
+        StringView("雁低飞"), StringView("0.42.3"), Load, Start, Stop, Unload, Update, Draw};
     return {CABBIRD_STATUS_V1_OK, 0, {}};
 }

@@ -55,6 +55,7 @@
     "hint.no_weekly": "所选地图没有每周boss",
     "hint.no_targets": "所选地图没有可清扫的目标",
     "settings.aoi_scan": "AOI 中心扫描 不传送",
+    "settings.rarity_settle": "等待奇波加载 秒（实体首次出现后此时长内不攻击；默认 1.0。若仍误杀，说明客户端加载比服务端下发特殊标记快，调到 1 以上）",
     "settings.create_entities": "按地图快照创建实体 采样",
     "settings.aoi_scale": "AOI 加载倍率 整数",
     "settings.plan_a": "方案A 快照直接创建奇波",
