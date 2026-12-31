@@ -3264,6 +3264,15 @@ std::map<std::int32_t, Held> live;
         // entity list as well and dedupe by entityId.
         try {
             auto* kibo = r.Invoke(r.Method(kManager, "GetKiBoEntityList", kMonsters, {}, true));
+            std::int32_t kibo_total = 0;
+            for (auto* h : r.Items(kibo)) {
+                (void)h;
+                ++kibo_total;
+            }
+            if (g_core && g_core->log) {
+                g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    StringView("kibo list resolved, count=" + std::to_string(kibo_total)));
+            }
             std::set<std::int32_t> known;
             for (auto* h : handles) {
                 auto* dd = DataOf(r, h);
