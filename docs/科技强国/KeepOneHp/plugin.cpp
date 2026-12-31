@@ -3235,6 +3235,34 @@ std::map<std::int32_t, Held> live;
             auto* list = r.Invoke(r.Method(kManager, "GetAllMonsters", kMonsters, {}, true));
             for (auto* h : r.Items(list)) handles.push_back(h);
         } catch (...) {}
+        // GetAllMonsters does NOT include Kibo/pet entities, so rare species such
+        // as 星云伊欧 (500220) / 绒心布里尼 (500313) never reached classification
+        // (measured 05:06: the scan dump only ever showed 310xxx). Merge the Kibo
+        // entity list as well and dedupe by entityId.
+        try {
+            auto* kibo = r.Invoke(r.Method(kManager, "GetKiBoEntityList", kMonsters, {}, true));
+            std::set<std::int32_t> known;
+            for (auto* h : handles) {
+                auto* dd = DataOf(r, h);
+                if (!dd) continue;
+                try { known.insert(Get<std::int32_t>(r, dd, "entityId", kInt)); } catch (...) {}
+            }
+            std::int32_t added = 0;
+            for (auto* h : r.Items(kibo)) {
+                auto* dd = DataOf(r, h);
+                if (!dd) continue;
+                std::int32_t id = 0;
+                try { id = Get<std::int32_t>(r, dd, "entityId", kInt); } catch (...) {}
+                if (id <= 0 || known.count(id) != 0) continue;
+                handles.push_back(h);
+                known.insert(id);
+                ++added;
+            }
+            if (added > 0 && g_core && g_core->log) {
+                g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    StringView("kibo entities merged: " + std::to_string(added)));
+            }
+        } catch (...) {}
         // The KiBo duel boss is not part of GetAllMonsters: add it explicitly so
         // the same lock pass covers it too.
         try {
