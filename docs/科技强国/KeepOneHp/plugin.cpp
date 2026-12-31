@@ -3297,14 +3297,22 @@ std::map<std::int32_t, Held> live;
                 const auto signals = ReadVariantSignals(r, data);
                 if (category == Category::Normal && LooksSpecial(signals))
                     category = Category::Special;
+                // Species fallback (measured 04:35): the variant flags are not
+                // readable on this build (read=0 for every target), yet the rare
+                // species are identifiable by configId range. Ordinary chipos are
+                // 310xxx, world bosses 4000xx, protected/rare species 500xxx
+                // (星云伊欧 500220, 绒心布里尼 500313 per GlobalExtermination).
+                std::int32_t target_cfg = -1;
+                try { target_cfg = Get<std::int32_t>(r, data, "configId", kInt); } catch (...) {}
+                if (category == Category::Normal && target_cfg >= 500000 && target_cfg <= 599999)
+                    category = Category::Special;
                 // One diagnostic line per target: shows every variant signal so a
                 // 特殊奇波 test can be checked instead of guessed.
                 {
                     try {
                         const auto entity_for_log = Get<std::int32_t>(r, data, "entityId", kInt);
                         if (entity_for_log > 0) {
-                            std::int32_t cfg = -1;
-                            try { cfg = Get<std::int32_t>(r, data, "configId", kInt); } catch (...) {}
+                            const auto cfg = target_cfg;
                             LogOnce((static_cast<std::uint64_t>(entity_for_log) << 8) | 22,
                                 std::string("targetSignals: entity=") +
                                     std::to_string(entity_for_log) +
