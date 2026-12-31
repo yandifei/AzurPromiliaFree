@@ -415,8 +415,11 @@ struct VariantSignals {
 };
 VariantSignals ReadVariantSignals(Runtime& r, Object* data) {
     VariantSignals out{};
+    // SpecialTypeParam is an enum (EMonsterSpecialType), not System.Int32 -- a
+    // read typed as Int32 always threw, which is why every target logged read=0
+    // and no variant was ever recognised (measured 04:35).
     try {
-        out.special = Get<std::int32_t>(r, data, "SpecialTypeParam", kInt);
+        out.special = Get<std::int32_t>(r, data, "SpecialTypeParam", kSpecialType);
         out.special_read = true;
     } catch (...) {}
     try {
@@ -3259,7 +3262,22 @@ std::map<std::int32_t, Held> live;
                 std::int32_t monster_type{};
                 try { monster_type = Get<std::int32_t>(r, data, "monsterType", kMonsterType); } catch (...) {}
                 const bool is_boss = monster_type == state.monster_boss;
-                if (!is_boss && state.kinds.count(kind) == 0) continue;
+                // Rare species (星云伊欧 500220, 绒心布里尼 500313) are passive
+                // pets, so they must bypass the entity-kind and camp filters that
+                // exist to keep our own / neutral NPCs out. GlobalExtermination
+                // documents the same rule: "不按阵营过滤，避免漏掉被动奇波".
+                std::int32_t early_cfg{-1};
+                try { early_cfg = Get<std::int32_t>(r, data, "configId", kInt); } catch (...) {}
+                const bool rare_species = early_cfg >= 500000 && early_cfg <= 599999;
+                const auto early_entity = Get<std::int32_t>(r, data, "entityId", kInt);
+                if (!is_boss && !rare_species && state.kinds.count(kind) == 0) {
+                    LogOnce((static_cast<std::uint64_t>(early_entity) << 8) | 23,
+                        "targetFiltered: entity=" + std::to_string(early_entity) +
+                            " cfg=" + std::to_string(early_cfg) +
+                            " kind=" + std::to_string(kind) +
+                            " reason=kind");
+                    continue;
+                }
                 const auto camp = Get<std::int32_t>(r, data, "campType", kCampType);
                 const auto alive_state = Get<std::int32_t>(r, data, "aliveState", kAliveState);
                 if (is_boss) {
@@ -3283,7 +3301,15 @@ std::map<std::int32_t, Held> live;
                             " reason=" + reason);
                     }
                 }
-                if (state.camps.count(camp) == 0) continue;
+                if (state.camps.count(camp) == 0 && !rare_species) {
+                    LogOnce((static_cast<std::uint64_t>(early_entity) << 8) | 24,
+                        "targetFiltered: entity=" + std::to_string(early_entity) +
+                            " cfg=" + std::to_string(early_cfg) +
+                            " kind=" + std::to_string(kind) +
+                            " camp=" + std::to_string(camp) +
+                            " reason=camp");
+                    continue;
+                }
                 if (alive_state != state.alive) continue;
                 std::int32_t special{};
                 try {
