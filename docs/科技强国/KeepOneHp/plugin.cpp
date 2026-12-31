@@ -140,6 +140,7 @@ constexpr std::int32_t kTargetLockConfigId = 601500101;
 // Temporary scan dump (see the loop): prints every monated handle with its raw
 // properties so a species that never gets classified can still be identified.
 constexpr bool kScanDump = true;
+std::uint32_t g_last_handle_count = 0xFFFFFFFFu;
 // Warm-up: do not inject during the first seconds after the plugin loads.
 // Measured twice (13:51 with mode 100, 14:1x with 601500100 only): the game
 // crashed when the injection fired right as the world was loading, then ran
@@ -3305,10 +3306,32 @@ std::map<std::int32_t, Held> live;
                 if (!duplicate) handles.push_back(bossHandle);
             }
         } catch (...) {}
+        // How many handles the enumeration actually returned. Without this, "the
+        // rare species never appears" is indistinguishable from "the list is
+        // empty / shorter than expected".
+        {
+            const auto total = static_cast<std::uint32_t>(handles.size());
+            if (total != g_last_handle_count) {
+                g_last_handle_count = total;
+                if (g_core && g_core->log) {
+                    g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                        StringView("scan: handle count=" + std::to_string(total)));
+                }
+            }
+        }
         for (auto* handle : handles) {
             try {
                 auto* data = DataOf(r, handle);
-                if (!data) continue;
+                if (!data) {
+                    // Prove whether the list even contains the entity we are
+                    // looking for: a handle that cannot be resolved is invisible
+                    // in every later log (measured 05:21: 星云伊欧 never showed up,
+                    // but the loop silently skipped unresolvable handles).
+                    LogOnce(reinterpret_cast<std::uint64_t>(handle) << 8 | 26,
+                        "scan: unresolvable handle=" + std::to_string(
+                            reinterpret_cast<std::uintptr_t>(handle)));
+                    continue;
+                }
                 // SCAN DUMP (temporary, 05:1x): print every handle that
                 // GetAllMonsters returns, before any filter, so a species that
                 // never reaches classification (星云伊欧) can be identified by its
