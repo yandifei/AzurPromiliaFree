@@ -448,6 +448,19 @@ bool LooksSpecial(const VariantSignals& s) {
     if (s.special != 0) return true;
     return s.flash || s.colorful > 0 || s.specialParam > 0;
 }
+// petId of the species this entity belongs to. The endangered species
+// (星云伊欧 500220, 绒心布里尼 500313) are identified by petId in the game's own
+// pet table, NOT by configId -- GlobalExtermination reads it the same way
+// (data.config -> get_petId). Their monster configId is an ordinary 310xxx.
+std::int32_t PetIdOf(Runtime& r, Object* data) {
+    try {
+        auto* config = r.Ref(data, "config", "@ref");
+        if (config == nullptr) return 0;
+        auto* getter = r.Method(ClassOf(r, config), "get_petId", kInt);
+        return r.Value<std::int32_t>(r.Invoke(getter, config));
+    } catch (...) {}
+    return 0;
+}
 // PROBE (2026-12-31 16:5x): dump EVERY element on a target instead of assuming
 // which config id the buff attaches. "What element does 601500100 put on a boss"
 // must be answered by this dump, not by an old log line.
@@ -3384,7 +3397,11 @@ std::map<std::int32_t, Held> live;
                 // (星云伊欧 500220, 绒心布里尼 500313 per GlobalExtermination).
                 std::int32_t target_cfg = -1;
                 try { target_cfg = Get<std::int32_t>(r, data, "configId", kInt); } catch (...) {}
-                if (category == Category::Normal && target_cfg >= 500000 && target_cfg <= 599999)
+                const auto target_pet = PetIdOf(r, data);
+                const bool rare_species_id =
+                    (target_cfg >= 500000 && target_cfg <= 599999) ||
+                    (target_pet >= 500000 && target_pet <= 599999);
+                if (category == Category::Normal && rare_species_id)
                     category = Category::Special;
                 // One diagnostic line per target: shows every variant signal so a
                 // 特殊奇波 test can be checked instead of guessed.
@@ -3397,6 +3414,7 @@ std::map<std::int32_t, Held> live;
                                 std::string("targetSignals: entity=") +
                                     std::to_string(entity_for_log) +
                                     " cfg=" + std::to_string(cfg) +
+                                    " petId=" + std::to_string(target_pet) +
                                     " specialParam=" + std::to_string(signals.special) +
                                     " read=" + (signals.special_read ? "1" : "0") +
                                     " isFlash=" + (signals.flash ? "1" : "0") +
