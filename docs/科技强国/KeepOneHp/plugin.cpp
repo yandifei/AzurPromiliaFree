@@ -454,7 +454,16 @@ bool LooksSpecial(const VariantSignals& s) {
 // (data.config -> get_petId). Their monster configId is an ordinary 310xxx.
 std::int32_t PetIdOf(Runtime& r, Object* data) {
     try {
-        auto* config = r.Ref(data, "config", "@ref");
+        // The config is exposed through the getter `get_config` (GlobalExtermination
+        // reads it the same way). Reading a field called "config" returns null,
+        // which is why every target logged petId=0 (measured 05:09).
+        Object* config = nullptr;
+        try {
+            config = r.Invoke(r.Method(ClassOf(r, data), "get_config", "@ref"), data);
+        } catch (...) {}
+        if (config == nullptr) {
+            try { config = r.Ref(data, "config", "@ref"); } catch (...) {}
+        }
         if (config == nullptr) return 0;
         auto* getter = r.Method(ClassOf(r, config), "get_petId", kInt);
         return r.Value<std::int32_t>(r.Invoke(getter, config));
@@ -3317,6 +3326,7 @@ std::map<std::int32_t, Held> live;
                         LogOnce((static_cast<std::uint64_t>(dump_id) << 8) | 25,
                             "scan: entity=" + std::to_string(dump_id) +
                                 " cfg=" + std::to_string(dump_cfg) +
+                                " pet=" + std::to_string(PetIdOf(r, data)) +
                                 " kind=" + std::to_string(dump_kind) +
                                 " mt=" + std::to_string(dump_mt) +
                                 " camp=" + std::to_string(dump_camp) +
