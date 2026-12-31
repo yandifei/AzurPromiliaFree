@@ -137,6 +137,9 @@ std::atomic_bool g_any_category_enabled{false};
 // 601500101:LockHpElement, which is the dumpling's own lock element.
 // No file switch any more: the game directory must stay clean of our probe files.
 constexpr std::int32_t kTargetLockConfigId = 601500101;
+// Temporary scan dump (see the loop): prints every monated handle with its raw
+// properties so a species that never gets classified can still be identified.
+constexpr bool kScanDump = true;
 // Warm-up: do not inject during the first seconds after the plugin loads.
 // Measured twice (13:51 with mode 100, 14:1x with 601500100 only): the game
 // crashed when the injection fired right as the world was loading, then ran
@@ -3256,6 +3259,29 @@ std::map<std::int32_t, Held> live;
             try {
                 auto* data = DataOf(r, handle);
                 if (!data) continue;
+                // SCAN DUMP (temporary, 05:1x): print every handle that
+                // GetAllMonsters returns, before any filter, so a species that
+                // never reaches classification (星云伊欧) can be identified by its
+                // real entityType/camp/configId instead of by guesswork.
+                if (kScanDump) {
+                    try {
+                        const auto dump_id = Get<std::int32_t>(r, data, "entityId", kInt);
+                        std::int32_t dump_cfg = -1, dump_mt = -1, dump_kind = -1,
+                                     dump_camp = -1, dump_alive = -1;
+                        try { dump_cfg = Get<std::int32_t>(r, data, "configId", kInt); } catch (...) {}
+                        try { dump_kind = Get<std::int32_t>(r, data, "entityType", kEntityType); } catch (...) {}
+                        try { dump_mt = Get<std::int32_t>(r, data, "monsterType", kMonsterType); } catch (...) {}
+                        try { dump_camp = Get<std::int32_t>(r, data, "campType", kCampType); } catch (...) {}
+                        try { dump_alive = Get<std::int32_t>(r, data, "aliveState", kAliveState); } catch (...) {}
+                        LogOnce((static_cast<std::uint64_t>(dump_id) << 8) | 25,
+                            "scan: entity=" + std::to_string(dump_id) +
+                                " cfg=" + std::to_string(dump_cfg) +
+                                " kind=" + std::to_string(dump_kind) +
+                                " mt=" + std::to_string(dump_mt) +
+                                " camp=" + std::to_string(dump_camp) +
+                                " alive=" + std::to_string(dump_alive));
+                    } catch (...) {}
+                }
                 const auto kind = Get<std::int32_t>(r, data, "entityType", kEntityType);
                 // EMonsterType.BOSS targets are EEntityType.Monster in the wild, so the
                 // entity-type filter must not reject them before the boss check.
