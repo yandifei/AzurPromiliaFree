@@ -124,42 +124,19 @@ constexpr bool kInjectGlobalBuff = false;
 //   parseChild: parentCfg=<buff> childCfg=<lock>
 //   lockExec:  cfg=600087 attacker/execute/source=<target> low=<floor>
 // Set back to false once the chain is understood.
-constexpr bool kProbeDumplingChain = true;
+// Player-buff injection is now disabled entirely (user 03:4x): protection is
+// applied per target with 601500101, so the player never carries 601500100 and
+// a disabled category can never be locked.
+constexpr bool kProbeDumplingChain = false;
 // Test mode (user 16:5x): the buff is injected only while at least one category
 // switch is ON, so "all switches off" guarantees the player carries no buff and
 // the BOSS baseline dump is clean. Set from Settings every lock pass.
 std::atomic_bool g_any_category_enabled{false};
-// Verification mode for the candidate lock element 601500101.
-//   <game dir>\KeepOneHp-probe.txt : "remove" | "inject" | (anything else = off)
-//   remove -> FreeElementByConfigID(601500101, target) each pass a target is guarded
-//   inject -> InjectElement(601500101, ...) directly onto the guarded target
-// Namespace scope: function-local statics with dynamic init pull in TLS and the
-// loader rejects the plugin (unsupported-static-tls).
-std::string g_probe_mode;
-Clock::time_point g_probe_mode_read{};
-void RefreshProbeMode() {
-    try {
-        if (g_probe_mode_read.time_since_epoch().count() != 0 &&
-            Clock::now() - g_probe_mode_read < std::chrono::seconds(2))
-            return;
-        g_probe_mode_read = Clock::now();
-        g_probe_mode.clear();
-        char exe[MAX_PATH]{};
-        if (GetModuleFileNameA(nullptr, exe, MAX_PATH) == 0) return;
-        char* slash = std::strrchr(exe, '\\');
-        if (slash == nullptr) return;
-        *slash = '\0';
-        char path[MAX_PATH]{};
-        std::snprintf(path, sizeof(path), "%s\\KeepOneHp-probe.txt", exe);
-        if (std::FILE* file = std::fopen(path, "rb")) {
-            char buffer[32]{};
-            const auto got = std::fread(buffer, 1, sizeof(buffer) - 1, file);
-            std::fclose(file);
-            if (got > 0) g_probe_mode.assign(buffer);
-            g_probe_mode.erase(g_probe_mode.find_last_not_of(" \r\n\t") + 1);
-        }
-    } catch (...) {}
-}
+// Lock element used for every protected target. Measured on a clean baseline
+// (2027-01-01 03:15, entity 90979): after the first hit the target gained
+// 601500101:LockHpElement, which is the dumpling's own lock element.
+// No file switch any more: the game directory must stay clean of our probe files.
+constexpr std::int32_t kTargetLockConfigId = 601500101;
 // Warm-up: do not inject during the first seconds after the plugin loads.
 // Measured twice (13:51 with mode 100, 14:1x with 601500100 only): the game
 // crashed when the injection fired right as the world was loading, then ran
@@ -3339,26 +3316,34 @@ std::map<std::int32_t, Held> live;
                 }
                 auto* property = AlivePropertyOf(r, data);
                 if (!property) continue;
-                // ---- candidate-lock verification (601500101) ----------------
-                // remove : pull the element off this target
-                // inject : create it directly on this target
-                RefreshProbeMode();
-                if (!g_probe_mode.empty() && g_probe_mode != "off") {
+                // ---- per-target lock: attach the game own lock element ----------
+                // OPEN 保证 BOSS 保留约 1% 血量 => every enabled target carries
+                // 601500101:LockHpElement (the element the game itself creates when
+                // the dumpling buff is up). No player buff is injected any more, so
+                // disabled categories are never locked.
+                {
                     try {
                         auto* elementSystem = r.Class(
                             "Lens.Gameplay.Modules.BigWorld.AliveElementSystem");
                         if (elementSystem != nullptr) {
-                            if (g_probe_mode == "remove") {
-                                auto* release = r.Method(elementSystem,
-                                    "FreeElementByConfigID", "System.Void",
-                                    {"System.Int32", "System.Int32"}, true);
-                                std::int32_t config = 601500101;
-                                std::int32_t who = entity;
-                                r.Invoke(release, nullptr, {&config, &who});
-                                LogOnce((static_cast<std::uint64_t>(entity) << 8) | 20,
-                                    "probe remove 601500101: entity=" +
-                                        std::to_string(entity));
-                            } else if (g_probe_mode == "inject") {
+                            bool present = false;
+                            try {
+                                if (auto* elements = ElementPropertyOf(r, data)) {
+                                    for (const char* getter :
+                                         {"get_existElements", "get_injectedElements"}) {
+                                        auto* list = r.Invoke(r.Method(ClassOf(r, elements),
+                                            getter, "@ref"), elements);
+                                        for (auto* el : r.Items(list, 64)) {
+                                            const auto cfg = *reinterpret_cast<const std::int32_t*>(
+                                                static_cast<const std::uint8_t*>(
+                                                    static_cast<const void*>(el)) + 0xD8);
+                                            if (cfg == kTargetLockConfigId) { present = true; break; }
+                                        }
+                                        if (present) break;
+                                    }
+                                }
+                            } catch (...) {}
+                            if (!present) {
                                 auto* elementClass = r.Class(
                                     "Lens.Gameplay.Modules.BigWorld.AddElementStruct");
                                 auto* verifyClass = r.Class("CustomBattleVerifyInfo");
@@ -3393,7 +3378,7 @@ std::map<std::int32_t, Held> live;
                                              "System.Collections.Generic.List<Protocal.Cs.BattleLinkNode>",
                                              "System.Int32", "System.UInt64", "System.Int32"},
                                             true);
-                                        std::int32_t config = 601500101;
+                                        std::int32_t config = kTargetLockConfigId;
                                         std::int32_t zero = 0;
                                         std::int32_t who = entity;
                                         std::uint64_t g = 0;
@@ -3403,8 +3388,9 @@ std::map<std::int32_t, Held> live;
                                         r.Invoke(inject, nullptr,
                                             std::span<void* const>(args, 12));
                                         LogOnce((static_cast<std::uint64_t>(entity) << 8) | 21,
-                                            "probe inject 601500101: entity=" +
-                                                std::to_string(entity));
+                                            "targetLock applied: entity=" +
+                                                std::to_string(entity) +
+                                                " cfg=" + std::to_string(config));
                                     }
                                 }
                             }
