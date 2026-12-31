@@ -3136,7 +3136,10 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                     const auto id = g_release_queue[i].exchange(0, std::memory_order_relaxed);
                     if (id <= 0) continue;
                     try {
-                        for (const auto config : {600087, 705283762}) {
+                        // 601500101 is the element this plugin actually attaches
+                        // (the game's own lock). 600087/705283762 are historical
+                        // ids kept for cleanup of leftovers.
+                        for (const auto config : {kTargetLockConfigId, 600087, 705283762}) {
                             std::int32_t cfg = config;
                             std::int32_t who = id;
                             r.Invoke(release, nullptr, {&cfg, &who});
@@ -3710,6 +3713,12 @@ CabbirdStatusV1 CABBIRD_CALL ReleaseAll(void* raw, const CabbirdIl2CppApiV2* api
         if (!api || api->struct_size < sizeof(*api) || api->api_version != 2)
             return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
         Runtime r(*api, &state.cache);
+        // Drop the per-target lock element too (601500101). ReleaseLock only
+        // undoes the plugin old dictionary/element locks, so switching the plugin
+        // OFF used to leave every guarded target still locked
+        // (measured 03:4x: the boss stayed locked after the switch was turned off).
+        auto* elementSystemCleanup =
+            r.Class("Lens.Gameplay.Modules.BigWorld.AliveElementSystem");
         for (auto& [entity, held] : state.held) {
             try {
                 auto id = entity;
@@ -3717,6 +3726,15 @@ CabbirdStatusV1 CABBIRD_CALL ReleaseAll(void* raw, const CabbirdIl2CppApiV2* api
                 auto* data = DataOf(r, handle);
                 if (!data) continue;
                 ReleaseLock(r, data, held);
+                if (elementSystemCleanup != nullptr) {
+                    auto* release = r.Method(elementSystemCleanup, "FreeElementByConfigID",
+                        "System.Void", {"System.Int32", "System.Int32"}, true);
+                    for (const auto config : {kTargetLockConfigId, 600087, 705283762}) {
+                        std::int32_t cfg = config;
+                        std::int32_t who = id;
+                        r.Invoke(release, nullptr, {&cfg, &who});
+                    }
+                }
             } catch (...) {}
         }
         state.held.clear();
