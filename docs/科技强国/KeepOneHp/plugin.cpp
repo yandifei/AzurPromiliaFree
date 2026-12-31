@@ -401,16 +401,46 @@ Category CategoryOf(const State& state, std::int32_t kind, std::int32_t special,
 // Extra variant signals, same ones the GlobalExtermination plugin uses to protect
 // 特殊奇波 (see its README: SpecialTypeParam / IsFlash / ColorfulId).
 // Any hit here upgrades the target to Category::Special.
-bool VariantLooksSpecial(Runtime& r, Object* data) {
+// Variant signals, read the same way the GlobalExtermination plugin does it
+// (see its InfoOf): SpecialTypeParam, IsFlash, ColorfulId, SpecialParam.
+// Each read is tolerant because the packing differs per build (Nullable<UInt32>
+// in some, plain Int32 in others) -- a failed read must not be treated as
+// "definitely normal", which is what made 特殊奇波 unclassifiable at 04:0x.
+struct VariantSignals {
+    std::int32_t special{};     // SpecialTypeParam (0 = Normal)
+    bool flash{};
+    std::int32_t colorful{};    // ColorfulId
+    std::int32_t specialParam{};// SpecialParam (special colour)
+    bool special_read{};
+};
+VariantSignals ReadVariantSignals(Runtime& r, Object* data) {
+    VariantSignals out{};
     try {
-        const auto flash = Get<bool>(r, data, "IsFlash", "System.Boolean");
-        if (flash) return true;
+        out.special = Get<std::int32_t>(r, data, "SpecialTypeParam", kInt);
+        out.special_read = true;
     } catch (...) {}
     try {
-        const auto colorful = Get<std::int32_t>(r, data, "ColorfulId", kInt);
-        if (colorful > 0) return true;
+        out.flash = Get<bool>(r, data, "IsFlash", "System.Boolean");
     } catch (...) {}
-    return false;
+    try {
+        out.colorful = Get<std::int32_t>(r, data, "ColorfulId", kInt);
+    } catch (...) {
+        try {
+            out.colorful = static_cast<std::int32_t>(
+                Get<std::uint32_t>(r, data, "ColorfulId", "System.UInt32"));
+        } catch (...) {}
+    }
+    try {
+        out.specialParam = Get<std::int32_t>(r, data, "SpecialParam", kInt);
+    } catch (...) {}
+    return out;
+}
+bool LooksSpecial(const VariantSignals& s) {
+    // EMonsterSpecialType is 0 Normal + variants 1..5 (Color, Flash,
+    // FlashAndColor, Star, StarAndFlash).
+    if (s.special >= 1 && s.special <= 5) return true;
+    if (s.special != 0) return true;
+    return s.flash || s.colorful > 0 || s.specialParam > 0;
 }
 // PROBE (2026-12-31 16:5x): dump EVERY element on a target instead of assuming
 // which config id the buff attaches. "What element does 601500100 put on a boss"
@@ -3264,28 +3294,28 @@ std::map<std::int32_t, Held> live;
                     continue;
                 }
                 auto category = CategoryOf(state, kind, special, monster_type);
-                if (category == Category::Normal && VariantLooksSpecial(r, data))
+                const auto signals = ReadVariantSignals(r, data);
+                if (category == Category::Normal && LooksSpecial(signals))
                     category = Category::Special;
-                // One line per target telling WHY it was classified, so a 特殊奇波
-                // test can be verified instead of guessed: the three signals are
-                // the same ones GlobalExtermination uses.
-                if (category == Category::Special) {
+                // One diagnostic line per target: shows every variant signal so a
+                // 特殊奇波 test can be checked instead of guessed.
+                {
                     try {
                         const auto entity_for_log = Get<std::int32_t>(r, data, "entityId", kInt);
                         if (entity_for_log > 0) {
-                            std::int32_t flash = 0, colorful = 0, cfg = -1;
-                            try {
-                                flash = Get<bool>(r, data, "IsFlash", "System.Boolean") ? 1 : 0;
-                            } catch (...) {}
-                            try { colorful = Get<std::int32_t>(r, data, "ColorfulId", kInt); } catch (...) {}
+                            std::int32_t cfg = -1;
                             try { cfg = Get<std::int32_t>(r, data, "configId", kInt); } catch (...) {}
                             LogOnce((static_cast<std::uint64_t>(entity_for_log) << 8) | 22,
-                                "targetClass: entity=" + std::to_string(entity_for_log) +
+                                std::string("targetSignals: entity=") +
+                                    std::to_string(entity_for_log) +
                                     " cfg=" + std::to_string(cfg) +
-                                    " specialParam=" + std::to_string(special) +
-                                    " isFlash=" + std::to_string(flash) +
-                                    " colorfulId=" + std::to_string(colorful) +
-                                    " => Special");
+                                    " specialParam=" + std::to_string(signals.special) +
+                                    " read=" + (signals.special_read ? "1" : "0") +
+                                    " isFlash=" + (signals.flash ? "1" : "0") +
+                                    " colorfulId=" + std::to_string(signals.colorful) +
+                                    " specialColor=" + std::to_string(signals.specialParam) +
+                                    " => " + (category == Category::Special ? "Special"
+                                            : category == Category::Boss ? "Boss" : "Normal"));
                         }
                     } catch (...) {}
                 }
