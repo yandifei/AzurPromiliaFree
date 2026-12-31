@@ -459,9 +459,18 @@ std::int32_t PetIdOf(Runtime& r, Object* data) {
         // reads it the same way). Reading a field called "config" returns null,
         // which is why every target logged petId=0 (measured 05:09).
         Object* config = nullptr;
+        // MonsterData.get_config() returns the concrete table type
+        // `Azur.Gameplay.Table.TDEnemy` (dump 0x600CC99), so the method must be
+        // resolved with that exact return type -- "@ref" never matches and the
+        // read silently failed (petId=0 for every entity, 05:09-05:23).
         try {
-            config = r.Invoke(r.Method(ClassOf(r, data), "get_config", "@ref"), data);
+            config = r.Invoke(r.Method(ClassOf(r, data), "get_config",
+                "Azur.Gameplay.Table.TDEnemy"), data);
         } catch (...) {}
+        if (config == nullptr) {
+            try { config = r.Invoke(r.Method(ClassOf(r, data), "get_config", "@ref"), data); }
+            catch (...) {}
+        }
         if (config == nullptr) {
             try { config = r.Ref(data, "config", "@ref"); } catch (...) {}
         }
