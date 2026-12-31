@@ -3266,6 +3266,29 @@ std::map<std::int32_t, Held> live;
                 auto category = CategoryOf(state, kind, special, monster_type);
                 if (category == Category::Normal && VariantLooksSpecial(r, data))
                     category = Category::Special;
+                // One line per target telling WHY it was classified, so a 特殊奇波
+                // test can be verified instead of guessed: the three signals are
+                // the same ones GlobalExtermination uses.
+                if (category == Category::Special) {
+                    try {
+                        const auto entity_for_log = Get<std::int32_t>(r, data, "entityId", kInt);
+                        if (entity_for_log > 0) {
+                            std::int32_t flash = 0, colorful = 0, cfg = -1;
+                            try {
+                                flash = Get<bool>(r, data, "IsFlash", "System.Boolean") ? 1 : 0;
+                            } catch (...) {}
+                            try { colorful = Get<std::int32_t>(r, data, "ColorfulId", kInt); } catch (...) {}
+                            try { cfg = Get<std::int32_t>(r, data, "configId", kInt); } catch (...) {}
+                            LogOnce((static_cast<std::uint64_t>(entity_for_log) << 8) | 22,
+                                "targetClass: entity=" + std::to_string(entity_for_log) +
+                                    " cfg=" + std::to_string(cfg) +
+                                    " specialParam=" + std::to_string(special) +
+                                    " isFlash=" + std::to_string(flash) +
+                                    " colorfulId=" + std::to_string(colorful) +
+                                    " => Special");
+                        }
+                    } catch (...) {}
+                }
                 if (category == Category::Boss) boss_seen = true;
                 if (!Wanted(category, settings)) {
                     // Category switched OFF: pull the native lock off this target
