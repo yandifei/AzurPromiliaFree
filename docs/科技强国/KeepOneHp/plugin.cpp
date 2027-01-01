@@ -566,6 +566,51 @@ void RemoveLock(Runtime& r, Object* property, std::int32_t id) {
     r.Invoke(r.Method(ClassOf(r, property), "RemoveLockHpData", "System.Void", {kInt}),
         property, {&value});
 }
+// Remove every 601500101 lock from ONE target.
+// FreeElementByConfigID alone did NOT clear a target's lock (measured 06:10:
+// entity 90701 still carried eid=601500101 dur=0.0 after the release ran), so the
+// lock is also撤销 through its own lock id: LockHpElement.m_lockHpId is at 0x240
+// and AliveProperty.RemoveLockHpData(lockId) drops the effect immediately.
+void ReleaseTargetLock(Runtime& r, Object* data, std::int32_t entity) {
+    try {
+        auto* property = AlivePropertyOf(r, data);
+        auto* elements = ElementPropertyOf(r, data);
+        if (elements != nullptr) {
+            for (const char* getter : {"get_existElements", "get_injectedElements"}) {
+                auto* list = r.Invoke(r.Method(ClassOf(r, elements), getter, "@ref"), elements);
+                for (auto* el : r.Items(list, 160)) {
+                    const auto name = r.View().TypeName(
+                        r.Api().v1.il2cpp_class_get_type(ClassOf(r, el)));
+                    if (name.find("LockHpElement") == std::string::npos) continue;
+                    const auto cfg = *reinterpret_cast<const std::int32_t*>(
+                        static_cast<const std::uint8_t*>(
+                            static_cast<const void*>(el)) + 0xD8);
+                    if (cfg != kTargetLockConfigId) continue;
+                    if (property != nullptr) {
+                        const auto lock_id = *reinterpret_cast<const std::int32_t*>(
+                            static_cast<const std::uint8_t*>(
+                                static_cast<const void*>(el)) + 0x240);
+                        if (lock_id > 0) {
+                            try { RemoveLock(r, property, lock_id); } catch (...) {}
+                        }
+                    }
+                }
+            }
+        }
+        // Best effort: also ask the element system to free that config on this
+        // entity (works for the player, harmless elsewhere).
+        try {
+            auto* elementSystem = r.Class("Lens.Gameplay.Modules.BigWorld.AliveElementSystem");
+            if (elementSystem != nullptr) {
+                auto* release = r.Method(elementSystem, "FreeElementByConfigID", "System.Void",
+                    {"System.Int32", "System.Int32"}, true);
+                std::int32_t cfg = kTargetLockConfigId;
+                std::int32_t who = entity;
+                r.Invoke(release, nullptr, {&cfg, &who});
+            }
+        } catch (...) {}
+    } catch (...) {}
+}
 
 Object* FindElement(Runtime& r, Object* data, std::uint64_t unique) {
     auto* property = ElementPropertyOf(r, data);
@@ -3484,31 +3529,12 @@ std::map<std::int32_t, Held> live;
                     try {
                         const auto skipped_id = Get<std::int32_t>(r, data, "entityId", kInt);
                         if (skipped_id > 0) {
-                            // Release IMMEDIATELY instead of only queueing: the
-                            // queue is drained at the top of the pass, so a
-                            // switch flipped off was not reflected until the
-                            // next pass -- and if the pass stops (plugin off) it
-                            // never ran at all (user report 05:57: the lock
-                            // stayed until the element expired).
-                            try {
-                                auto* elementSystemRel =
-                                    r.Class("Lens.Gameplay.Modules.BigWorld.AliveElementSystem");
-                                if (elementSystemRel != nullptr) {
-                                    auto* release = r.Method(elementSystemRel,
-                                        "FreeElementByConfigID", "System.Void",
-                                        {"System.Int32", "System.Int32"}, true);
-                                    for (const auto config :
-                                         {kTargetLockConfigId}) {
-                                        std::int32_t cfg = config;
-                                        std::int32_t who = skipped_id;
-                                        r.Invoke(release, nullptr, {&cfg, &who});
-                                    }
-                                    LogOnce((static_cast<std::uint64_t>(skipped_id) << 8) | 19,
-                                        "lock released (category disabled): entity=" +
-                                            std::to_string(skipped_id));
-                                }
-                            } catch (...) {}
-                            QueueLockRelease(skipped_id);
+                            // Release IMMEDIATELY: FreeElementByConfigID alone did not clear a
+                            // target lock (06:10), so ReleaseTargetLock also drops the lock id.
+                            ReleaseTargetLock(r, data, skipped_id);
+                            LogOnce((static_cast<std::uint64_t>(skipped_id) << 8) | 19,
+                                "lock released (category disabled): entity=" +
+                                    std::to_string(skipped_id));
                         }
                     } catch (...) {}
                     continue;
@@ -4001,6 +4027,7 @@ CabbirdStatusV1 CABBIRD_CALL ReleaseAll(void* raw, const CabbirdIl2CppApiV2* api
                 auto* handle = r.Invoke(r.Method(kManager, "GetEntity", kHandle, {kInt}, true), nullptr, {&id});
                 auto* data = DataOf(r, handle);
                 if (!data) continue;
+                ReleaseTargetLock(r, data, id);
                 ReleaseLock(r, data, held);
             } catch (...) {}
         }
