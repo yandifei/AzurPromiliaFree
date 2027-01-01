@@ -133,7 +133,7 @@ std::atomic_bool g_any_category_enabled{false};
 constexpr std::int32_t kTargetLockConfigId = 601500101;
 // Temporary scan dump (see the loop): prints every monated handle with its raw
 // properties so a species that never gets classified can still be identified.
-constexpr bool kScanDump = true;
+constexpr bool kScanDump = false;
 std::uint32_t g_last_handle_count = 0xFFFFFFFFu;
 // Warm-up: do not inject during the first seconds after the plugin loads.
 // Measured twice (13:51 with mode 100, 14:1x with 601500100 only): the game
@@ -3273,10 +3273,7 @@ std::map<std::int32_t, Held> live;
                 (void)h;
                 ++kibo_total;
             }
-            if (g_core && g_core->log) {
-                g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                    StringView("kibo list resolved, count=" + std::to_string(kibo_total)));
-            }
+            static_cast<void>(kibo_total);
             std::set<std::int32_t> known;
             for (auto* h : handles) {
                 auto* dd = DataOf(r, h);
@@ -3606,6 +3603,41 @@ std::map<std::int32_t, Held> live;
                                     }
                                 }
                             }
+                            // Configure the element we just attached (or the one
+                            // that was already there): the DEFAULT struct carries
+                            // high=0, so without this it registers but never
+                            // clamps. Only SetLockPercent + Execute are used --
+                            // never create a second element (element accumulation
+                            // is what crashed the game before).
+                            try {
+                                if (auto* elements2 = ElementPropertyOf(r, data)) {
+                                    for (const char* getter :
+                                         {"get_existElements", "get_injectedElements"}) {
+                                        auto* list2 = r.Invoke(
+                                            r.Method(ClassOf(r, elements2), getter, "@ref"),
+                                            elements2);
+                                        for (auto* el : r.Items(list2, 160)) {
+                                            const auto name2 = r.View().TypeName(
+                                                r.Api().v1.il2cpp_class_get_type(ClassOf(r, el)));
+                                            if (name2.find("LockHpElement") == std::string::npos)
+                                                continue;
+                                            const auto cfg2 =
+                                                *reinterpret_cast<const std::int32_t*>(
+                                                    static_cast<const std::uint8_t*>(
+                                                        static_cast<const void*>(el)) + 0xD8);
+                                            if (cfg2 != kTargetLockConfigId) continue;
+                                            std::int32_t low = FloorOf(category);
+                                            std::int32_t high = kCeiling;
+                                            bool lock_total = true;
+                                            r.Invoke(r.Method(ClassOf(r, el), "SetLockPercent",
+                                                "System.Void", {kInt, kInt, "System.Boolean"}),
+                                                el, {&low, &high, &lock_total});
+                                            r.Invoke(r.Method(ClassOf(r, el), "Execute",
+                                                "System.Void"), el);
+                                        }
+                                    }
+                                }
+                            } catch (...) {}
                         }
                     } catch (...) {}
                 }
@@ -3636,7 +3668,7 @@ std::map<std::int32_t, Held> live;
                 // the bouncing bar. Per-category control is done by REMOVING the
                 // native lock from targets whose switch is off (see the release
                 // queue drained at the top of this function).
-                if (!kUseNativeBuffLock)
+                if (false)   // never create extra elements: reuse the injected 601500101 only
                     EnsureLock(r, data, held, FloorOf(category), total, force, category);
                 // A2 experiment: the lock only clamps ChangeHP, while phase HP is
                 // written by SetHp from the server. Read the current bar and write the
