@@ -3,13 +3,11 @@
   "locale": "zh-CN",
   "messages": {
     "window.title": "保留一滴血",
-    "plugin.description": "用游戏自带的血量锁把选中的怪物压在最后一点血上，按 BOSS、稀有变体与普通奇波分别开关",
+    "plugin.description": "通过反编译并分析'友爱团子'锁血功能的完整链路，深入研究其机制经过多次实验实现了分类锁血，可按 BOSS、特殊奇波与普通奇波分别开关。\nyandifei:重构原来版本的特殊奇波过滤逻辑，原来只认SpecialTypeParam和只靠IsFlash、ColorfulId标记的个体，稀有奇波(星云伊欧和绒心布里尼)会被过滤掉。之前使用AddLockHpData本地字典锁血对boss无法有效(经过抓包验证boss血条服务器权威)，改为团子链路注入真实元素InjectElement(601500101)实现原生锁血(抓包解包都整吐了才想起来有团子，连包都不用改了)",
     "settings.enabled": "启用",
-    "settings.interval": "刷新间隔（毫秒）",
-    "settings.interval-hint": "范围 10–5000 毫秒，当前 {0} 毫秒",
-    "settings.boss": "保证 BOSS 保留约 1% 血量",
-    "settings.rare": "保证稀有/闪光/异色/星彩奇波只剩一滴血",
-    "settings.normal": "保证普通奇波只剩一滴血",
+    "settings.boss": "BOSS锁血1%",
+    "settings.rare": "特殊奇波锁血1%(稀有/闪光/异色/星彩)",
+    "settings.normal": "普通奇波锁血1%(特殊奇波也算普通奇波)",
     "status.locked": "已锁定的怪物：{0}",
     "status.failed": "锁定流程失败：{0}",
     "status.failed-hint": "锁定流程失败，详情见日志",
@@ -31,10 +29,6 @@
     "hotkeys.super": "Win",
     "hotkeys.unbound": "未绑定",
     "hotkeys.mouse": "鼠标 {0}",
-    "hotkeys.key-code": "按键 {0}",
-    "settings.boss-note": "世界 BOSS 由服务器判定死亡，客户端锁无效，仅普通/特殊奇波生效",
-    "status.element-fallback": "元素锁不可用，已退回原生锁"
+    "hotkeys.key-code": "按键 {0}"
   }
 }
-
-
