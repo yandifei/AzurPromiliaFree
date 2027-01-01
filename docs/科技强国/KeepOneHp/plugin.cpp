@@ -3386,7 +3386,8 @@ std::map<std::int32_t, Held> live;
                 // documents the same rule: "不按阵营过滤，避免漏掉被动奇波".
                 std::int32_t early_cfg{-1};
                 try { early_cfg = Get<std::int32_t>(r, data, "configId", kInt); } catch (...) {}
-                const bool rare_species = early_cfg >= 500000 && early_cfg <= 599999;
+                const auto early_pet = PetIdOf(r, data);
+                const bool rare_species = early_pet == 500220 || early_pet == 500313;
                 const auto early_entity = Get<std::int32_t>(r, data, "entityId", kInt);
                 if (!is_boss && !rare_species && state.kinds.count(kind) == 0) {
                     LogOnce((static_cast<std::uint64_t>(early_entity) << 8) | 23,
@@ -3449,9 +3450,12 @@ std::map<std::int32_t, Held> live;
                 std::int32_t target_cfg = -1;
                 try { target_cfg = Get<std::int32_t>(r, data, "configId", kInt); } catch (...) {}
                 const auto target_pet = PetIdOf(r, data);
-                const bool rare_species_id =
-                    (target_cfg >= 500000 && target_cfg <= 599999) ||
-                    (target_pet >= 500000 && target_pet <= 599999);
+                // The 500xxx range is NOT "rare": ordinary chipos are 500064 /
+                // 500353 too (measured 05:24 once petId could be read). The
+                // endangered species are a fixed list, exactly as
+                // GlobalExtermination records them (boss_categories.json
+                // "protected": [500220, 500313]).
+                const bool rare_species_id = target_pet == 500220 || target_pet == 500313;
                 if (category == Category::Normal && rare_species_id)
                     category = Category::Special;
                 // One diagnostic line per target: shows every variant signal so a
