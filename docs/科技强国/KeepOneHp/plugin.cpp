@@ -115,7 +115,11 @@ constexpr bool kBlockRemoval = false;
 // player buff.
 // TEST MODE (16:5x protocol): do not create our own 705283762 on targets, so the
 // only element that can appear on the BOSS during the test comes from the game.
-constexpr bool kUseNativeBuffLock = true;
+// 2027-01-01 05:28: the injected 601500101 element carries the DEFAULT struct
+// (lock=100/0/1, high=0), so it registers but does not clamp. Re-enable EnsureLock:
+// it finds the existing LockHpElement (our 601500101) and applies
+// SetLockPercent(floor, 10000, true) + Execute, which is what actually holds HP.
+constexpr bool kUseNativeBuffLock = false;
 constexpr bool kInjectGlobalBuff = false;
 // PROBE MODE (2026-12-31 16:50, user request): temporarily inject the dumpling
 // buff AND keep the per-target locks, so the element chain that gives a BOSS its
