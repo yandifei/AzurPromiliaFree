@@ -3678,6 +3678,19 @@ std::map<std::int32_t, Held> live;
                                         if (verifySize > 0)
                                             r.Api().v1.il2cpp_field_static_get_value(
                                                 verifyField, verify.data());
+                                        // DEFAULT.duration is 0, and a zero
+                                        // duration makes the game reset the lock
+                                        // immediately: measured 06:30, lockReset
+                                        // fired every pass with a new lockId
+                                        // (279, 280, 281...), i.e. the element was
+                                        // re-created endlessly and never held.
+                                        // duration is a Single at by-value 0x60
+                                        // (dump 0x70 minus the 0x10 type header).
+                                        if (elem.size() >= 0x64) {
+                                            const float long_duration = 1.0e9f;
+                                            std::memcpy(elem.data() + 0x60, &long_duration,
+                                                sizeof(long_duration));
+                                        }
                                         auto* inject = r.Method(elementSystem, "InjectElement",
                                             "System.Void",
                                             {"System.Int32", "System.Int32", "System.Int32",
