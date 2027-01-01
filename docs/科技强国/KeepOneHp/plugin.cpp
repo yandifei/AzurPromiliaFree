@@ -3484,8 +3484,31 @@ std::map<std::int32_t, Held> live;
                     try {
                         const auto skipped_id = Get<std::int32_t>(r, data, "entityId", kInt);
                         if (skipped_id > 0) {
+                            // Release IMMEDIATELY instead of only queueing: the
+                            // queue is drained at the top of the pass, so a
+                            // switch flipped off was not reflected until the
+                            // next pass -- and if the pass stops (plugin off) it
+                            // never ran at all (user report 05:57: the lock
+                            // stayed until the element expired).
+                            try {
+                                auto* elementSystemRel =
+                                    r.Class("Lens.Gameplay.Modules.BigWorld.AliveElementSystem");
+                                if (elementSystemRel != nullptr) {
+                                    auto* release = r.Method(elementSystemRel,
+                                        "FreeElementByConfigID", "System.Void",
+                                        {"System.Int32", "System.Int32"}, true);
+                                    for (const auto config :
+                                         {kTargetLockConfigId, 600087, 705283762}) {
+                                        std::int32_t cfg = config;
+                                        std::int32_t who = skipped_id;
+                                        r.Invoke(release, nullptr, {&cfg, &who});
+                                    }
+                                    LogOnce((static_cast<std::uint64_t>(skipped_id) << 8) | 19,
+                                        "lock released (category disabled): entity=" +
+                                            std::to_string(skipped_id));
+                                }
+                            } catch (...) {}
                             QueueLockRelease(skipped_id);
-                            if (kProbeDumplingChain) DumpTargetElements(r, data, skipped_id);
                         }
                     } catch (...) {}
                     continue;
@@ -3963,10 +3986,9 @@ CabbirdStatusV1 CABBIRD_CALL ReleaseAll(void* raw, const CabbirdIl2CppApiV2* api
         for (auto& [entity, held] : state.held) {
             try {
                 auto id = entity;
-                auto* handle = r.Invoke(r.Method(kManager, "GetEntity", kHandle, {kInt}, true), nullptr, {&id});
-                auto* data = DataOf(r, handle);
-                if (!data) continue;
-                ReleaseLock(r, data, held);
+                // Release the element FIRST, by id alone: DataOf/GetEntity can
+                // fail while the entity is being torn down, and that used to skip
+                // the release entirely (user 05:57: locks survived the switch-off).
                 if (elementSystemCleanup != nullptr) {
                     auto* release = r.Method(elementSystemCleanup, "FreeElementByConfigID",
                         "System.Void", {"System.Int32", "System.Int32"}, true);
@@ -3976,11 +3998,18 @@ CabbirdStatusV1 CABBIRD_CALL ReleaseAll(void* raw, const CabbirdIl2CppApiV2* api
                         r.Invoke(release, nullptr, {&cfg, &who});
                     }
                 }
+                auto* handle = r.Invoke(r.Method(kManager, "GetEntity", kHandle, {kInt}, true), nullptr, {&id});
+                auto* data = DataOf(r, handle);
+                if (!data) continue;
+                ReleaseLock(r, data, held);
             } catch (...) {}
         }
         state.held.clear();
         g_locked.store(0, std::memory_order_relaxed);
         g_failed.store(false, std::memory_order_relaxed);
+        if (g_core && g_core->log)
+            g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                StringView("releaseAll done: locks removed from every guarded target"));
         return Success();
     } catch (...) {
         return Status(CABBIRD_STATUS_V1_FAILED);
