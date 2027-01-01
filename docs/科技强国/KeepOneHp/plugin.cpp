@@ -3200,9 +3200,9 @@ CabbirdStatusV1 CABBIRD_CALL LockPass(void* raw, const CabbirdIl2CppApiV2* api) 
                     if (id <= 0) continue;
                     try {
                         // 601500101 is the element this plugin actually attaches
-                        // (the game's own lock). 600087/705283762 are historical
+                        // (601500101 only: we never attach another lock id).
                         // ids kept for cleanup of leftovers.
-                        for (const auto config : {kTargetLockConfigId, 600087, 705283762}) {
+                        for (const auto config : {kTargetLockConfigId}) {
                             std::int32_t cfg = config;
                             std::int32_t who = id;
                             r.Invoke(release, nullptr, {&cfg, &who});
@@ -3498,7 +3498,7 @@ std::map<std::int32_t, Held> live;
                                         "FreeElementByConfigID", "System.Void",
                                         {"System.Int32", "System.Int32"}, true);
                                     for (const auto config :
-                                         {kTargetLockConfigId, 600087, 705283762}) {
+                                         {kTargetLockConfigId}) {
                                         std::int32_t cfg = config;
                                         std::int32_t who = skipped_id;
                                         r.Invoke(release, nullptr, {&cfg, &who});
@@ -3992,7 +3992,7 @@ CabbirdStatusV1 CABBIRD_CALL ReleaseAll(void* raw, const CabbirdIl2CppApiV2* api
                 if (elementSystemCleanup != nullptr) {
                     auto* release = r.Method(elementSystemCleanup, "FreeElementByConfigID",
                         "System.Void", {"System.Int32", "System.Int32"}, true);
-                    for (const auto config : {kTargetLockConfigId, 600087, 705283762}) {
+                    for (const auto config : {kTargetLockConfigId}) {
                         std::int32_t cfg = config;
                         std::int32_t who = id;
                         r.Invoke(release, nullptr, {&cfg, &who});
