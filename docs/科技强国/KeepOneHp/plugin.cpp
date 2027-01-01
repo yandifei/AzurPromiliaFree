@@ -131,6 +131,22 @@ std::atomic_bool g_any_category_enabled{false};
 // 601500101:LockHpElement, which is the dumpling's own lock element.
 // No file switch any more: the game directory must stay clean of our probe files.
 constexpr std::int32_t kTargetLockConfigId = 601500101;
+// Per-target injection cooldown. Without it the plugin re-created the element on
+// every pass: measured 06:30-06:32, lockReset fired with lockId 279/280/... and
+// later 402/403/531/532/534/535/659/875, i.e. dozens of stale elements all being
+// reset at once (the same accumulation that crashed the game earlier).
+std::mutex g_inject_cooldown_mutex;
+std::map<std::int32_t, Clock::time_point> g_inject_cooldown;
+constexpr auto kInjectCooldown = std::chrono::seconds(15);
+bool InjectCooldownOk(std::int32_t entity) {
+    std::scoped_lock guard(g_inject_cooldown_mutex);
+    if (g_inject_cooldown.size() > 256) g_inject_cooldown.clear();
+    auto& last = g_inject_cooldown[entity];
+    const auto now = Clock::now();
+    if (last != Clock::time_point{} && now - last < kInjectCooldown) return false;
+    last = now;
+    return true;
+}
 // Temporary scan dump (see the loop): prints every monated handle with its raw
 // properties so a species that never gets classified can still be identified.
 constexpr bool kScanDump = false;
@@ -3654,7 +3670,7 @@ std::map<std::int32_t, Held> live;
                                     }
                                 }
                             } catch (...) {}
-                            if (!present) {
+                            if (!present && InjectCooldownOk(entity)) {
                                 auto* elementClass = r.Class(
                                     "Lens.Gameplay.Modules.BigWorld.AddElementStruct");
                                 auto* verifyClass = r.Class("CustomBattleVerifyInfo");
