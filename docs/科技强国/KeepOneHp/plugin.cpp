@@ -82,17 +82,7 @@ constexpr const char* kInt = "System.Int32";
 
 // HP lock band in ten-thousandths of the maximum HP.
 constexpr std::int32_t kFloor = 1;
-// Boss floor is 9% (900 ten-thousandths), NOT 1%. Measured on 400092
-// (炎鬃霸主), two bars, bar-1 max 172007:
-//   * floor 100 (1 %)  -> 10:12 entity 91299 and 10:22 entity 91651 both still
-//     entered the death flow (triggerDead + OnEntityDead(fromServer=1)); 91299
-//     died 0.06 s after the floor was reached
-//   * floor 900 (9 %)  -> 10:51 entity 92469 froze at 15481 for 121 s and
-//     11:27 entity 93272 froze at 15481 (= 172007 x 9 %) for over 2 minutes
-//     with dead diag calls=0, i.e. the death flow never even started
-// 15481 is exactly 9 % of the current bar, and the game's own 600087 element
-// uses 900 too, so both locks now agree instead of fighting each other.
-constexpr std::int32_t kBossFloor = 900;
+// BOSS floor: 100 = 1 percent (user requirement, do not change).
 constexpr std::int32_t kCeiling = 10000;
 // ---- 1:1 dumpling chain switches (2026-12-31 13:10) ------------------------
 // The real dumpling only registers a percent lock (AddLockHpData); it does not
@@ -539,6 +529,7 @@ void DumpTargetElements(Runtime& r, Object* data, std::int32_t entity) {
     } catch (...) {}
 }
 
+constexpr std::int32_t kPolicyBossFloor = 100;   // BOSS 1% (user requirement)
 // ---- per-category protection policy (module boundary) ----------------------
 // One place that answers "does this category get protected, and at what floor".
 // Everything else (target selection, injection gating, element lock) reads the
@@ -550,7 +541,7 @@ struct CategoryPolicy {
 CategoryPolicy PolicyFor(Category category, const Settings& settings) {
     switch (category) {
         case Category::Boss:
-            return {settings.boss != 0, kBossFloor};
+            return {settings.boss != 0, kPolicyBossFloor};
         case Category::Special:
             return {settings.rare != 0, kFloor};
         case Category::Normal:
@@ -563,7 +554,7 @@ bool Wanted(Category category, const Settings& settings) {
 }
 
 std::int32_t FloorOf(Category category) {
-    return category == Category::Boss ? kBossFloor : kFloor;
+    return category == Category::Boss ? kPolicyBossFloor : kFloor;
 }
 
 std::int32_t LockPercent(Runtime& r, Object* property, bool total) {
