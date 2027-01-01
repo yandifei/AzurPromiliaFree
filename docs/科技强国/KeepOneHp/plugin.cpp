@@ -3760,6 +3760,20 @@ std::map<std::int32_t, Held> live;
                                             std::int32_t low = FloorOf(category);
                                             std::int32_t high = kCeiling;
                                             bool lock_total = true;
+                                            // Only touch the element when its
+                                            // stored band differs: re-executing
+                                            // every pass kept the game resetting
+                                            // it (06:33: lockReset repeated for the
+                                            // same lockId 256 ten times).
+                                            const auto cur_low =
+                                                *reinterpret_cast<const std::int32_t*>(
+                                                    static_cast<const std::uint8_t*>(
+                                                        static_cast<const void*>(el)) + 0x234);
+                                            const auto cur_high =
+                                                *reinterpret_cast<const std::int32_t*>(
+                                                    static_cast<const std::uint8_t*>(
+                                                        static_cast<const void*>(el)) + 0x238);
+                                            if (cur_low == low && cur_high == high) continue;
                                             r.Invoke(r.Method(ClassOf(r, el), "SetLockPercent",
                                                 "System.Void", {kInt, kInt, "System.Boolean"}),
                                                 el, {&low, &high, &lock_total});
