@@ -4,7 +4,7 @@
   "name": "Keep One HP",
   "author": "laoyb114514 / yandifei",
   "license": "AGPL-3.0-only",
-  "version": "0.0.1",
+  "version": "1.0.0",
   "description": "Holds hostile monsters at one drop of HP through the game's own HP lock, with a hotkey, a configurable refresh interval and boss/variant filters.",
   "entry": "plugin.dll",
   "api": {

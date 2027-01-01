@@ -1,6 +1,6 @@
 # 保留一滴血 · 文档
 
-插件 id `laoyb114514.keep-one-hp`，当前版本 `0.0.1`，作者 `laoyb114514 / yandifei`。
+插件 id `laoyb114514.keep-one-hp`，当前版本 `1.0.0`，作者 `laoyb114514 / yandifei`。
 
 ---
 
