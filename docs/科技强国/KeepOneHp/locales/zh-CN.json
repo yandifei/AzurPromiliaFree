@@ -3,7 +3,7 @@
   "locale": "zh-CN",
   "messages": {
     "window.title": "保留一滴血",
-    "plugin.description": "通过反编译并分析'友爱团子'锁血功能的完整链路，深入研究其机制经过多次实验实现了分类锁血，可按 BOSS、特殊奇波与普通奇波分别开关。\nyandifei:重构原来版本的特殊奇波过滤逻辑，原来只认SpecialTypeParam和只靠IsFlash、ColorfulId标记的个体，稀有奇波(星云伊欧和绒心布里尼)会被过滤掉。之前使用AddLockHpData本地字典锁血对boss无法有效(经过抓包验证boss血条服务器权威)，改为团子链路注入真实元素InjectElement(601500101)实现原生锁血(抓包解包都整吐了才想起来有团子，连包都不用改了)",
+    "plugin.description": "通过反编译并分析'友爱团子'锁血功能的完整链路，深入研究其机制经过多次实验实现了分类锁血，可按 BOSS、特殊奇波与普通奇波分别开关.\nyandifei:重构原来版本的特殊奇波过滤逻辑，原来只认SpecialTypeParam和只靠IsFlash、ColorfulId标记的个体，稀有奇波(星云伊欧和绒心布里尼)会被过滤掉.之前使用AddLockHpData本地字典锁血对boss无法有效(经过抓包验证boss血条服务器权威)，改为团子链路注入真实元素InjectElement(601500101)实现原生锁血(抓包解包都整吐了才想起来有团子，连包都不用改了)",
     "settings.enabled": "启用",
     "settings.boss": "BOSS锁血1%",
     "settings.rare": "特殊奇波锁血1%(稀有/闪光/异色/星彩)",
