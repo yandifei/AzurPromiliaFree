@@ -1752,6 +1752,48 @@ void __fastcall ElemSyncDetour(void* self, void* data, void* method) noexcept {
 }
 std::uintptr_t g_lockexec_orig{};
 CabbirdGenerationHandleV1 g_lockexec_handle{};
+// Capture the game's own element-removal path (see the hook registration).
+std::uintptr_t g_clearelem_orig{}, g_lockreset_orig{};
+CabbirdGenerationHandleV1 g_clearelem_handle{}, g_lockreset_handle{};
+void __fastcall ClearElementDetour(void* self, void* element, void* method) noexcept {
+    try {
+        if (element != nullptr) {
+            const auto* raw = static_cast<const std::uint8_t*>(
+                static_cast<const void*>(element));
+            const auto cfg = *reinterpret_cast<const std::int32_t*>(raw + 0xD8);
+            const auto uid = *reinterpret_cast<const std::uint64_t*>(raw + 0xB0);
+            const auto lock_id = *reinterpret_cast<const std::int32_t*>(raw + 0x240);
+            if (g_core && g_core->log) {
+                const auto msg = "clearElement: cfg=" + std::to_string(cfg) +
+                    " uid=" + std::to_string(uid) +
+                    " lockId=" + std::to_string(lock_id);
+                g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    StringView(msg));
+            }
+        }
+    } catch (...) {}
+    if (g_clearelem_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*, void*)>(g_clearelem_orig)(
+            self, element, method);
+}
+void __fastcall LockResetDetour(void* self, void* method) noexcept {
+    try {
+        if (self != nullptr) {
+            const auto* raw = static_cast<const std::uint8_t*>(
+                static_cast<const void*>(self));
+            const auto cfg = *reinterpret_cast<const std::int32_t*>(raw + 0xD8);
+            const auto lock_id = *reinterpret_cast<const std::int32_t*>(raw + 0x240);
+            if (g_core && g_core->log) {
+                const auto msg = "lockReset: cfg=" + std::to_string(cfg) +
+                    " lockId=" + std::to_string(lock_id);
+                g_core->log(g_core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                    StringView(msg));
+            }
+        }
+    } catch (...) {}
+    if (g_lockreset_orig)
+        reinterpret_cast<void(__fastcall*)(void*, void*)>(g_lockreset_orig)(self, method);
+}
 std::atomic<std::uint32_t> g_lockexec_calls{};
 std::atomic<std::uint32_t> g_lockexec_dumpling{}, g_lockexec_ours{}, g_lockexec_other{};
 std::mutex g_lockexec_log_mutex;
@@ -2797,6 +2839,17 @@ CabbirdStatusV1 CABBIRD_CALL InstallDeathHook(void*, const CabbirdIl2CppApiV2*) 
             hookOn("Lens.Gameplay.Modules.BigWorld.LockHpElement", "Execute", "System.Void",
                 {}, false, reinterpret_cast<void*>(&LockExecDetour), g_lockexec_orig,
                 g_lockexec_handle);
+            // The game DOES remove a target lock on its own (user 06:28: leaving
+            // combat drops it). These two hooks capture that exact call so the
+            // plugin can reuse it instead of guessing at FreeElementByConfigID.
+            hookOn("Lens.Gameplay.Modules.BigWorld.AliveElementSystem", "ClearElement",
+                "System.Void", {"Lens.Gameplay.Modules.BigWorld.IElement"}, false,
+                reinterpret_cast<void*>(&ClearElementDetour), g_clearelem_orig,
+                g_clearelem_handle);
+            hookOn("Lens.Gameplay.Modules.BigWorld.LockHpElement", "OnReset_Internal",
+                "System.Void", {}, false,
+                reinterpret_cast<void*>(&LockResetDetour), g_lockreset_orig,
+                g_lockreset_handle);
             // ParseChild(UObjectId) is DISABLED: it is the only hook here that
             // takes a structure by value, and the 07:05:11 crash happened during
             // dumpling use + combat, i.e. the only moment it could be called.
